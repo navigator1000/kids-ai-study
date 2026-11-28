@@ -103,12 +103,35 @@ def binance_klines_full(symbol, interval="15m", start="2017-08-01"):
         if len(d) < 1000:
             break
         start_ms = d[-1][0] + 1
+    return _klines_frame(rows)
+
+
+def _klines_frame(rows):
     df = pd.DataFrame(rows).iloc[:, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]]
     df.columns = ["t", "open", "high", "low", "close", "volume", "close_time", "quote_volume", "trades", "taker_buy"]
-    df = df.drop_duplicates("t")
+    df = df.drop_duplicates("t").sort_values("t")
     df = df[df["close_time"].astype(float) < time.time() * 1000]
     df["t"] = pd.to_datetime(df["t"], unit="ms")
     return df.set_index("t")[["open", "high", "low", "close", "volume", "quote_volume", "trades", "taker_buy"]].astype(float)
+
+
+def binance_klines_fast(symbol, interval="1m", start="2024-01-01", end=None, workers=12):
+    """binance_klines_full と同じ表を、期間を1000本ずつに分けて同時に取る（1回の問い合わせが遅い時の1分足など）。
+    end（その時刻の前まで）を省くと今まで。1000本ごとに数字の配列にしてから集めるので、何年分でもメモリは小さい。"""
+    from concurrent.futures import ThreadPoolExecutor
+
+    import numpy as np
+    step = {"1m": 60_000, "3m": 180_000, "5m": 300_000, "15m": 900_000, "1h": 3_600_000}[interval] * 1000
+    s0 = int(pd.Timestamp(start).timestamp() * 1000)
+    e0 = int(pd.Timestamp(end).timestamp() * 1000) if end else int(time.time() * 1000)
+
+    def one(t):
+        d = _get(f"https://data-api.binance.vision/api/v3/klines?symbol={symbol}"
+                 f"&interval={interval}&limit=1000&startTime={t}&endTime={min(t + step, e0) - 1}")
+        return np.array([r[:10] for r in d], dtype=float).reshape(-1, 10)
+
+    with ThreadPoolExecutor(workers) as ex:
+        return _klines_frame(np.vstack(list(ex.map(one, range(s0, e0, step)))))
 
 
 def load_all(cache_dir=None):
@@ -128,8 +151,12 @@ def load_all(cache_dir=None):
     return out
 
 
-if __name__ == "__main__" and len(sys.argv) >= 4 and sys.argv[1] == "klines":
+if __name__ == "__main__" and len(sys.argv) >= 4 and sys.argv[1] in ("klines", "klines_fast"):
     # 使い方: python3 project/tools/marketdata.py klines <銘柄（BTCUSDT）> <保存先のCSV> [足（15m）]
-    df = binance_klines_full(sys.argv[2], sys.argv[4] if len(sys.argv) > 4 else "15m")
+    #         python3 project/tools/marketdata.py klines_fast <銘柄> <保存先のCSV> <足（1m）> <始まりの日（2024-01-01）> [終わりの日（その前まで）]
+    if sys.argv[1] == "klines":
+        df = binance_klines_full(sys.argv[2], sys.argv[4] if len(sys.argv) > 4 else "15m")
+    else:
+        df = binance_klines_fast(sys.argv[2], sys.argv[4], sys.argv[5], sys.argv[6] if len(sys.argv) > 6 else None)
     df.to_csv(sys.argv[3])
     print("DONE", sys.argv[2], len(df), df.index[0], df.index[-1])
