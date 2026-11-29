@@ -31,6 +31,7 @@
   .rk .rk-chip.is-cand { border-color: var(--color-fg); color: var(--color-fg); }
   .rk .rk-chip.is-pass { border-color: var(--color-ok); color: var(--color-ok); }
   .rk .rk-chip.is-warn { border-color: var(--color-warn); color: var(--color-warn); }
+  .rk .rk-chip.is-day { background-color: var(--color-fg); border-color: var(--color-fg); color: var(--color-bg); }
   .rk .rk-nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--cds-gap-sm); }
   .rk .rk-num { display: grid; gap: 2px; min-width: 0; }
   .rk .rk-lab { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
@@ -76,12 +77,23 @@
 <div class="rk" id="rk">
   <header class="rk-sec" id="rk-head">
     <h1 class="rk-title">BTC・ETH 検証ランキング</h1>
-    <p class="rk-lead">計画書の検証（第1〜6回）の結果を、同じ物差しで並べています。1回の量は「ATR1本分の値動き＝資金の0.5%」（単利）、コストはVantage CFD（往復0.05%・買いのスワップ年25〜35%・売り0%）、期間は2018年1月〜2026年11月です。並びは安定度（月の損益の平均÷ばらつき×√12）が基本で、高いほど毎月の成績がそろっています。</p>
-    <p class="rk-take" id="rk-take">選んだ期間で、候補のうち安定度が一番高いのは <b data-draw="top">—</b> です。</p>
+    <p class="rk-lead">計画書の検証の結果を、同じ物差しで並べています。翌朝まで持つ形（計画書の第1〜7回）と、日中に入って翌朝のスワップの前に決済するデイトレード（デイトレの計画書の第1〜5回）の2種類があり、下の切り替えで選べます。1回の量は「ATR1本分の値動き＝資金の0.5%」（単利）、コストはVantage CFD（往復0.05%・買いのスワップ年25〜35%・売り0%）、期間は2018年1月〜2026年11月です。並びは安定度（月の損益の平均÷ばらつき×√12）が基本で、高いほど毎月の成績がそろっています。</p>
+    <p class="rk-take" id="rk-take">選んだ期間で、翌朝まで持つ形の候補のうち安定度が一番高いのは <b data-draw="top">—</b> です。</p>
+    <p class="rk-take" id="rk-dttake" hidden>選んだ期間で、デイトレードの最後の形（S4案との組み合わせを除く）のうち安定度が一番高いのは <b data-draw="dtop">—</b> です。</p>
   </header>
 
-  <section class="rk-sec" id="rk-filters" aria-label="並べ方と期間">
+  <section class="rk-sec" id="rk-filters" aria-label="種類・並べ方・期間">
     <div class="rk-controls">
+      <span class="rk-field">種類</span>
+      <div class="rk-tabs" role="group" aria-label="種類">
+        <button type="button" class="rk-tab" id="rk-kind-swing" data-kind="swing" aria-pressed="true">翌朝まで持つ形</button>
+        <button type="button" class="rk-tab" id="rk-kind-day" data-kind="day" aria-pressed="false">デイトレード</button>
+        <button type="button" class="rk-tab" id="rk-kind-all" data-kind="all" aria-pressed="false">両方</button>
+      </div>
+    </div>
+    <p class="rk-sub" id="rk-kind-note">翌朝まで持つ形は、朝に注文して翌朝に決済する1日1回の操作です。デイトレードは、日中に入って翌朝のスワップの時刻（日本時間7時、夏は6時）より前に決済する形で、ほとんどが自動売買（EA）を前提にしています。デイトレードの行には、塗りつぶした「デイトレ」の印がつきます。</p>
+    <div class="rk-controls">
+      <span class="rk-field">並べ方</span>
       <div class="rk-tabs" role="group" aria-label="並べ替え">
         <button type="button" class="rk-tab" id="rk-sort-stab" data-sort="stab" aria-pressed="true">安定度</button>
         <button type="button" class="rk-tab" id="rk-sort-annual" data-sort="annual" aria-pressed="false">年平均</button>
@@ -100,9 +112,15 @@
   </section>
 
   <section class="rk-sec" id="rk-cands">
-    <h2 class="rk-h">候補の5つ</h2>
+    <h2 class="rk-h">翌朝まで持つ形の候補の5つ</h2>
     <p class="rk-sub">これまでの検証で残った形です。タップすると、ルールと年ごとの成績を見られます。</p>
     <ul class="rk-grid dash-skeleton" data-draw="cands" data-source="logics items"></ul>
+  </section>
+
+  <section class="rk-sec" id="rk-dtcands" hidden>
+    <h2 class="rk-h">デイトレードの最後の形</h2>
+    <p class="rk-sub">デイトレの計画書の第5回までで残った3つと、それをS4案に足した形です。どれも、足が確定した直後に注文を出す自動売買が要ります。TA03は1分足で計算し直した数字です。5分足で数えた行には「1分足では下がる」の印がつきます。</p>
+    <ul class="rk-grid dash-skeleton" data-draw="dtcands" data-source="logics items"></ul>
   </section>
 
   <section class="rk-sec" id="rk-rank">
@@ -115,7 +133,7 @@
       <label class="rk-check" for="rk-basis"><input type="checkbox" id="rk-basis" checked>前提がそろったものだけ</label>
       <label class="rk-check" for="rk-noloss"><input type="checkbox" id="rk-noloss">負けた年なしだけ</label>
     </div>
-    <p class="rk-sub">「一番良い設定」は、同じ計画の中で前半（2018〜2022年）の安定度が一番高い設定です。後半の成績を見て選んでいないので、後半の数字が本当の確かめになります。「落ち込みの小ささ」の並びには、その期間にプラスだったものだけを入れています。</p>
+    <p class="rk-sub">「一番良い設定」は、同じ計画の中で前半（2018〜2022年）の安定度が一番高い設定です。後半の成績を見て選んでいないので、後半の数字が本当の確かめになります。「落ち込みの小ささ」の並びには、その期間にプラスだったものだけを入れています。デイトレの計画書の中で、比べるために翌朝まで持った行（「翌朝まで持つ」の印）は、一番良い設定に選んでいません。</p>
     <div class="rk-list-wrap dash-skeleton" data-draw="list" data-source="logics items"></div>
   </section>
 
@@ -130,13 +148,15 @@
       <p class="rk-text"><b>安定度</b>：月ごとの損益の平均を、そのばらつきで割って√12をかけたもの。1を超えると、毎月の成績がかなりそろっています。前半・後半・最近12か月の安定度と落ち込みは月末の値で測るので、毎日で測る全期間の落ち込みより少し小さく出ます。</p>
       <p class="rk-text"><b>年平均</b>：1回の量を資金の0.5%（ATR1本分の値動き）にした時の、1年あたりの損益（単利）。<b>落ち込み</b>は、含み損も入れた一番大きな下げ。<b>効率</b>は年平均÷落ち込み。</p>
       <p class="rk-text"><b>偶然の目安</b>：A01と同じ回数だけ、時刻も向きもランダムに入って翌朝9時に決済すると、1,000回の年平均の中央値は <b data-draw="ref" data-source="refs" data-field="a_med" data-where="ref=coin">—</b>、一番良い回でも <b data-draw="ref" data-source="refs" data-field="a_best" data-where="ref=coin">—</b> でした。安定度の中央値は <b data-draw="ref" data-source="refs" data-field="s_med" data-where="ref=coin">—</b>、一番良い回は <b data-draw="ref" data-source="refs" data-field="s_best" data-where="ref=coin">—</b> です。これを大きく超えるものだけが、偶然では説明できない形です。</p>
+      <p class="rk-text"><b>デイトレード</b>：取引は日本時間9時〜翌5時（米国株の終わりで決済する形は、冬は6時）で、翌朝のスワップの時刻より前に決済します。合図の足が確定した直後に入る前提なので、遅れて入ると成績は大きく下がります（デイトレ第4回のTP04の行）。TA03の「もう一方の銘柄の確認」は、5分足で数えると、2銘柄が同じ5分の中で抜けた日を両方とも「確認あり」にしてしまい、高めに出ます。1分足で計算し直した行は「デイトレ第5回（1分足）」（TP08）にあります。</p>
       <p class="rk-text"><b>注意</b>：後半（2023年〜）は検証の中で何度も見てきた期間で、完全な未知の期間ではありません。特にS4案は、全期間の結果を見た後に見つけた形です。本当の確かめは、これからの値動きで記録をとる前向きテストです。実際の売買では、約定の滑り、最小ロット（0.01枚）の丸め、スワップの変更、取引所ごとの価格の差で、ここの数字とずれます。どの数字も、売買をすすめるものではありません。</p>
     </div>
   </details>
 </div>
 
 <script>
-const S = (window.__rkState = window.__rkState || { sort: 'stab', period: 'all', cat: '', best: true, basis: true, noloss: false, limit: 30, sel: null, back: null });
+const S = (window.__rkState = window.__rkState || { sort: 'stab', period: 'all', cat: '', best: true, basis: true, noloss: false, limit: 30, sel: null, back: null, kind: 'swing' });
+if (!S.kind) S.kind = 'swing';
 const FIELD = {
   all: { stab: 'stab', annual: 'annual', dd: 'dd', eff: 'eff' },
   h1: { stab: 's_h1', annual: 'a_h1', dd: 'dd_h1', eff: 'e_h1' },
@@ -146,6 +166,11 @@ const FIELD = {
 const PERIOD = { all: '全期間', h1: '前半（〜2022年）', h2: '後半（2023年〜）', r12: '最近12か月' };
 const PSHORT = { all: '全期間', h1: '前半', h2: '後半', r12: '最近12か月' };
 const CANDS = ['A01', 'S1', 'S2', 'S4案', '国内現物S1'];
+const DTCANDS = ['TA03', 'TD01', 'TG05', 'S4案＋日中の3つ'];
+const KINDLAB = { swing: '翌朝まで持つ形', day: 'デイトレード', all: '両方' };
+const KINDSEC = { 'rk-cands': 'swing', 'rk-dtcands': 'day', 'rk-take': 'swing', 'rk-dttake': 'day' };
+const inKind = (r) => S.kind === 'all' || (r.kind || 'swing') === S.kind;
+const kindShows = (id) => !KINDSEC[id] || S.kind === 'all' || S.kind === KINDSEC[id];
 const H2 = Date.UTC(2023, 0, 1);
 const LAB = { stab: '安定度', annual: '年平均', dd: '落ち込み', eff: '効率' };
 
@@ -239,12 +264,16 @@ function card(r, it, rank, per) {
   top.append(nw);
   li.append(top);
   const chips = el('div', 'rk-chips');
-  if (r.cand) chips.append(el('span', 'rk-chip is-cand', '候補'));
+  if (r.kind === 'day') chips.append(el('span', 'rk-chip is-day', 'デイトレ'));
+  if (r.cand) chips.append(el('span', 'rk-chip is-cand', r.kind === 'day' ? '最後の形' : '候補'));
   const cat = shortCat(r.cat);
   if (cat && cat !== 'その他') chips.append(el('span', 'rk-chip', cat));
   if (it && it.stage && it.stage !== '—' && it.stage !== '不合格') chips.append(el('span', 'rk-chip' + (it.stage === '3次合格' || it.stage === '合格' ? ' is-pass' : ''), it.stage));
   if (!r.basis) chips.append(el('span', 'rk-chip is-warn', '前提が違う'));
-  if (r.mix) chips.append(el('span', 'rk-chip', '値幅ブレイクに足した形'));
+  if (r.mix) chips.append(el('span', 'rk-chip', r.mix_to === 'S4案' ? 'S4案に足した形' : '値幅ブレイクに足した形'));
+  if (r.warn5) chips.append(el('span', 'rk-chip is-warn', '1分足では下がる'));
+  if (r.overnight) chips.append(el('span', 'rk-chip is-warn', '翌朝まで持つ'));
+  if (r.kind === 'day' && it && it.exec) chips.append(el('span', 'rk-chip', it.exec));
   if (r.ref && !r.cand) chips.append(el('span', 'rk-chip', '参考'));
   if (r.cand === 'S4案') chips.append(el('span', 'rk-chip is-warn', '後から発見'));
   if (chips.childNodes.length) li.append(chips);
@@ -282,9 +311,9 @@ function card(r, it, rank, per) {
 }
 
 function showList(on) {
-  ['rk-filters', 'rk-cands', 'rk-rank'].forEach((id) => { const e = document.getElementById(id); if (e) e.hidden = !on; });
-  const d = document.getElementById('rk-detail');
-  if (d) d.hidden = on;
+  ['rk-filters', 'rk-cands', 'rk-dtcands', 'rk-rank'].forEach((id) => { document.querySelectorAll('#' + id).forEach((e) => { e.hidden = !on || !kindShows(id); }); });
+  ['rk-take', 'rk-dttake'].forEach((id) => { document.querySelectorAll('#' + id).forEach((e) => { e.hidden = !kindShows(id); }); });
+  document.querySelectorAll('#rk-detail').forEach((d) => { d.hidden = on; });
 }
 function openDetail(key) {
   S.sel = key;
@@ -323,7 +352,20 @@ dash.draw('top', (b) => {
   const rows = okRows('logics');
   if (!rows) { b.textContent = '—'; return; }
   const F = FIELD[S.period];
-  const c = rows.filter((r) => r.cand && num(r[F.stab]) !== null).sort((a, z) => num(z[F.stab]) - num(a[F.stab]))[0];
+  const c = rows.filter((r) => r.cand && r.kind !== 'day' && num(r[F.stab]) !== null).sort((a, z) => num(z[F.stab]) - num(a[F.stab]))[0];
+  if (!c) { b.textContent = '—'; return; }
+  b.replaceChildren(
+    document.createTextNode(c.cand + '（' + PSHORT[S.period] + 'の安定度 '),
+    mark(el('span', '', fTwo(c[F.stab])), 'logics', F.stab, 'key=' + c.key),
+    document.createTextNode('）')
+  );
+});
+
+dash.draw('dtop', (b) => {
+  const rows = okRows('logics');
+  if (!rows) { b.textContent = '—'; return; }
+  const F = FIELD[S.period];
+  const c = rows.filter((r) => r.cand && r.kind === 'day' && !r.mix && num(r[F.stab]) !== null).sort((a, z) => num(z[F.stab]) - num(a[F.stab]))[0];
   if (!c) { b.textContent = '—'; return; }
   b.replaceChildren(
     document.createTextNode(c.cand + '（' + PSHORT[S.period] + 'の安定度 '),
@@ -343,7 +385,7 @@ dash.draw('ref', (b) => {
 
 dash.draw('catsel', (sel) => {
   const rows = okRows('logics') || [];
-  const cats = Array.from(new Set(rows.map((r) => r.cat).filter(Boolean))).sort();
+  const cats = Array.from(new Set(rows.filter(inKind).map((r) => r.cat).filter(Boolean))).sort();
   sel.replaceChildren(new Option('すべての分類', ''), ...cats.map((c) => new Option(shortCat(c), c)));
   sel.value = S.cat;
   sel.onchange = () => { S.cat = sel.value; S.limit = 30; dash.draw('list'); };
@@ -353,8 +395,16 @@ dash.draw('cands', (box) => {
   if (!ready(box, ['logics', 'items'], true)) return;
   const rows = okRows('logics');
   const im = itemMap();
-  const by = new Map(rows.filter((r) => r.cand).map((r) => [r.cand, r]));
+  const by = new Map(rows.filter((r) => r.cand && r.kind !== 'day').map((r) => [r.cand, r]));
   box.replaceChildren(...CANDS.filter((c) => by.has(c)).map((c) => card(by.get(c), im.get(by.get(c).pid), 0, S.period)));
+});
+
+dash.draw('dtcands', (box) => {
+  if (!ready(box, ['logics', 'items'], true)) return;
+  const rows = okRows('logics');
+  const im = itemMap();
+  const by = new Map(rows.filter((r) => r.cand && r.kind === 'day').map((r) => [r.cand, r]));
+  box.replaceChildren(...DTCANDS.filter((c) => by.has(c)).map((c) => card(by.get(c), im.get(by.get(c).pid), 0, S.period)));
 });
 
 dash.draw('list', (box) => {
@@ -364,6 +414,7 @@ dash.draw('list', (box) => {
   const F = FIELD[S.period];
   const k = F[S.sort];
   let xs = rows.filter((r) => (S.best ? (S.basis ? r.best : r.best_any) : (S.basis ? r.basis : true)));
+  xs = xs.filter(inKind);
   if (S.cat) xs = xs.filter((r) => r.cat === S.cat);
   if (S.noloss) xs = xs.filter((r) => num(r.neg_n) === 0);
   if (S.sort === 'dd') xs = xs.filter((r) => num(r[F.annual]) !== null && num(r[F.annual]) > 0);
@@ -373,7 +424,7 @@ dash.draw('list', (box) => {
   const all = has.concat(none);
   const shown = all.slice(0, S.limit);
   const ol = el('ol', 'rk-grid');
-  ol.setAttribute('aria-label', 'ランキング（' + LAB[S.sort] + '・' + PERIOD[S.period] + '）');
+  ol.setAttribute('aria-label', 'ランキング（' + KINDLAB[S.kind] + '・' + LAB[S.sort] + '・' + PERIOD[S.period] + '）');
   shown.forEach((r, i) => ol.append(card(r, im.get(r.pid), num(r[k]) === null ? 0 : i + 1, S.period)));
   const parts = [];
   if (!all.length) parts.push(el('p', 'rk-sub', '条件に合うものがありません。絞り込みを外すと表示されます。'));
@@ -475,6 +526,10 @@ dash.draw('detail', (box) => {
   head.append(el('h2', 'rk-h', r.cand ? r.cand + '：' + (r.cand_title || r.name) : r.name));
   head.append(el('p', 'rk-meta', [r.pid, r.item, r.round, shortCat(r.cat)].filter(Boolean).join('・') + (r.cand ? '（記録上の名前：' + r.name + '）' : '')));
   if (r.cand_note) head.append(el('p', 'rk-note', r.cand_note));
+  if (r.kind === 'day') head.append(el('p', 'rk-note', 'デイトレード：日中に入って、翌朝のスワップの時刻より前に決済する形' + (it && it.exec ? '（回し方：' + it.exec + '）' : '') + '。'));
+  if (r.overnight) head.append(el('p', 'rk-note', 'この行は、デイトレの計画書の中で比べるために翌朝まで持った形です（スワップがつきます）。'));
+  if (r.warn5) head.append(el('p', 'rk-note', 'この行は、TA03の「もう一方の銘柄の確認」を5分足で数えています。1分足で計算し直すと下がります（デイトレ第5回（1分足）の行）。'));
+  if (r.mix && r.mix_to === 'S4案') head.append(el('p', 'rk-note', 'S4案に足した組み合わせの行です。多くは、足した側の月の損益のばらつきがS4案の半分になるように量をそろえています（くわしくは下のメモ）。'));
   const facts = el('dl', 'rk-facts');
   const fact = (label, node) => { const d = el('div'); d.append(el('dt', '', label)); const v = el('dd'); v.append(node); d.append(v); facts.append(d); };
   const nv = num(r.neg_n);
@@ -611,8 +666,20 @@ document.querySelectorAll('.rk-tab[data-sort]').forEach((b) => {
   });
 });
 document.querySelectorAll('#rk-period').forEach((p) => {
-  p.addEventListener('change', () => { S.period = p.value; S.limit = 30; dash.draw('top'); dash.draw('cands'); dash.draw('list'); });
+  p.addEventListener('change', () => { S.period = p.value; S.limit = 30; ['top', 'dtop', 'cands', 'dtcands', 'list'].forEach((n) => dash.draw(n)); });
 });
+document.querySelectorAll('.rk-tab[data-kind]').forEach((b) => {
+  b.setAttribute('aria-pressed', b.getAttribute('data-kind') === S.kind ? 'true' : 'false');
+  b.addEventListener('click', () => {
+    S.kind = b.getAttribute('data-kind');
+    S.cat = '';
+    S.limit = 30;
+    document.querySelectorAll('.rk-tab[data-kind]').forEach((x) => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+    showList(true);
+    ['top', 'dtop', 'cands', 'dtcands', 'catsel', 'list'].forEach((n) => dash.draw(n));
+  });
+});
+showList(!S.sel);
 [['rk-best', 'best'], ['rk-basis', 'basis'], ['rk-noloss', 'noloss']].forEach(([id, k]) => {
   document.querySelectorAll('#' + id).forEach((c) => c.addEventListener('change', () => { S[k] = c.checked; S.limit = 30; dash.draw('list'); }));
 });
