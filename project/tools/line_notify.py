@@ -193,6 +193,8 @@ def message(sig, deposit, risk, fx, fx_src):
         lines.append(f"　（8:20の値段 {'+' if off > 0 else '−'}{abs(off):,.1f}ドル）")
         mtxt = {2.0: "直近2日が全敗で2倍", 0.5: "前日が全勝で0.5倍", 1.0: "ふだんどおり"}[sig["mult"]]
         lines.append(f"ロット：{lot:.2f}（{side}{w:g}倍・{mtxt}）")
+        if lot >= 1.5 * tgt:
+            lines.append(f"　計算では{tgt:.3f}ロット。最小の0.01にしています（ほしい量の{lot / tgt:.1f}倍）")
         lines.append("決済：あすの8:20に成行（約定しなければ取り消し）")
         lines.append("前日の建玉は、8:20に成行で決済してください。")
     lines.append("")
@@ -202,7 +204,8 @@ def message(sig, deposit, risk, fx, fx_src):
     if sig["provisional"] and abs(sig["btc"] / sig["btc_ma5"] - 1) < 0.003:
         lines.append(f"　境目に近い：8:20のBTCが{sig['btc_ma5']:,.0f}ドルより上なら買い、下なら売り")
     lines.append(f"静かな日：{'はい' if sig['quiet'] else 'いいえ'}（10日のばらつき{sig['rv'] * 100:.2f}%・1年の中央値{sig['med'] * 100:.2f}%）")
-    lines.append(f"ATR {sig['atr']:,.1f}ドル・前日の値幅{sig['rng']:,.1f}ドル・ドル円{fx:.1f}円（{fx_src}）・入金{deposit / 10000:g}万円・1回{risk * 100:g}%")
+    dep = f"{deposit / 10000:g}万円" if deposit >= 10000 else f"{deposit:,.0f}円"
+    lines.append(f"ATR {sig['atr']:,.1f}ドル・前日の値幅{sig['rng']:,.1f}ドル・ドル円{fx:.1f}円（{fx_src}）・入金{dep}・1回{risk * 100:g}%")
     lines.append("値段はBinance。Vantageとは少しずれます。")
     return "\n".join(lines)
 
