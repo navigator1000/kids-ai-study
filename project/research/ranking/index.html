@@ -69,6 +69,10 @@
   .rk .rk-notes { display: grid; gap: var(--cds-gap-sm); }
   .rk .rk-notes summary { cursor: pointer; font-weight: var(--cds-font-weight-medium); }
   .rk .rk-notes-body { display: grid; gap: var(--cds-gap-sm); margin-top: var(--cds-gap-sm); }
+  @media (max-width: 480px) {
+    .rk .rk-table th, .rk .rk-table td { padding: 6px 4px; }
+    .rk .rk-table th:first-child, .rk .rk-table td:first-child { min-width: 5.2em; }
+  }
   @media (prefers-reduced-motion: no-preference) {
     .rk .rk-card { transition: border-color var(--cds-dur-slow) var(--cds-ease-out); }
   }
@@ -146,6 +150,7 @@
     <summary>数字の見方と注意</summary>
     <div class="rk-notes-body">
       <p class="rk-text"><b>安定度</b>：月ごとの損益の平均を、そのばらつきで割って√12をかけたもの。1を超えると、毎月の成績がかなりそろっています。前半・後半・最近12か月の安定度と落ち込みは月末の値で測るので、毎日で測る全期間の落ち込みより少し小さく出ます。</p>
+      <p class="rk-text"><b>PF</b>（プロフィットファクター）：勝った取引の利益の合計÷負けた取引の損失の合計。取引ごとに、コスト・スワップ・量の倍率（負けの後に2倍など）を入れて計算しています。手間がかかるので、上位3つ・候補・デイトレードの最後の形だけに出しています。1を超えると利益が出ていて、取引の多い形は、1に近くても月ごとの成績がそろいます。</p>
       <p class="rk-text"><b>年平均</b>：1回の量を資金の0.5%（ATR1本分の値動き）にした時の、1年あたりの損益（単利）。<b>落ち込み</b>は、含み損も入れた一番大きな下げ。<b>効率</b>は年平均÷落ち込み。</p>
       <p class="rk-text"><b>偶然の目安</b>：A01と同じ回数だけ、時刻も向きもランダムに入って翌朝9時に決済すると、1,000回の年平均の中央値は <b data-draw="ref" data-source="refs" data-field="a_med" data-where="ref=coin">—</b>、一番良い回でも <b data-draw="ref" data-source="refs" data-field="a_best" data-where="ref=coin">—</b> でした。安定度の中央値は <b data-draw="ref" data-source="refs" data-field="s_med" data-where="ref=coin">—</b>、一番良い回は <b data-draw="ref" data-source="refs" data-field="s_best" data-where="ref=coin">—</b> です。これを大きく超えるものだけが、偶然では説明できない形です。</p>
       <p class="rk-text"><b>デイトレード</b>：取引は日本時間9時〜翌5時（米国株の終わりで決済する形は、冬は6時）で、翌朝のスワップの時刻より前に決済します。合図の足が確定した直後に入る前提なので、遅れて入ると成績は大きく下がります（デイトレ第4回のTP04の行）。TA03の「もう一方の銘柄の確認」は、5分足で数えると、2銘柄が同じ5分の中で抜けた日を両方とも「確認あり」にしてしまい、高めに出ます。1分足で計算し直した行は「デイトレ第5回（1分足）」（TP08）にあります。</p>
@@ -165,6 +170,7 @@ const FIELD = {
 };
 const PERIOD = { all: '全期間', h1: '前半（〜2022年）', h2: '後半（2023年〜）', r12: '最近12か月' };
 const PSHORT = { all: '全期間', h1: '前半', h2: '後半', r12: '最近12か月' };
+const PFF = { all: 'pf', h1: 'pf_h1', h2: 'pf_h2', r12: null };
 const CANDS = ['A01', 'S1', 'S2', 'S4案', '国内現物S1'];
 const DTCANDS = ['TA03', 'TD01', 'TG05', 'S4案＋日中の3つ'];
 const KINDLAB = { swing: '翌朝まで持つ形', day: 'デイトレード', all: '両方' };
@@ -276,6 +282,12 @@ function card(r, it, rank, per) {
   if (r.kind === 'day' && it && it.exec) chips.append(el('span', 'rk-chip', it.exec));
   if (r.ref && !r.cand) chips.append(el('span', 'rk-chip', '参考'));
   if (r.cand === 'S4案') chips.append(el('span', 'rk-chip is-warn', '後から発見'));
+  const pff = PFF[per];
+  if (pff && num(r[pff]) !== null) {
+    const c = el('span', 'rk-chip');
+    c.append(document.createTextNode('PF '), mark(el('span', '', fTwo(r[pff])), 'logics', pff, where));
+    chips.append(c);
+  }
   if (chips.childNodes.length) li.append(chips);
   if (r.cand_note) li.append(el('p', 'rk-note', r.cand_note));
   const nums = el('div', 'rk-nums');
@@ -536,7 +548,13 @@ dash.draw('detail', (box) => {
   fact('負けた年', mark(el('span', nv ? 'is-bad' : '', nv === null ? '—' : nv === 0 ? 'なし' : String(r.neg_years || '').split(',').join('・')), 'logics', 'neg_years', where));
   fact('最悪の年', mark(el('span', num(r.worst) < 0 ? 'is-bad' : '', fPct(r.worst)), 'logics', 'worst', where));
   fact('プラスの月', mark(el('span', '', num(r.posm) === null ? '—' : num(r.posm).toFixed(0) + '%'), 'logics', 'posm', where));
-  fact('取引の回数', mark(el('span', '', num(r.trades) === null ? '—' : '年' + num(r.trades).toFixed(0) + '回'), 'logics', 'trades', where));
+  const tf = num(r.trades) !== null ? 'trades' : (num(r.pf_n) !== null ? 'pf_n' : 'trades');
+  fact('取引の回数', mark(el('span', '', num(r[tf]) === null ? '—' : '年' + num(r[tf]).toFixed(0) + '回'), 'logics', tf, where));
+  if (num(r.pf) !== null) {
+    fact('PF（取引ごと）', mark(el('span', '', fTwo(r.pf)), 'logics', 'pf', where));
+    fact('勝率（取引ごと）', mark(el('span', '', num(r.pf_wr).toFixed(0) + '%'), 'logics', 'pf_wr', where));
+    fact('勝ちの平均÷負けの平均', mark(el('span', '', fTwo(r.pf_payoff)), 'logics', 'pf_payoff', where));
+  }
   head.append(facts);
 
   const met = el('div', 'rk-panel');
@@ -545,7 +563,8 @@ dash.draw('detail', (box) => {
   const tw = el('div', 'rk-tablewrap');
   const t = el('table', 'rk-table');
   const hr = el('tr');
-  ['期間', '安定度', '年平均', '落ち込み', '効率'].forEach((h) => hr.append(el('th', '', h)));
+  const hasPf = num(r.pf) !== null;
+  ['期間', '安定度', '年平均', '落ち込み', '効率'].concat(hasPf ? ['PF'] : []).forEach((h) => hr.append(el('th', '', h)));
   const th = el('thead');
   th.append(hr);
   const tb = el('tbody');
@@ -557,6 +576,10 @@ dash.draw('detail', (box) => {
       const v = num(r[F[k]]);
       tr.append(mark(el('td', k !== 'dd' && v !== null && v < 0 ? 'is-bad' : '', FMT[k](v)), 'logics', F[k], where));
     });
+    if (hasPf) {
+      const pv = PFF[p] ? num(r[PFF[p]]) : null;
+      tr.append(pv === null ? el('td', '', '—') : mark(el('td', '', fTwo(pv)), 'logics', PFF[p], where));
+    }
     tb.append(tr);
   });
   t.append(th, tb);

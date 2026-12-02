@@ -5,6 +5,7 @@
   project/research/results.csv         検証の記録（計画書の検証は、グループが「計画・」で始まる行）
   project/research/plan.csv            計画書（翌朝まで持つ形。ルール・調べる設定・結果のまとめ）
   project/research/daytrade_plan.csv   デイトレードの計画書（IDはTで始まり、plan.csv と重ならない）
+  project/research/pf_top.json         上位の形と候補の PF（pf_report.py が取引ごとに計算したもの。ほかの行は PF なし）
   <capture>/*.json                     capture_series.py で集めた、行ごとの月ごとの損益（資金に対する%）
 出力（<out> フォルダ）:
   logics.json  1行＝1つの検証結果。数字・月ごとの損益・前提の印・「同じ計画IDで一番良い設定」の印・種類（kind）
@@ -107,6 +108,8 @@ def main(capdir, out):
     assert not set(plan.ID) & set(dplan.ID)
     pinfo = {r.ID: r for r in plan.itertuples()}
     pinfo.update({r.ID: r for r in dplan.itertuples()})
+    pfp = os.path.join(ROOT, "pf_top.json")
+    pft = json.load(open(pfp, encoding="utf-8")) if os.path.exists(pfp) else {}
 
     rows = []
     for i, r in res.iterrows():
@@ -138,8 +141,10 @@ def main(capdir, out):
         basis = cost.startswith("Vantage") and per.startswith("2018-01") and str(r["銘柄"]) == "BTC,ETH" and bool(s)
         neg = str(r["マイナスの年"])
         cand = CANDS.get(k) or DTCANDS.get(k)
+        pfx = pft.get(k, {})
         rows.append(dict(
             key=f"r{i:04d}", pid=pid, round=ROUND.get(r["グループ"], r["グループ"]), name=name, kind=kind, mix_to=mix_to, warn5=warn5, overnight=overnight,
+            pf=pfx.get("pf"), pf_h1=pfx.get("pf_h1"), pf_h2=pfx.get("pf_h2"), pf_wr=pfx.get("wr"), pf_payoff=pfx.get("payoff"), pf_n=pfx.get("n"),
             cat=pinfo[pid].分類 if pid in pinfo else "その他", cand=cand[0] if cand else None, cand_title=cand[1] if cand else None,
             cand_note=cand[2] if cand else None, item=pinfo[pid].名前 if pid in pinfo else None,
             annual=num(r["年平均%"]), dd=num(r["最大の落ち込み%"]), eff=num(r["効率"]), stab=num(r["安定度"]),
@@ -191,7 +196,8 @@ def main(capdir, out):
         g = df[df.kind == kind]
         print(f"  {kind}: {len(g)}行（曲線あり{g.m.notna().sum()}・前提がそろった{int(g.basis.sum())}・一番良い設定{int(g.best.sum())}・"
               f"組み合わせ{int(g.mix.sum())}・5分足の確認{int(g.warn5.sum())}・翌朝まで{int(g.overnight.sum())}）")
-    print(f"logics {len(df)}行（曲線あり{df.m.notna().sum()}・前提がそろった{int(df.basis.sum())}・一番良い設定{int(df.best.sum())}）・"
+    assert int(df.pf.notna().sum()) == len(pft), "pf_top.json の行がランキングに見つからない"
+    print(f"logics {len(df)}行（PFあり{int(df.pf.notna().sum())}・曲線あり{df.m.notna().sum()}・前提がそろった{int(df.basis.sum())}・一番良い設定{int(df.best.sum())}）・"
           f"items {len(items)}件 → {out}")
 
 
