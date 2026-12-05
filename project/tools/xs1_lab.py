@@ -2,7 +2,7 @@
 """ETH・SOL 5,000円からの複利チャレンジ（計画書 project/research/ethsol_plan.md）第1回：優先「高」。
 
 ・XA01〜03 複利とやり直しの計算：5,000円から、取引に入る時の資金で量を決める（ATR1本分の値動きで資金の r%）。
-  0.01ロットに丸め、最小0.01（ETH・SOLとも契約サイズ1と仮定）。資金が500円以下になったら5,000円を入れ直す。
+  0.01ロットに丸め、最小0.01（Vantage の契約サイズ：ETHは1ロット＝1ETH、SOLは1ロット＝10SOL）。資金が500円以下になったら5,000円を入れ直す。
   毎月どこから始めても12か月回した結果（59通り）を並べる。前半（2021〜2022年に始めた24通り）で量を選び、
   後半（2024年1月〜2025年11月に始めた23通り）で確かめる。
 ・XB01〜06 これまでの勝ち形（TA03・TD01・TG05・TC07・TA05・TB04）をETH・SOLで。
@@ -34,7 +34,8 @@ COINS = ("ETH", "SOL")
 F15 = {"BTC": "BTC_15m_vol.csv", "ETH": "ETH_15m_vol.csv", "SOL": "SOL_15m.csv"}
 F5 = {"BTC": "BTC_5m.csv", "ETH": "ETH_5m.csv", "SOL": "SOL_5m.csv"}
 D0, START, SPLIT, END = pd.Timestamp("2020-09-01"), pd.Timestamp("2021-01-01"), pd.Timestamp("2024-01-01"), pd.Timestamp("2026-11-25")
-COST = {"ETH": 0.0005, "SOL": 0.0010}       # 往復（SOLは仮）
+COST = {"ETH": 0.0005, "SOL": 0.0010}       # 往復（SOLのスプレッドは「変動」なので仮）
+CONTRACT = {"ETH": 1.0, "SOL": 10.0}        # 1ロットの枚数（Vantage）
 JPY0, RESET = 5000.0, 500.0
 RISKS = (0.005, 0.01, 0.02, 0.03, 0.05)
 SH = 280                                     # 日本時間8時20分＝UTC23時20分＝5分足の280本目
@@ -129,7 +130,7 @@ def brk820(a, x, up, dn, slu, sld, tpu, tpd, ok, w=None):
     return table(a, x, o, 5, D0 + pd.Timedelta(minutes=5 * SH), x["s"]["atr"], w)
 
 
-SWAP = {"ETH": 0.35 / 360, "SOL": 0.35 / 360}   # 買いのスワップ（1日・値段に対する割合。SOLは仮）
+SWAP = {"ETH": 0.35 / 360, "SOL": 0.116667 / 360}   # 買いのスワップ（1日・値段に対する割合。Vantage：ETH年35%・SOL年11.67%）
 SCHED = np.array([1, 1, 1, 1, 3, 0, 0])          # 日本時間でその曜日に入った買いが払う日数（月〜日）
 
 
@@ -305,14 +306,15 @@ def compound(T, r, fx, t_from, t_to, cm=1.0, start=JPY0, reset=RESET):
     fxd = fx.reindex(pd.DatetimeIndex(te).normalize()).to_numpy()
     side, e, xp, A, w = t.side.to_numpy(), t.e.to_numpy(), t.xp.to_numpy(), t.A.to_numpy(), t.w.to_numpy()
     c = np.array([COST[a] for a in t.coin]) * cm
+    ct = np.array([CONTRACT[a] for a in t.coin])
     lots = np.zeros(n)
     eq, resets, peak, mdd, reach = start, 0, start, 0.0, False
     for j in order:
         i = idx[j]
         if kind[j] == 1:
-            lots[i] = max(round(r * eq * w[i] / (A[i] * fxd[i]) / 0.01) * 0.01, 0.01)
+            lots[i] = max(round(r * eq * w[i] / (A[i] * ct[i] * fxd[i]) / 0.01) * 0.01, 0.01)
         else:
-            eq += lots[i] * (side[i] * (xp[i] - e[i]) - c[i] * e[i]) * fxd[i]
+            eq += lots[i] * ct[i] * (side[i] * (xp[i] - e[i]) - c[i] * e[i]) * fxd[i]
             peak = max(peak, eq)
             mdd = max(mdd, (peak - eq) / peak)
             if eq >= 10 * start:
@@ -377,9 +379,9 @@ def main(cache):
         cells = []
         for eq in (5_000, 10_000, 30_000, 100_000):
             for r in (0.01, 0.03):
-                tgt = r * eq / (A * 155)
+                tgt = r * eq / (A * CONTRACT[a] * 155)
                 lot = max(round(tgt / 0.01) * 0.01, 0.01)
-                cells.append(f"{eq // 1000}千円・{r * 100:g}%→{lot:.2f}ロット（実際は{lot * A * 155 / eq * 100:.1f}%）")
+                cells.append(f"{eq // 1000}千円・{r * 100:g}%→{lot:.2f}ロット（実際は{lot * CONTRACT[a] * A * 155 / eq * 100:.1f}%）")
         print(f"  {a}：" + " ｜ ".join(cells))
     F = forms(X, days)
     best = {}
