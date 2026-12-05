@@ -304,7 +304,8 @@ def compound(T, r, fx, t_from, t_to, cm=1.0, start=JPY0, reset=RESET):
     idx = np.r_[np.arange(n), np.arange(n)]
     order = np.lexsort((kind, ev))
     fxd = fx.reindex(pd.DatetimeIndex(te).normalize()).to_numpy()
-    side, e, xp, A, w = t.side.to_numpy(), t.e.to_numpy(), t.xp.to_numpy(), t.A.to_numpy(), t.w.to_numpy()
+    e, A, w = t.e.to_numpy(), t.A.to_numpy(), t.w.to_numpy()
+    mv = t.gross.to_numpy() * A          # 値動き（ドル）。gross にはスワップ・すべりが入っている（2026-12-05 直す前は side×(xp−e) でスワップが抜けていた）
     c = np.array([COST[a] for a in t.coin]) * cm
     ct = np.array([CONTRACT[a] for a in t.coin])
     lots = np.zeros(n)
@@ -314,7 +315,7 @@ def compound(T, r, fx, t_from, t_to, cm=1.0, start=JPY0, reset=RESET):
         if kind[j] == 1:
             lots[i] = max(round(r * eq * w[i] / (A[i] * ct[i] * fxd[i]) / 0.01) * 0.01, 0.01)
         else:
-            eq += lots[i] * ct[i] * (side[i] * (xp[i] - e[i]) - c[i] * e[i]) * fxd[i]
+            eq += lots[i] * ct[i] * (mv[i] - c[i] * e[i]) * fxd[i]
             peak = max(peak, eq)
             mdd = max(mdd, (peak - eq) / peak)
             if eq >= 10 * start:
