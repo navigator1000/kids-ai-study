@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """検証の計画書を扱う道具。正本は project/research/plan.csv（1行1パターン）。plan.md の一覧はここで作る。
 
-使い方（--plan daytrade をつけると、デイトレードの計画書 daytrade_plan.csv・daytrade_plan.md を扱う）:
+使い方（--plan daytrade でデイトレードの計画書 daytrade_plan.csv・.md、--plan ethsol で ETH・SOL の複利チャレンジの計画書 ethsol_plan.csv・.md を扱う）:
   python3 project/tools/plan_tool.py md                  plan.md の一覧を plan.csv から作り直す
   python3 project/tools/plan_tool.py status              分類ごとの進み具合
   python3 project/tools/plan_tool.py next [件数]         次に検証する候補（優先「高」→「中」→「低」の「未」と「一部済」）
@@ -20,11 +20,12 @@ FIELDS = ["ID", "分類", "名前", "ルール", "調べる設定", "足", "性�
 STATES = ["済", "一部済", "未", "データ待ち", "見送り"]
 ORDER = {"高": 0, "中": 1, "低": 2}
 PLANS = {"main": ("plan.csv", "plan.md", FIELDS),
-         "daytrade": ("daytrade_plan.csv", "daytrade_plan.md", FIELDS[:6] + ["実行"] + FIELDS[6:])}
+         "daytrade": ("daytrade_plan.csv", "daytrade_plan.md", FIELDS[:6] + ["実行"] + FIELDS[6:]),
+         "ethsol": ("ethsol_plan.csv", "ethsol_plan.md", FIELDS[:6] + ["実行"] + FIELDS[6:])}
 
 
 def use(name):
-    """扱う計画書を切り替える（main：plan.csv、daytrade：daytrade_plan.csv）。"""
+    """扱う計画書を切り替える（main：plan.csv、daytrade：daytrade_plan.csv、ethsol：ethsol_plan.csv）。"""
     global CSV, MD, FIELDS
     c, m, f = PLANS[name]
     CSV, MD, FIELDS = os.path.join(ROOT, c), os.path.join(ROOT, m), list(f)
