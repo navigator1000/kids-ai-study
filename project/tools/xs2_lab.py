@@ -206,13 +206,17 @@ def range_brk(a, X, b0, b1, mode, sl, tp, xbar, start=None, hold=0, dirmode=None
 
 
 # ---------------------------------------------------------------- 表示・記録
-def line(pid, name, T, how):
+BAR = "5分足"   # 記録する時間足（第3回は形ごとに変える）
+
+
+def line(pid, name, T, how, bar=None):
     st, st2 = XL.strength(T), XL.strength(T, cm=2.0)
     per = {a: XL.strength(T, coins=(a,)) for a in COINS}
     print(f"  {name:54s} 年{st['a']:+6.1f}% 落込{st['dd']:5.1f}% 安定度{st['s']:5.2f}（前半{st['s1']:5.2f}・後半{st['s2']:5.2f}） PF{st['pf']:4.2f}"
           f" 勝率{st['wr']:3.0f}% 1日{st['perday']:.1f}回 ｜倍のコスト{st2['a']:+.1f}% ｜"
           + " ".join(f"{a}{per[a]['a']:+.1f}%（{per[a]['s']:.2f}・後半{per[a]['s2']:.2f}）" for a in COINS))
-    record(グループ=GROUP, 計画ID=pid, 名前=f"{pid} {name}", 銘柄="ETH,SOL", 時間足="5分足",
+    coins = ",".join(a for a in COINS if (T.coin == a).any()) or "ETH,SOL"
+    record(グループ=GROUP, 計画ID=pid, 名前=f"{pid} {name}", 銘柄=coins, 時間足=bar or BAR,
            コストの前提="Vantage CFD（ETH往復0.05%・SOL往復0.10%は仮）・買いのスワップ ETH年35%・SOL年11.67%（時刻をまたいだ時）",
            メモ=f"回し方：{how}。前半＝2021〜2023年・後半＝2024年〜。安定度 前半{st['s1']:.2f}・後半{st['s2']:.2f}。PF{st['pf']:.2f}・勝率{st['wr']:.0f}%・"
                 f"1日{st['perday']:.2f}回。倍のコストで年{st2['a']:+.2f}%。" + "・".join(f"{a}だけ年{per[a]['a']:+.2f}%（安定度{per[a]['s']:.2f}・後半{per[a]['s2']:.2f}）" for a in COINS),
@@ -223,8 +227,8 @@ def line(pid, name, T, how):
 def run(pid, title, variants):
     print(f"\n==== {pid} {title}")
     res = {}
-    for name, (fn, how) in variants.items():
-        res[name] = line(pid, name, fn(), how)
+    for name, (fn, how, *bar) in variants.items():
+        res[name] = line(pid, name, fn(), how, *bar)
     bk = max(res, key=lambda k: res[k]["st"]["s1"] if res[k]["st"]["s1"] == res[k]["st"]["s1"] else -9)
     pos = np.mean([v["st"]["a"] > 0 for v in res.values()]) * 100
     print(f"  → 前半の安定度で選ぶと「{bk}」（{len(res)}通り中プラス{pos:.0f}%）")
