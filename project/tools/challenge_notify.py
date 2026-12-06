@@ -465,7 +465,8 @@ def main():
     now = pd.Timestamp(a.now) if a.now else pd.Timestamp.now(tz="UTC").tz_localize(None)
     if a.kind != "status":
         D = now.floor("D")
-        sched = {"morning": (now - CUT).floor("D") + CUT, "noon": D + 42 * B5, "night": D + (night_start(D) + 6) * B5}[a.kind]
+        near = pd.Timedelta(minutes=10)                  # 区切りの少し前に動いた時は、その区切りを待つ
+        sched = {"morning": (now - CUT + near).floor("D") + CUT, "noon": D + 42 * B5, "night": D + (night_start(D) + 6) * B5}[a.kind]
         if a.kind == "night" and now < sched - pd.Timedelta(minutes=10):
             sched = None                                 # 夜の区切りよりずっと前に動かした時は待たない（試し）
         if sched is not None and not a.now:
