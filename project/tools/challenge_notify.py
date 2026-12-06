@@ -37,7 +37,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import line_notify as LN  # noqa: E402
 import marketdata as MD  # noqa: E402
-import vantage_exit_time as VX  # noqa: E402
 
 RISK, JPY0, RESET = 0.05, 5000.0, 500.0
 COST, SWAP, SCHED = 0.0005, 0.35 / 360, [1, 1, 1, 1, 3, 0, 0]
@@ -51,6 +50,14 @@ FIELDS = ["注文ID", "形", "向き", "通知（日本時間）", "注文", "�
 
 
 # ---------------------------------------------------------------- 足
+def summer(day):
+    """米国の夏時間（3月の第2日曜〜11月の第1日曜）の日か（vantage_exit_time.summer と同じ。重い検証の部品を読み込まないよう、ここに置く）。"""
+    mar, nov = pd.Timestamp(day.year, 3, 1), pd.Timestamp(day.year, 11, 1)
+    start = mar + pd.Timedelta(days=(6 - mar.dayofweek) % 7 + 7)
+    end = nov + pd.Timedelta(days=(6 - nov.dayofweek) % 7)
+    return start <= day.normalize() < end
+
+
 def prep(df, t_end):
     """5分足を t_end の前まで隙間なく並べ、抜けた足は前の足の値で埋める（検証と同じ）。"""
     df = df[df.index < t_end]
@@ -134,7 +141,7 @@ def noon_orders(eth, D, fr):
 
 def night_start(D):
     """夜のレンジ（米国株の始まりから30分）の始まりの足の番号（UTCの日の中で）。"""
-    return 162 if VX.summer(pd.DatetimeIndex([D]))[0] else 174
+    return 162 if summer(D) else 174
 
 
 def night_orders(eth, D, fr):
@@ -160,7 +167,7 @@ def swap_of(side, e, te, tx):
     if side < 0:
         return 0.0
     day = te.normalize()
-    roll = day + pd.Timedelta(hours=21 if VX.summer(pd.DatetimeIndex([day]))[0] else 22)
+    roll = day + pd.Timedelta(hours=21 if summer(day) else 22)
     if roll <= te:
         roll += DAY
     return SCHED[roll.dayofweek] * SWAP * e if roll < tx else 0.0
