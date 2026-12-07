@@ -10,6 +10,8 @@
   夜（米国株の始まりから30分後。日本時間0時、米国の夏時間は23時。平日だけ）：その30分の高値に買い、安値に売りの逆指値（別々の注文）。
        損切りはレンジの反対側、利確なし。
   どれも翌朝8時20分に成行で決済し、約定しなかった注文は取り消す。
+  FOMCの日は休む（YC02。2026-12-07に採用）：声明の日（米国の日付）の日本時間8時20分から翌朝8時20分までは、朝・昼・夜とも注文を出さない。
+       日付は fomc_dates.py。休む区切りは「休み」とだけ送り、前の区切りの朝と夜の通知に前もって書く。
   通知の時にすでに逆指値の先まで動いていたら、成行で入る（損切り・利確の値段は同じ。第5回で、夜は見送るより成行の方が良かった）。
   量：ATR1本分の値動きで練習の資金の5%が動くロット（0.01単位・最小0.01。1ロット＝1ETH）。
 練習の資金：5,000円から。Binance の5分足で約定・決済を確かめ（決まりは dt2_lab.brk_p と同じ。約定した足で損切りにも届いたら損切りが先、
@@ -35,6 +37,7 @@ import pandas as pd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import fomc_dates as FD  # noqa: E402
 import line_notify as LN  # noqa: E402
 import marketdata as MD  # noqa: E402
 
@@ -110,9 +113,9 @@ def win(f, a, b):
 
 
 def morning_orders(eth, S, fr):
-    """S：8時20分の区切り（UTC23時20分）。直近24時間の高値・安値に、上下それぞれの逆指値。"""
+    """S：8時20分の区切り（UTC23時20分）。直近24時間の高値・安値に、上下それぞれの逆指値。FOMCの日は出さない。"""
     c = fr["c820"]
-    if S not in c.index or (S - DAY) not in c.index:
+    if FD.rest(S) is not None or S not in c.index or (S - DAY) not in c.index:
         return []
     ph, pl, A = c.at[S - DAY, "H"], c.at[S - DAY, "L"], c.at[S, "atr"]
     if not (np.isfinite(ph) and np.isfinite(pl) and np.isfinite(A) and A > 0):
@@ -122,10 +125,10 @@ def morning_orders(eth, S, fr):
 
 
 def noon_orders(eth, D, fr):
-    """D：UTCの日（日本時間9時）。9時〜12時30分のレンジの、BTCの向きの側だけ。"""
+    """D：UTCの日（日本時間9時）。9時〜12時30分のレンジの、BTCの向きの側だけ。FOMCの日は出さない。"""
     t = D + 42 * B5
     de, db = fr["dE"], fr["dB"]
-    if D not in de.index or D not in db.index:
+    if FD.rest(t) is not None or D not in de.index or D not in db.index:
         return [], np.nan, np.nan, np.nan
     rng = win(eth, D, t)
     hi, lo, A = rng["high"].max(), rng["low"].min(), de.at[D, "atr"]
@@ -145,11 +148,13 @@ def night_start(D):
 
 
 def night_orders(eth, D, fr):
-    """D：UTCの日。米国株の始まりから30分（UTC13時30分、冬は14時30分から）の高値・安値に、上下それぞれの逆指値。平日だけ。"""
+    """D：UTCの日。米国株の始まりから30分（UTC13時30分、冬は14時30分から）の高値・安値に、上下それぞれの逆指値。平日だけ。FOMCの日は出さない。"""
     if D.dayofweek >= 5:
         return [], np.nan, np.nan
     s0 = night_start(D)
     t = D + (s0 + 6) * B5
+    if FD.rest(t) is not None:
+        return [], np.nan, np.nan
     de = fr["dE"]
     rng = win(eth, D + s0 * B5, t)
     if D not in de.index or len(rng) < 6:
@@ -299,7 +304,7 @@ def result_lines(rows, t_from, t_to):
     for r in rows:
         x = ts(r.get("決済（日本時間）")) if r["状態"] == "決済" else None
         x_utc = x - JST if x is not None else None
-        end_utc = ts(r["受付の終わり（UTC）"])
+        end_utc = ts(r.get("受付の終わり（UTC）"))         # 見送り・休みの行にはない
         if r["状態"] == "決済" and t_from < x_utc <= t_to:
             out.append(f"{r['形']}の{r['向き']}：{r['決済の理由']} {float(r['R']):+.2f}R・{int(float(r['損益（円）'])):+,}円")
         elif r["状態"] == "約定せず" and t_from < end_utc + B5 <= t_to:
@@ -354,7 +359,10 @@ def run(kind, now, data, rows, fx, fx_src):
         info.append("前の日の建玉は8:20に成行で決済し、残った注文は取り消してから置く。")
         info.append("あすの8:20に成行で決済。約定しなかった注文は取り消し。")
         res = result_lines(rows, S - DAY, S)
-        extra = ["", "前の日の結果：" + ("、".join(res) if res else "取引なし")]
+        prev = "、".join(res) if res else ("FOMCの日で休み" if FD.rest(S - DAY) is not None else "取引なし")
+        extra = ["", "前の日の結果：" + prev]
+        if S > FD.LAST - pd.Timedelta(days=60):
+            extra.append(f"※FOMCの日の一覧（fomc_dates.py）は{FD.LAST:%Y/%m/%d}まで。次の予定を足す。")
         t_head, x_cycle = S, S + 288 * B5
     elif kind == "noon":
         D = now.floor("D")
@@ -377,6 +385,16 @@ def run(kind, now, data, rows, fx, fx_src):
             info.append(f"{hm(r0)}〜{hm(r0 + 6 * B5)}の高値 {price(hi)}・安値 {price(lo)}")
         info.append("利確なし。あすの8:20に成行で決済し、約定しなかった注文も8:20に取り消し。")
         t_head, x_cycle = D + (s0 + 6) * B5, D + 280 * B5
+    fomc = FD.rest(t_head)                               # FOMCの日は朝・昼・夜とも休む（注文は上で空になっている）
+    if fomc is not None:
+        info = [f"FOMCの日なので、朝・昼・夜とも注文を出さない（米国の金利の発表は日本時間{FD.jst_text(fomc)}）。"
+                f"次は{FD.jst_text(FD.cycle_start(t_head) + DAY)}の朝の注文から。"]
+        if kind == "morning":
+            info.append("前の日の建玉はいつもどおり8:20に成行で決済し、残った注文は取り消す。")
+    elif kind in ("morning", "night") and FD.rest(t_head + DAY) is not None:
+        ahead = FD.rest(t_head + DAY)
+        info.append(f"お知らせ：{FD.jst_text(FD.cycle_start(ahead))}からの1日はFOMCの日なので、朝・昼・夜とも休み"
+                    f"（米国の金利の発表は日本時間{FD.jst_text(ahead)}）。")
     key = f"{x_cycle:%Y-%m-%d %H:%M}"
     idd = f"{t_head + JST - pd.Timedelta(minutes=1):%Y-%m-%d}"      # 見出しの日付（夜の24時は前の日）"
     if any(r["形"] == FORMS[kind] and r["決済の時刻（UTC）"] == key for r in rows):
@@ -395,7 +413,7 @@ def run(kind, now, data, rows, fx, fx_src):
         keep.append(o)
     os_ = keep
     lines = [head(FORMS[kind], t_head)]
-    lines += order_lines(os_, last) if os_ else ["見送り（注文なし）"]
+    lines += order_lines(os_, last) if os_ else ["休み（FOMCの日・注文なし）" if fomc is not None else "見送り（注文なし）"]
     lines += info
     lines += extra
     lines.append(summary_line(rows, eq, resets, start_txt) if rows else f"練習の資金：{eq:,.0f}円（きょうから）")
@@ -403,7 +421,7 @@ def run(kind, now, data, rows, fx, fx_src):
     lines.append(f"{A_txt}ドル円{fx:.1f}円（{fx_src}）・1回の量5%・値段はBinance（Vantageとは少しずれます）")
     if not os_:
         rows.append({"注文ID": f"{idd} {FORMS[kind]} 見送り", "形": FORMS[kind], "向き": "", "通知（日本時間）": jst(now),
-                     "注文": "見送り", "ドル円": f"{fx:.2f}", "注文時の練習資金": f"{eq:.0f}", "決済の時刻（UTC）": key, "状態": "見送り"})
+                     "注文": "休み（FOMCの日）" if fomc is not None else "見送り", "ドル円": f"{fx:.2f}", "注文時の練習資金": f"{eq:.0f}", "決済の時刻（UTC）": key, "状態": "見送り"})
     for o in os_:
         rows.append({"注文ID": f"{idd} {o['form']} {side_jp(o['side'])}", "形": o["form"], "向き": side_jp(o["side"]),
                      "通知（日本時間）": jst(now), "注文": "成行（通知の時にすでに抜けていた）" if o["market"] else "逆指値",
@@ -415,10 +433,12 @@ def run(kind, now, data, rows, fx, fx_src):
 
 
 def replay(cache, d_from, d_to):
-    """過去の値動きで、通知が遅れない時の注文を作って確かめ、検証（xs4_lab・xs5_lab）の取引と比べる。"""
+    """過去の値動きで、通知が遅れない時の注文を作って確かめ、検証（xs4_lab・xs5_lab）の取引と比べる。
+    FOMCの日は、検証の側も y4_lab と同じ作り方（y3_lab の日付・声明の時刻を含む8時20分の区切り）で除いて比べる。"""
     import xs1_lab as XL
     import xs2_lab as X2
     import xs4_lab as X4
+    import y3_lab as Y3
     t0, t1 = pd.Timestamp(d_from), pd.Timestamp(d_to)
     raw = {a: XL.read(cache, XL.F5[a]) for a in ("ETH", "BTC")}
     data = {a: prep(raw[a][raw[a].index >= XL.D0], t1 + 2 * DAY) for a in raw}
@@ -443,6 +463,11 @@ def replay(cache, d_from, d_to):
     ni = X4.ta03_820("ETH", X, days, indep=True).assign(form="夜")
     T = pd.concat([am, pm, ni], ignore_index=True)
     T = T[(T.te >= t0) & (T.te < t1)].assign(R=lambda t: t.gross - t.costR)
+    d, r, _ = Y3.event_bars(Y3.FOMC, 14, 0, days)
+    ev = XL.D0 + pd.to_timedelta(d, unit="D") + pd.to_timedelta(r * 5, unit="m")
+    off = np.isin(X4.cday(T), Y3.cycle_of(ev))
+    print(f"検証の取引から、FOMCの日の{off.sum()}回（朝{(T.form[off] == '朝').sum()}・昼{(T.form[off] == '昼').sum()}・夜{(T.form[off] == '夜').sum()}）を除いて比べる")
+    T = T[~off]
     m = G.merge(T[["form", "side", "te", "e", "xp", "R"]], on=["form", "side", "te"], how="outer", suffixes=("", "_検証"), indicator=True)
     both = m[m["_merge"] == "both"]
     print(f"期間 {d_from}〜{d_to}：通知の仕組み {len(G)}回・検証 {len(T)}回・両方にある {len(both)}回"
