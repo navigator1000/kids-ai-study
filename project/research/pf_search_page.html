@@ -1,0 +1,697 @@
+<title>PF1.5の条件探し</title>
+<meta name="claude:search" content="ETH・SOLの5分足で約59万通りの組み合わせからPF1.5以上の条件を探した結果。ニセの条件との比べ、前の期間で選んで後の期間で見た成績、落ち込みの小さい12個、取引の回数とPF、スプレッドの扱い、効率のよい検証の仕方">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;600&family=Noto+Sans+JP:wght@400;500;700&display=swap">
+<style>
+/* VOICE: 落ち着いた研究ノート。短い文で、数字を先に出す
+   IDEA: 見つかったものを、いつも「偶然ならどれくらいか」「後の期間でどうなったか」と並べて見せる
+   PICTURE: 選んだ期間のPF→後の期間のPFのダンベル（12個）。青から珊瑚色へ落ちる線
+   COLOUR: 深い緑の帯と白い紙面。青＝選んだ期間、珊瑚色＝後の期間、灰色＝ニセ
+   TYPE: 見出しと大きい数字はInter Tight、本文はInter＋Noto Sans JP、数字は等幅
+   LAYOUT: 1段組み。本文は44rem、図と表は66remまで。章ごとに番号と目次 */
+:root{
+  color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0f1513);
+  --bg-2:light-dark(#f3f7f5,#151d1a);
+  --hover:light-dark(#f1f6f3,#17201d);
+  --ink:light-dark(#0f1f1b,#e6eeeb);
+  --ink-2:light-dark(#55635f,#9fb1ab);
+  --rule:light-dark(#dfe6e3,#26312e);
+  --ref:light-dark(#9eaca7,#5a6b65);
+  --band:light-dark(#00463c,#0a3d35);
+  --lime:#e6f5c8;
+  --acc:light-dark(#1f7a66,#5cc2a5);
+  --acc-ink:light-dark(#00463c,#c9ecd9);
+  --acc-bg:light-dark(#e6f5c8,#1c2b26);
+  --s-sel:light-dark(#1d6fc9,#4a9ff0);
+  --s-later:light-dark(#ef5b45,#ee6a55);
+  --l1:light-dark(#1d6fc9,#4a9ff0);
+  --l2:light-dark(#f47230,#e76624);
+  --l3:light-dark(#00b894,#00a888);
+  --fake:light-dark(#cfd8d4,#34423d);
+  --fake-ink:light-dark(#6c7a76,#94a59f);
+  --cand:light-dark(#8d9a96,#6d7e78);
+  --tip-bg:light-dark(#0f1f1b,#e6eeeb);
+  --tip-ink:light-dark(#ffffff,#0f1513);
+  --focus:light-dark(#1d6fc9,#4a9ff0);
+  --link:light-dark(#0b6b57,#7fd6bb);
+}
+:root[data-theme="light"]{color-scheme:light}
+:root[data-theme="dark"]{color-scheme:dark}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.8 "Inter","Noto Sans JP",system-ui,sans-serif;overflow-x:hidden}
+a{color:var(--link);text-underline-offset:.18em}
+.gut{padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:66rem;margin:0 auto}
+
+/* 帯 */
+.mast{background:var(--band);color:#fff;padding-top:clamp(2.5rem,6vw,4.25rem);padding-bottom:clamp(2rem,4.5vw,3rem)}
+.kicker{margin:0 0 1rem;font:600 .8rem/1.5 "Inter","Noto Sans JP",sans-serif;letter-spacing:.06em;color:var(--lime)}
+h1{margin:0;max-width:21em;font:700 clamp(1.65rem,4.1vw,2.8rem)/1.32 "Inter Tight","Noto Sans JP",sans-serif;font-feature-settings:"palt" 1;letter-spacing:.01em;word-break:auto-phrase;text-wrap:balance}
+.dek{margin:1.1rem 0 0;max-width:42rem;color:rgb(255 255 255 / .88);font-size:1rem;line-height:1.85}
+.figrow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:2.25rem;border-top:1px solid rgb(255 255 255 / .24)}
+.fig{padding:1.1rem 1.2rem 0 0}
+.fig + .fig{padding-left:1.2rem;border-left:1px solid rgb(255 255 255 / .24)}
+.fig b{display:block;font:700 clamp(1.9rem,4vw,2.55rem)/1.1 "Inter Tight",sans-serif;font-variant-numeric:tabular-nums}
+.fig b small{margin-left:.12em;font:700 .5em/1 "Noto Sans JP",sans-serif}
+.fig span{display:block;margin-top:.5rem;font-size:.86rem;line-height:1.55}
+.fig em{display:block;margin-top:.3rem;font-style:normal;font-size:.8rem;line-height:1.55;color:var(--lime)}
+@media (max-width:780px){
+  .figrow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .fig:nth-child(3){padding-left:0;border-left:0}
+  .fig:nth-child(n+3){margin-top:1.1rem;border-top:1px solid rgb(255 255 255 / .24)}
+}
+
+/* 目次 */
+.toc{border-bottom:1px solid var(--rule)}
+.toc ol{list-style:none;margin:0 auto;padding:1rem 0 .6rem;display:flex;flex-wrap:wrap;gap:.45rem .5rem;max-width:66rem}
+.toc a{display:inline-flex;align-items:center;gap:.4rem;min-height:32px;padding:.15rem .75rem;border:1px solid var(--rule);border-radius:999px;color:var(--ink);text-decoration:none;font-size:.82rem;line-height:1.4}
+.toc a:hover{border-color:var(--ink-2)}
+.toc a b{font:700 .78rem/1 "Inter Tight",sans-serif;color:var(--acc-ink)}
+.terms{max-width:66rem;margin:0 auto;padding:0 0 1rem;font-size:.8rem;line-height:1.7;color:var(--ink-2)}
+
+/* 本文 */
+main{padding-bottom:1rem}
+section{padding-top:clamp(2.75rem,6vw,4rem);scroll-margin-top:.5rem}
+h2{display:flex;align-items:baseline;gap:.7rem;margin:0 0 .9rem;font:700 clamp(1.25rem,2.5vw,1.6rem)/1.45 "Inter Tight","Noto Sans JP",sans-serif;font-feature-settings:"palt" 1;word-break:auto-phrase}
+h2 .no{flex:none;display:inline-grid;place-items:center;width:1.85rem;height:1.85rem;border-radius:7px;background:var(--acc-bg);color:var(--acc-ink);font:700 .95rem/1 "Inter Tight",sans-serif;transform:translateY(-.12rem)}
+h3{margin:2.2rem 0 .4rem;font:700 1.06rem/1.55 "Inter Tight","Noto Sans JP",sans-serif;font-feature-settings:"palt" 1}
+section p,section ul{max-width:44rem;text-wrap:pretty}
+section ul{padding-left:1.2rem}
+section li{margin:.3rem 0}
+.note{margin:.5rem 0 0;font-size:.84rem;line-height:1.7;color:var(--ink-2)}
+.callout{max-width:44rem;margin:1rem 0 1.25rem;padding:.95rem 1.15rem;border-left:4px solid var(--acc);border-radius:0 8px 8px 0;background:var(--bg-2)}
+.callout p{margin:0}
+.callout p + p{margin-top:.4rem}
+.warn{border-left-color:var(--s-later)}
+.num{font-variant-numeric:tabular-nums}
+
+/* 横の目盛りの図（ダンベル・帯・棒） */
+.legend{display:flex;flex-wrap:wrap;gap:.35rem 1.3rem;margin:1.3rem 0 .4rem;font-size:.84rem;line-height:1.5;color:var(--ink-2)}
+.legend span{display:inline-flex;align-items:center;gap:.45rem}
+.sw{flex:none;display:inline-block;background:var(--c)}
+.sw.dot{width:10px;height:10px;border-radius:50%}
+.sw.band{width:20px;height:8px;border-radius:4px}
+.sw.tick{width:2px;height:13px}
+.sw.line{width:20px;height:2px;border-radius:1px}
+.sw.bar{width:14px;height:10px;border-radius:0 3px 3px 0}
+.c-sel{--c:var(--s-sel)} .c-later{--c:var(--s-later)} .c-ink{--c:var(--ink)} .c-fake{--c:var(--fake)}
+.c-fakemed{--c:var(--fake-ink)} .c-acc{--c:var(--acc)} .c-cand{--c:var(--cand)}
+.c-l1{--c:var(--l1)} .c-l2{--c:var(--l2)} .c-l3{--c:var(--l3)}
+.trk{--lw:16rem;--vw:7rem;--vwm:6.25rem;margin:.2rem 0 0}
+.tr{display:grid;grid-template-columns:var(--lw) minmax(0,1fr) var(--vw);column-gap:1rem;align-items:stretch;border-radius:6px}
+.tr.has-tip:hover,.tr.has-tip:focus-visible{background:var(--hover)}
+.tr:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.tl{padding:.5rem 0 .5rem .4rem;font-size:.9rem;line-height:1.45;word-break:auto-phrase}
+.tl small{display:block;margin-top:.1rem;font-size:.77rem;line-height:1.5;color:var(--ink-2)}
+.tp{position:relative;min-height:2.6rem}
+.tv{align-self:center;padding:.35rem .4rem .35rem 0;text-align:right;font-size:.9rem;line-height:1.4;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tv b{font-weight:600}
+.tv small{display:block;font-size:.76rem;color:var(--ink-2)}
+.tv .vl{display:flex;align-items:center;justify-content:flex-end;gap:.35rem;font-size:.82rem}
+.ax .tp{min-height:1.7rem}
+.ax .tv{align-self:end;padding-bottom:.25rem;font-size:.72rem;color:var(--ink-2)}
+.tk{position:absolute;bottom:.2rem;transform:translateX(-50%);font-size:.75rem;line-height:1;color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.tk.first{transform:none}
+.tk.last{transform:translateX(-100%)}
+.tr.total{margin-top:.4rem;box-shadow:inset 0 1px 0 var(--rule)}
+.tr.total .tl{font-weight:600}
+.tr.total .tl small{font-weight:400}
+.tr.gap{margin-top:.9rem;box-shadow:inset 0 1px 0 var(--rule)}
+.ref{position:absolute;top:0;bottom:0;border-left:1px solid var(--ref)}
+.ref.dash{border-left-style:dashed}
+.mk{position:absolute;top:50%}
+.mk.dot{width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--c);box-shadow:0 0 0 2px var(--bg)}
+.mk.link{height:2px;margin-top:-1px;background:var(--ref)}
+.mk.band{height:10px;margin-top:-5px;border-radius:5px;background:var(--c)}
+.mk.band.up{height:8px;margin-top:-10px;border-radius:4px}
+.mk.band.dn{height:8px;margin-top:2px;border-radius:4px}
+.mk.tick{width:2px;height:18px;margin:-9px 0 0 -1px;background:var(--c)}
+.mk.bar{left:0;height:18px;margin-top:-9px;border-radius:0 4px 4px 0;background:var(--c)}
+@media (max-width:640px){
+  .tr{grid-template-columns:minmax(0,1fr) var(--vwm);column-gap:.6rem}
+  .trk:not(.inl) .tl{grid-column:1/-1;padding-bottom:0}
+  .trk.inl .tr{grid-template-columns:var(--lw) minmax(0,1fr) var(--vwm)}
+  .trk:not(.inl) .ax .tl{display:none}
+  .tp{min-height:2.3rem}
+}
+
+/* 線の図 */
+.lc{margin-top:.2rem}
+.lcsvg{display:block;overflow:visible;touch-action:pan-y}
+.lcsvg:focus{outline:none}
+.lcsvg:focus-visible{outline:2px solid var(--focus);outline-offset:4px;border-radius:4px}
+.lcsvg .gr{stroke:var(--rule);stroke-width:1}
+.lcsvg .rf{stroke:var(--ref);stroke-width:1}
+.lcsvg .rf.dash{stroke-dasharray:5 4}
+.lcsvg .vm{stroke:var(--rule);stroke-width:1;stroke-dasharray:2 3}
+.lcsvg .axt{fill:var(--ink-2);font:400 12px Inter,"Noto Sans JP",sans-serif}
+.lcsvg .axt.em{fill:var(--ink);font-weight:600}
+.lcsvg .ln{fill:none;stroke:var(--c);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.lcsvg .pt{fill:var(--c);stroke:var(--bg);stroke-width:2}
+.lcsvg .endl{fill:var(--ink);font:600 12px Inter,"Noto Sans JP",sans-serif}
+.lcsvg .cx{stroke:var(--ink-2);stroke-width:1}
+.marks{display:flex;flex-wrap:wrap;gap:.3rem 1.4rem;margin:.6rem 0 0;padding:0;list-style:none;font-size:.82rem;line-height:1.6;color:var(--ink-2)}
+.marks b{color:var(--ink);font-weight:600}
+
+/* 表 */
+.tbl{overflow-x:auto;margin:1rem 0 .5rem}
+table{width:100%;border-collapse:collapse;font-size:.87rem;line-height:1.5;font-variant-numeric:tabular-nums}
+th,td{padding:.55rem .6rem;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
+th{font-size:.78rem;font-weight:600;color:var(--ink-2);line-height:1.4;vertical-align:bottom}
+td.num,th.num{text-align:right}
+td.num,th.num{white-space:nowrap}
+td small{display:block;font-size:.77rem;color:var(--ink-2)}
+td b{font-weight:600}
+td b.big{font-size:1.02rem}
+tr.sum td{background:var(--bg-2)}
+.muted{color:var(--ink-2)}
+details.tview{margin:.6rem 0 0}
+details.tview summary{display:inline-flex;align-items:center;min-height:28px;cursor:pointer;font-size:.84rem;color:var(--ink-2)}
+details.tview summary:hover{color:var(--ink)}
+@media (max-width:640px){
+  table.stack thead{display:none}
+  table.stack,table.stack tbody,table.stack tr{display:block;width:100%}
+  table.stack tr{padding:.7rem 0;border-bottom:1px solid var(--rule)}
+  table.stack td{display:grid;grid-template-columns:7.2rem minmax(0,1fr);gap:.7rem;padding:.18rem 0;border:0;text-align:left;white-space:normal}
+  table.stack td::before{content:attr(data-label);font-size:.76rem;line-height:1.6;color:var(--ink-2)}
+  table.stack td small{display:inline;margin-left:.4rem}
+}
+
+/* まとめて動かした時 */
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;margin:1.5rem 0 1rem}
+.tile{border:1px solid var(--rule);border-radius:10px;padding:1rem 1.1rem}
+.tile h4{margin:0;font-size:.9rem;line-height:1.5}
+.tile .big{margin:.3rem 0 0;font:700 2rem/1.1 "Inter Tight",sans-serif;font-variant-numeric:tabular-nums}
+.tile .big small{margin-right:.25em;font-size:.48em;color:var(--ink-2)}
+.tile dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.15rem .8rem;margin:.7rem 0 0;font-size:.84rem;line-height:1.6}
+.tile dt{color:var(--ink-2)}
+.tile dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+@media (max-width:780px){.tiles{grid-template-columns:1fr}}
+
+/* 検証の仕方 */
+ol.steps{counter-reset:s;list-style:none;margin:1.2rem 0;padding:0;max-width:46rem}
+ol.steps li{counter-increment:s;position:relative;margin:0;padding:0 0 1.1rem 2.7rem}
+ol.steps li::before{content:counter(s);position:absolute;left:0;top:.15rem;display:grid;place-items:center;width:1.8rem;height:1.8rem;border-radius:50%;background:var(--acc-bg);color:var(--acc-ink);font:700 .85rem/1 "Inter Tight",sans-serif}
+ol.steps b{display:block;font-weight:700}
+
+/* 足もと */
+footer{margin-top:3.5rem;padding-top:2rem;padding-bottom:3.5rem;border-top:1px solid var(--rule);font-size:.86rem;line-height:1.75;color:var(--ink-2)}
+footer .cols{display:grid;grid-template-columns:1fr 1fr;gap:1.5rem 2.5rem;max-width:66rem;margin:0 auto}
+footer h2{font-size:1rem;margin:0 0 .5rem;color:var(--ink)}
+footer ul{margin:0;padding-left:1.1rem}
+footer li{margin:.25rem 0}
+@media (max-width:780px){footer .cols{grid-template-columns:1fr}}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88em;padding:.05em .35em;border-radius:4px;background:var(--bg-2);overflow-wrap:anywhere}
+
+/* 吹き出し */
+.tip{position:fixed;z-index:20;display:none;max-width:min(23rem,calc(100vw - 16px));padding:.6rem .75rem;border-radius:8px;background:var(--tip-bg);color:var(--tip-ink);font-size:.8rem;line-height:1.6;pointer-events:none;box-shadow:0 6px 20px rgb(0 0 0 / .2)}
+.tip strong{display:block;margin-bottom:.15rem;font-weight:600}
+</style>
+
+<header class="mast gut">
+  <div class="wrap">
+    <p class="kicker">ETH・SOL 5分足の検証　2026年12月9日</p>
+    <h1>PF1.5以上の条件は見つかる。ただ、ほとんどが偶然だった</h1>
+    <p class="dek">2021年1月〜2026年11月のデータで、約59万通りの組み合わせからPF1.5以上を探した。同じ探し方を「ニセの条件」でも流し、前の期間で選んだものを後の期間で確かめている。</p>
+    <div class="figrow">
+      <div class="fig"><b>1,111<small>通り</small></b><span>過去のデータでPF1.5以上（前半・後半とも）</span><em>ニセの条件でも1,271通り見つかる</em></div>
+      <div class="fig"><b>1.03</b><span>前の期間で選んだものの、後の期間のPF</span><em>何も選ばない時は1.01</em></div>
+      <div class="fig"><b>42<small>%</small></b><span>半分の期間の一番が、残り半分で真ん中より下になる割合（PBO）</span><em>一番2.80が、残り半分で0.99</em></div>
+      <div class="fig"><b>1.32</b><span>1日1回以上の組で、一番よいPF（前半・後半の低い方）</span><em>1日2回以上だと1.18まで</em></div>
+    </div>
+  </div>
+</header>
+
+<nav class="toc gut" aria-label="目次">
+  <ol>
+    <li><a href="#s1"><b>1</b>前の期間で選ぶと</a></li>
+    <li><a href="#s2"><b>2</b>偶然の分</a></li>
+    <li><a href="#s3"><b>3</b>選び方を変えても</a></li>
+    <li><a href="#s4"><b>4</b>落ち込み</a></li>
+    <li><a href="#s5"><b>5</b>落ち込みの小さい12個</a></li>
+    <li><a href="#s6"><b>6</b>取引の回数</a></li>
+    <li><a href="#s7"><b>7</b>スプレッド</a></li>
+    <li><a href="#s8"><b>8</b>検証の仕方</a></li>
+    <li><a href="#s9"><b>9</b>これから</a></li>
+  </ol>
+  <p class="terms">PF＝勝った取引のRの合計÷負けた取引のRの合計（コストとスワップを引いたあと）。1R＝日足のATR（14日）1本分の値動き。落ち込み（DD）＝Rを足していった線が、それまでの一番高いところから下がった幅。</p>
+</nav>
+
+<main class="gut"><div class="wrap">
+
+<section id="s1">
+  <h2><span class="no">1</span>前の期間で選んだ12個は、後の期間でどうなったか</h2>
+  <p>2021年1月〜2024年7月のデータだけを使い、基準3（もう一方の銘柄でも効く）に通ったものを、落ち込みの小さい順に12個選んだ。選んだ時のPFは1.61〜3.00。その12個を、選ぶのに使っていない2024年7月〜2026年11月で動かしたのが珊瑚色の点になる。</p>
+  <div id="c-hero"></div>
+  <p class="note">縦の線はPF1.0（勝ち負けなし）とPF1.5（探した基準）。行にカーソルを合わせるか、タップすると、形と条件の中身が出る。</p>
+  <div id="v-hero"></div>
+  <p>12個のうち8個は、後の期間でPF1.0を下回った。PF1.5に届いたのは7番（1.56）だけで、取引は37回しかない。12個まとめるとPF0.90・落ち込み16.9R。5,000円・量5%で後の期間に始めた1年は、中央値で4,426円に減っている（16回の中央値）。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">2</span>偶然でも、同じくらい見つかる</h2>
+  <p>条件の値の日付を200日以上ずらした「ニセの条件」で、同じ探し方を20回流した。値の分布や続き方は本物と同じで、取引の日との対応だけが壊れている。ニセで見つかる数が、偶然で通る数の目安になる。</p>
+  <div id="c-calib"></div>
+  <p class="note">行ごとに目盛りが違う（左端が0）。</p>
+  <div id="v-calib"></div>
+  <p>PF1.5以上（基準1）は、本物1,111通りに対してニセの中央値が1,271通り。20回中14回は、ニセの方が多かった。ニセをはっきり上回ったのは、もう一方の銘柄でも効くもの（基準3）で、ニセが本物以上だったのは20回中1回だけ。それでもニセの中央値106通りを引くと、偶然でない分は多く見ても半分ほどになる。</p>
+  <p>期間を約7か月ずつ10個に分け、半分の期間で一番PFの高い組を選んで残り半分で見る確かめも、252通りの分け方で行った。半分の期間で一番だった組のPFは中央値2.80で、残り半分では0.99。残り半分でもPF1.5以上を保ったのは252通り中3通り（1.2%）だけだった。</p>
+</section>
+
+<section id="s3">
+  <h2><span class="no">3</span>選び方を変えても、後の期間は1.0前後</h2>
+  <p>選び方そのものを確かめるため、データを2通りに分けた。分け方Aは2024年7月16日まで、分け方Bは2025年9月20日までのデータで選び、残りの期間で成績を見る。選び方は8通り試している。</p>
+  <div id="t-rules"></div>
+  <p class="note">大きい数字が後の期間のPF（選ばれた組をまとめた値）。「ニセ」はニセの条件で同じように選んだ20回の中央値、「土台だけ」は選ばれた組の土台を条件なしで持った時のPF。</p>
+  <p>後の期間のPFは、どの選び方でも1.02〜1.25に収まった。何も選ばない時（中央値1.01）や、ニセで選んだ時（0.99〜1.19）との差は見えない。分け方Bで高めなのは、2025年9月〜2026年11月に土台そのものが好調だったからで、条件の分の上乗せは見つからなかった。</p>
+</section>
+
+<section id="s4">
+  <h2><span class="no">4</span>落ち込みの小さいものを選んでも、小さいままではない</h2>
+  <p>依頼の「DDが低いもの」も、前の期間だけで選んで確かめた。選ぶ期間で基準に通ったものを落ち込みの小さい順に12個並べ（同じ日・同じ向きの取引が半分より多く重なるものは除く）、まとめて動かしている。</p>
+  <div id="c-dd"></div>
+  <p class="note">分け方Aは2021年1月〜2024年7月で選び、後の2.4年で見た。分け方Bは2025年9月までで選び、後の1.2年で見た。</p>
+  <div id="v-dd"></div>
+  <p>選ぶ期間では1.8〜7.8Rだった落ち込みが、後の期間では6.8〜42.7Rに広がった。分け方Aは、どの選び方でも後の期間のPFが1.0以下。分け方Bはプラスで終わったものの、後の期間に始めた1年が2回しかなく、参考の数字にとどまる。</p>
+</section>
+
+<section id="s5">
+  <h2><span class="no">5</span>依頼の答え：落ち込みの小さい12個</h2>
+  <p>過去のデータ全部を使い、基準3に通ったものを落ち込みの小さい順に並べた（同じ日・同じ向きの取引が半分より多く重なるものは除いた）。1つずつは月に1.5〜3回の取引しかない。1章のとおり、これからも同じ成績が続くとは考えにくいので、記録して確かめる候補として見てほしい。</p>
+  <div id="t-picks"></div>
+  <p class="note">PFの下の小さい数字は、前半（2021〜2023年）・後半（2024年〜）と、土台を条件なしで持った時のPF。「1年後」は5,000円・量5%で後半に始めた1年の中央値。</p>
+  <h3>まとめて動かすと</h3>
+  <div id="c-tiles"></div>
+  <div class="callout warn">
+    <p>12個まとめての38,761円は、選んだ期間の中で成績を見た数字だ。前の期間だけで同じ選び方をした分け方Aでは、後の期間に5,000円が4,426円になった（1章）。</p>
+  </div>
+  <p>1・4・7は、全体の口座のロング比率の逆張り。短期第2回のWC03bと同じ考え方で、ETH・SOLそれぞれの比率や別の時刻でも出てきた。2・5・6は同じ土台なので、取引の一部が重なる。</p>
+</section>
+
+<section id="s6">
+  <h2><span class="no">6</span>1日に何回も取引すると、PFは1.3あたりが上限</h2>
+  <p>59万通り全部を、1日の取引の回数で分けて数えた。棒は、前半・後半の低い方のPFが一番よいもの（ここでは回数の下限や、倍のコストの決まりは入れていない）。</p>
+  <div id="c-freq"></div>
+  <p>1日1回以上の組は253通りあり、一番よいものでも1.32。1日2回以上は3通りしかなく、1.18が一番だった。1日4回以上の組はない。1日に数回〜数十回でPF1.5以上という組み合わせは、過去のデータの中にも見つからなかった。</p>
+  <p>今の候補（1日2.6回）はPF1.22（前半1.15・後半1.28）で、回数の割にはほぼ一番よいところにいる。PFは低めでも取引が多いので、年のRは32.2R。PF2前後の条件1つ（年2〜5R）の6倍以上になる。取引を増やしたい時は、1つの条件を広げるより、別々の条件をまとめて動かす方が回数は増える。5章の12個なら1日0.88回だ。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">7</span>スプレッドは入っているか</h2>
+  <div class="callout">
+    <p><b>入っている。</b>すべての取引で、往復のコストとしてETHは0.05%、SOLは0.10%を引いた。買いの取引は、持ち越しのスワップ（ETH年35%・SOL年11.67%）も引いている。</p>
+  </div>
+  <ul>
+    <li>ETHが1,690ドルの時、往復0.05%は約0.84ドル。1回の取引では1R（ATR1本分）の1〜2%に当たる（0.010〜0.017R）。</li>
+    <li>基準1では、コストを倍にしてもPF1.3以上を求めた。</li>
+  </ul>
+  <h3>コストを何倍にしたら、PFがどこまで下がるか</h3>
+  <div id="c-spread"></div>
+  <ul class="marks">
+    <li><b>1倍</b>　今の想定（ETH往復0.05%・SOL往復0.10%）</li>
+    <li><b>2倍</b>　基準1で確かめた倍率</li>
+    <li><b>5倍</b>　ETHで往復0.25%（Plus500のETHUSDの表示と同じくらい）</li>
+  </ul>
+  <p>12個は1回の取引の幅が大きく（コスト前の平均0.07〜0.19R）、コストの割合が小さい。2倍でもPF1.47以上を保ち、12個まとめるとPF1.5を割るのは4.15倍、PF1.0を割るのは9.85倍だった。</p>
+  <p>今の候補はコストに弱い。コスト前の1回の平均が0.044Rと小さく、今の想定でも上乗せの約23%がスプレッドで消えている。4.3倍（ETH往復約0.22%、1,690ドルで約3.6ドル）で、PF1.0を割る。</p>
+  <div id="t-spread"></div>
+  <h3>入っていないもの・まだ確かめていないこと</h3>
+  <ul>
+    <li>逆指値のすべり（注文した値段より不利に約定する分）は入れていない。以前の確かめ（XG03、ETHの朝＋昼の形）では、すべての出入りを片道0.01%不利にずらすと安定度が1.56→1.38、0.02%で1.20、0.05%で0.67まで下がった。</li>
+    <li>VantageのETHUSDの実際のスプレッドは、まだ確かめていない。公式の数字は見つからなかった。ほかの業者では、<a href="https://www.plus500.com/en-IE/Instruments/ETHUSD" target="_blank" rel="noopener">Plus500のETHUSDのページ</a>がスプレッドを0.25%と表示している（今の想定の5倍）。もし同じくらいなら、今の候補はPF1.0を割る。業者ごとの平均の例は<a href="https://pepperstone.com/en-au/markets/cryptocurrencies/spreads" target="_blank" rel="noopener">Pepperstoneの一覧</a>にも出ている。</li>
+    <li>MT5の気配値の画面で、買値（Ask）と売値（Bid）の差を朝・昼・夜に何回か控えれば、0.05%の想定が合っているか確かめられる（XG04。画面の控えを待っている）。</li>
+  </ul>
+</section>
+
+<section id="s8">
+  <h2><span class="no">8</span>効率のよい検証の仕方</h2>
+  <p>今回の探しで役に立った順に並べた。</p>
+  <ol class="steps">
+    <li><b>まず「ニセ」で同じ探し方をする</b>条件の日付をずらす、取引の向きをくじで決める、などしたデータで10〜20回流し、見つかる数を本物と比べる。今回は本物1,111件・ニセ1,271件で、この1回で「大半は偶然」とわかった。探す数を増やすほど偶然の当たりも増えるので、ニセと比べるまでは見つかったことにしない。</li>
+    <li><b>選び方そのものを、使っていない期間で確かめる</b>前の期間だけで選び、後の期間の成績を、何も選ばない時・ニセで選んだ時と比べる（3章・4章）。1つの形を前半・後半で見るだけでは足りない。</li>
+    <li><b>回数の目安を知っておく</b>PF1.5と1.0を見分けるには200〜300回は要る（下の図）。1日0.08回の条件は、6年で約170回しかない。</li>
+    <li><b>最後の期間に封をする</b>最後の半年〜1年は、形を決め終わるまで見ない。今回は全部の期間を見てしまったので、これからの記録を封の代わりにする。</li>
+    <li><b>別の銘柄・近い設定でも効くかを見る</b>ニセより多く見つかったのは、もう一方の銘柄でも効くもの（基準3）だけだった。損切り・利確・時刻を少しずらしても効くかも見る。</li>
+    <li><b>コストを倍にしても残るかを見る</b>1回の上乗せが小さい形は、スプレッドやすべりで消える（7章）。</li>
+    <li><b>PFだけで選ばない</b>年のR（回数×1回の平均）と落ち込みも見る。PF1.22の今の候補は年32R、PF2.21の1番は年2.4Rにしかならない。</li>
+    <li><b>計算を速くする</b>土台の取引は一度だけ計算して持っておき、条件は「使う・使わない」の印にして、行列の掛け算で全部の組の合計を一度に出す。59万通りが1〜2秒で、ニセ20回を足しても約1分半。重い計算は1つずつ流す（2つ同時だと10倍以上遅くなった）。</li>
+    <li><b>最後は前向きの記録で確かめる</b>12個まとめても、3か月で約80回。量を最小にして、半年〜1年は記録する。</li>
+  </ol>
+  <h3>回数が少ないと、PFはここまでぶれる</h3>
+  <p>Bの土台（損切りATR×1・利確ATR×2）の取引17万2,846回（勝率48%）の形を借り、N回だけ取引した時に見えるPFを1万回くじ引きした。</p>
+  <div id="c-noise"></div>
+  <p class="note">右の数字：上＝本当は1.0なのにPF1.5以上に見える割合、下＝本当は1.5なのにPF1.0未満に見える割合。</p>
+  <div id="v-noise"></div>
+  <p>50回だと、勝ちも負けもしない形の15.5%がPF1.5以上に見える。1日0.08回の条件は前半・後半それぞれ80回ほどなので、両方でPF1.5を超えても偶然の疑いが残る。</p>
+</section>
+
+<section id="s9">
+  <h2><span class="no">9</span>これからどうするか</h2>
+  <ul>
+    <li><b>採用するものはない。</b>今の候補をそのまま使う。</li>
+    <li>試すなら、5章の12個を、量を最小にするか紙の上で記録する。1・4・7（ロング比率の逆張り）は、WC03bといっしょに記録すると比べやすい。</li>
+    <li>VantageのMT5で、ETHUSDの買値と売値の差を控える（7章・XG04）。今の候補は、スプレッドが想定の4.3倍を超えるとPF1.0を割る。</li>
+    <li>もっと探すなら、今回使っていない情報（ほかの取引所との値段の差、オプションの建玉など）を使う。今のデータのまま探す数を増やしても、偶然で通るものが増えるだけだ。</li>
+  </ul>
+</section>
+
+</div></main>
+
+<footer class="gut">
+  <div class="cols">
+    <div>
+      <h2>前提</h2>
+      <ul>
+        <li>ETH・SOLの5分足。期間は2021年1月〜2026年11月25日（約5.9年）。前半は2021〜2023年、後半は2024年以降。</li>
+        <li>コストはETH往復0.05%・SOL往復0.10%。買いはスワップ（ETH年35%・SOL年11.67%）も引く。</li>
+        <li>土台の形は717通り（決まった時刻の逆指値・成行、1時間足の出来事のあと、これまでの形）。条件は朝8時15分までにわかる41個と、その2つの組み合わせ。</li>
+        <li>量5%：ATR1本分の値動きで、資金の5%が動く量（複利）。</li>
+      </ul>
+    </div>
+    <div>
+      <h2>ファイル</h2>
+      <ul>
+        <li><code>project/research/pf_search.md</code>：くわしい記録</li>
+        <li><code>project/tools/pf1_lab.py</code>：計算（引数なし＝探す・ニセ・PBO、<code>report</code>・<code>wf</code>・<code>noise</code>・<code>spread</code>）</li>
+        <li><code>project/research/pf_search_*.csv</code>：このページの数字</li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script>
+const D = {"hero":[{"n":1,"coin":"SOL","lab":"22:30 逆指値（直前24時間）","base":"22:30に直前24時間の高値・安値へ逆指値","det":"損切りATR×0.5・利確ATR×2","cond":"前の日の値幅が狭い＋資金調達率が真ん中","condFull":"前の日の値幅がATRに比べて狭い（下3分の1）＋資金調達率が真ん中の日","selN":87,"selPF":3.0,"selDD":0.8,"latN":74,"latPF":1.12,"latR":0.5,"latDD":2.6},{"n":2,"coin":"SOL","lab":"1時間足 24時間抜け→逆（4時間）","base":"1時間足が24時間の高値・安値を抜けたら逆","det":"損切りATR×1・利確ATR×1・4時間で決済","cond":"DVOLが真ん中＋資金調達率の向きと同じ","condFull":"DVOLが真ん中＋資金調達率の向きと同じ","selN":81,"selPF":2.43,"selDD":0.9,"latN":91,"latPF":0.85,"latR":-0.6,"latDD":4.0},{"n":3,"coin":"SOL","lab":"21:00 成行・直前24時間の逆","base":"21:00に成行・直前24時間の逆","det":"損切りATR×1・利確ATR×1","cond":"DVOLが真ん中＋前の日の出来高が真ん中","condFull":"DVOLが真ん中＋前の日の出来高が真ん中","selN":92,"selPF":2.88,"selDD":0.9,"latN":94,"latPF":0.69,"latR":-2.6,"latDD":7.0},{"n":4,"coin":"ETH","lab":"1時間足 24時間抜け→逆（4時間）","base":"1時間足が24時間の高値・安値を抜けたら逆","det":"損切りATR×1・利確ATR×1・4時間で決済","cond":"DVOLが真ん中＋資金調達率の向きと同じ","condFull":"DVOLが真ん中＋資金調達率の向きと同じ","selN":80,"selPF":1.83,"selDD":1.0,"latN":84,"latPF":0.9,"latR":-0.4,"latDD":2.2},{"n":5,"coin":"SOL","lab":"22:30 逆指値（直前8時間）","base":"22:30に直前8時間の高値・安値へ逆指値","det":"損切りATR×0.5・利確ATR×2","cond":"DVOLが上げた＋前の日の出来高が1年の下3分の1","condFull":"DVOLの変化が上3分の1（上げ）＋前の日の出来高が1年の下3分の1","selN":82,"selPF":1.81,"selDD":1.2,"latN":83,"latPF":0.83,"latR":-0.9,"latDD":4.8},{"n":6,"coin":"ETH","lab":"22:30 逆指値（直前4時間）","base":"22:30に直前4時間の高値・安値へ逆指値","det":"損切りATR×0.5・利確ATR×2","cond":"ATRが真ん中＋前の日の値幅が狭い","condFull":"ATRが真ん中3分の1＋前の日の値幅がATRに比べて狭い（下3分の1）","selN":74,"selPF":2.32,"selDD":1.2,"latN":91,"latPF":0.91,"latR":-0.4,"latDD":3.2},{"n":7,"coin":"SOL","lab":"22:30 逆指値（直前24時間）","base":"22:30に直前24時間の高値・安値へ逆指値","det":"損切りATR×1・利確ATR×3","cond":"ATRが上3分の1＋前の日の値幅が狭い","condFull":"ATRが上3分の1＋前の日の値幅がATRに比べて狭い（下3分の1）","selN":90,"selPF":2.01,"selDD":1.2,"latN":37,"latPF":1.56,"latR":0.7,"latDD":0.9},{"n":8,"coin":"ETH","lab":"今の候補の夜","base":"今の候補の夜","det":"","cond":"ATRが上3分の1＋前の日の値幅が狭い","condFull":"ATRが上3分の1＋前の日の値幅がATRに比べて狭い（下3分の1）","selN":152,"selPF":2.08,"selDD":1.3,"latN":75,"latPF":1.49,"latR":1.3,"latDD":1.4},{"n":9,"coin":"SOL","lab":"1時間足 24時間抜け→逆（12時間）","base":"1時間足が24時間の高値・安値を抜けたら逆","det":"損切りATR×0.5・利確ATR×2・12時間で決済","cond":"ATRが真ん中＋5日の値動きと同じ向き","condFull":"ATRが真ん中3分の1＋5日の値動きと同じ向き","selN":91,"selPF":1.64,"selDD":1.4,"latN":147,"latPF":0.77,"latR":-2.8,"latDD":7.5},{"n":10,"coin":"ETH","lab":"22:30 成行・ロング比率の逆張り","base":"22:30に成行・ロング比率の逆張り","det":"損切りATR×1・利確ATR×2","cond":"DVOLが24時間で下げた＋ロング比率の逆張りの向き","condFull":"DVOLの24時間の変化が下3分の1（下げ）＋全体の口座のロング比率の逆張りの向き（1年の上から3割で売り・下から3割で買い）","selN":148,"selPF":1.88,"selDD":1.4,"latN":136,"latPF":1.39,"latR":2.9,"latDD":5.3},{"n":11,"coin":"ETH","lab":"21:00 成行・資金調達率の逆張り","base":"21:00に成行・BTCの資金調達率の逆張り","det":"損切りATR×1・利確ATR×1","cond":"BTCの前の日の向きと逆＋米国の大きな発表かFOMCの日","condFull":"BTCの前の日の向きと逆＋米国の大きな発表かFOMCの日","selN":88,"selPF":2.97,"selDD":1.4,"latN":42,"latPF":0.38,"latR":-3.2,"latDD":9.0},{"n":12,"coin":"SOL","lab":"22:30 逆指値（直前24時間）","base":"22:30に直前24時間の高値・安値へ逆指値","det":"損切りATR×0.5・利確ATR×2","cond":"前の日の値幅が狭い＋BTCの前の日の向きと逆","condFull":"前の日の値幅がATRに比べて狭い（下3分の1）＋BTCの前の日の向きと逆","selN":95,"selPF":1.61,"selDD":1.6,"latN":91,"latPF":0.87,"latR":-0.6,"latDD":3.0}],"heroTotal":{"selPF":2.12,"selDD":3.8,"latPF":0.9,"latR":-6.2,"latDD":16.9,"selDay":0.9,"latDay":1.21,"yen5":4426,"yen5lo":3269,"wins":16},"dd":[{"fold":"A","rule":"基準3（もう一方の銘柄でも）","ruleFull":"基準3：基準1＋もう一方の銘柄でもPF1.3以上","selPF":2.12,"selDD":3.8,"latPF":0.9,"latR":-6.2,"latDD":16.9,"latDay":1.21,"yen5":4426,"wins":16},{"fold":"A","rule":"基準1（PF1.5以上・50回以上）","ruleFull":"基準1：PF1.5以上・50回以上","selPF":2.32,"selDD":1.8,"latPF":0.95,"latR":-2.6,"latDD":21.1,"latDay":1.19,"yen5":4825,"wins":16},{"fold":"A","rule":"PF1.3以上・150回以上＋もう一方でも","ruleFull":"PF1.3以上・150回以上＋もう一方の銘柄でもPF1.1以上","selPF":1.58,"selDD":6.8,"latPF":1.0,"latR":-0.3,"latDD":42.7,"latDay":2.26,"yen5":7242,"wins":16},{"fold":"B","rule":"基準3（もう一方の銘柄でも）","ruleFull":"基準3：基準1＋もう一方の銘柄でもPF1.3以上","selPF":1.89,"selDD":4.0,"latPF":1.23,"latR":12.4,"latDD":9.3,"latDay":0.92,"yen5":7709,"wins":2},{"fold":"B","rule":"基準1（PF1.5以上・50回以上）","ruleFull":"基準1：PF1.5以上・50回以上","selPF":2.14,"selDD":3.4,"latPF":1.35,"latR":11.9,"latDD":6.8,"latDay":0.75,"yen5":6729,"wins":2},{"fold":"B","rule":"PF1.3以上・150回以上＋もう一方でも","ruleFull":"PF1.3以上・150回以上＋もう一方の銘柄でもPF1.1以上","selPF":1.49,"selDD":7.8,"latPF":1.05,"latR":6.5,"latDD":29.0,"latDay":2.49,"yen5":4646,"wins":2}],"calib":[{"name":"基準1：PF1.5以上・50回以上","desc":"前半・後半それぞれ50回以上でPF1.5以上・倍のコストでPF1.3以上","real":1111,"fmed":1271.0,"fmin":549,"fmax":1549,"ge":14},{"name":"基準2：基準1で150回以上","desc":"基準1で、前半・後半それぞれ150回以上","real":19,"fmed":19.0,"fmin":4,"fmax":41,"ge":10},{"name":"基準3：基準1＋もう一方の銘柄でも","desc":"基準1で、同じ形・同じ条件のもう一方の銘柄（ETH⇔SOL）でも前半・後半それぞれ30回以上でPF1.3以上","real":223,"fmed":105.5,"fmin":12,"fmax":293,"ge":1},{"name":"基準4：基準1で条件1つだけ","desc":"基準1で、条件を1つだけ使うもの（組み合わせなし）","real":19,"fmed":31.5,"fmin":4,"fmax":49,"ge":15},{"name":"基準5（参考）：PF1.3以上・200回以上","desc":"前半・後半それぞれ200回以上でPF1.3以上・倍のコストでPF1.15以上","real":189,"fmed":131.0,"fmin":76,"fmax":218,"ge":2}],"rules":[{"name":"基準1：PF1.5以上・50回以上","A":{"n":1557,"pf":1.03,"fake":1.08,"plain":1.02,"med":1.01},"B":{"n":1432,"pf":1.09,"fake":1.07,"plain":1.05,"med":1.09}},{"name":"基準3：基準1＋もう一方の銘柄でもPF1.3以上","A":{"n":199,"pf":1.02,"fake":1.04,"plain":1.0,"med":0.95},"B":{"n":145,"pf":1.1,"fake":1.02,"plain":1.06,"med":1.14}},{"name":"基準2：PF1.5以上・150回以上","A":{"n":73,"pf":1.09,"fake":1.05,"plain":1.07,"med":1.11},"B":{"n":41,"pf":1.25,"fake":1.13,"plain":1.13,"med":1.17}},{"name":"PF1.3以上・150回以上","A":{"n":741,"pf":1.05,"fake":1.07,"plain":1.05,"med":1.06},"B":{"n":552,"pf":1.16,"fake":1.09,"plain":1.12,"med":1.13}},{"name":"PF1.3以上・150回以上＋もう一方の銘柄でもPF1.1以上","A":{"n":192,"pf":1.02,"fake":1.02,"plain":1.04,"med":1.08},"B":{"n":132,"pf":1.12,"fake":0.99,"plain":1.08,"med":1.17}},{"name":"PF1.2以上・300回以上","A":{"n":369,"pf":1.05,"fake":1.12,"plain":1.08,"med":1.06},"B":{"n":326,"pf":1.2,"fake":1.19,"plain":1.18,"med":1.19}},{"name":"条件1つだけでPF1.3以上・150回以上","A":{"n":74,"pf":1.05,"fake":1.11,"plain":1.04,"med":1.11},"B":{"n":44,"pf":1.11,"fake":1.09,"plain":1.09,"med":1.14}},{"name":"条件なし（土台だけ）でPF1.2以上・150回以上","A":{"n":0,"pf":null,"fake":null,"plain":null,"med":null},"B":{"n":6,"pf":1.06,"fake":null,"plain":1.06,"med":1.02}},{"name":"選ばない（回数10回以上の組の全部）","A":{"n":547082,"pf":null,"fake":null,"plain":null,"med":1.01},"B":{"n":503139,"pf":null,"fake":null,"plain":null,"med":1.01}}],"picks":[{"n":1,"coin":"ETH","lab":"22:30 成行・ロング比率の逆張り","base":"22:30に成行・ロング比率の逆張り","det":"損切りATR×1・利確ATR×2","cond":"ATRが1年の下3分の1＋DVOLが24時間で下げた","condFull":"値動きの大きさ（ATRの1年の順位）が下3分の1＋DVOLの24時間の変化が下3分の1（下げ）","N":141,"day":0.065,"pf":2.21,"pf1":2.0,"pf2":2.56,"other":1.56,"win":61.0,"R":2.4,"dd":1.5,"basePF":1.14,"years":"2022:+6.3・2023:+1.1・2024:+0.4・2025:+3.7・2026:+2.8","yen5":5867,"yen5lo":5108},{"n":2,"coin":"SOL","lab":"12:30 逆指値（直前24時間）","base":"12:30に直前24時間の高値・安値へ逆指値","det":"損切りATR×0.5・利確ATR×1","cond":"BTCの前の日の向きと逆＋スキューが真ん中","condFull":"BTCの前の日の向きと逆＋スキューが真ん中の日","N":155,"day":0.072,"pf":1.69,"pf1":1.81,"pf2":1.58,"other":1.45,"win":54.8,"R":2.7,"dd":1.8,"basePF":1.06,"years":"2021:+3.3・2022:+2.0・2023:+3.4・2024:+3.8・2025:+1.7・2026:+1.9","yen5":5708,"yen5lo":5514},{"n":3,"coin":"SOL","lab":"22:30 逆指値（直前8時間）","base":"22:30に直前8時間の高値・安値へ逆指値","det":"損切りATR×1・利確ATR×2","cond":"ATRが上3分の1＋前の日の値幅が狭い","condFull":"ATRが上3分の1＋前の日の値幅がATRに比べて狭い（下3分の1）","N":197,"day":0.091,"pf":1.61,"pf1":1.71,"pf2":1.52,"other":1.45,"win":52.8,"R":1.9,"dd":1.9,"basePF":0.96,"years":"2021:+5.8・2022:-0.0・2023:+0.6・2024:+4.1・2025:+0.7","yen5":5000,"yen5lo":4832},{"n":4,"coin":"SOL","lab":"12:30 成行・ロング比率の逆張り","base":"12:30に成行・ロング比率の逆張り","det":"損切りATR×1・利確なし","cond":"DVOLが24時間で下げた＋前の日の出来高が上3分の1","condFull":"DVOLの24時間の変化が下3分の1（下げ）＋前の日の出来高が上3分の1","N":113,"day":0.052,"pf":2.45,"pf1":3.17,"pf2":1.97,"other":1.77,"win":61.9,"R":3.4,"dd":2.0,"basePF":1.03,"years":"2022:+5.5・2023:+6.7・2024:+3.6・2025:-0.7・2026:+5.2","yen5":5324,"yen5lo":4806},{"n":5,"coin":"SOL","lab":"12:30 逆指値（直前24時間）","base":"12:30に直前24時間の高値・安値へ逆指値","det":"損切りATR×0.5・利確ATR×1","cond":"前の日の出来高が1年の下3分の1＋スキューが真ん中","condFull":"前の日の出来高が1年の下3分の1＋スキューが真ん中の日","N":167,"day":0.077,"pf":2.01,"pf1":1.99,"pf2":2.03,"other":1.54,"win":55.1,"R":4.0,"dd":2.0,"basePF":1.06,"years":"2021:+3.4・2022:-0.5・2023:+6.5・2024:+5.0・2025:+6.2・2026:+2.9","yen5":6733,"yen5lo":6091},{"n":6,"coin":"SOL","lab":"12:30 逆指値（直前24時間）","base":"12:30に直前24時間の高値・安値へ逆指値","det":"損切りATR×0.5・利確ATR×1","cond":"前の日の出来高が1年の下3分の1＋平日","condFull":"前の日の出来高が1年の下3分の1＋平日","N":181,"day":0.084,"pf":1.75,"pf1":1.78,"pf2":1.73,"other":1.59,"win":54.1,"R":3.5,"dd":2.0,"basePF":1.06,"years":"2021:+1.3・2022:-0.7・2023:+7.0・2024:+5.1・2025:+8.2・2026:-0.1","yen5":7195,"yen5lo":5828},{"n":7,"coin":"ETH","lab":"WC03b（朝）","base":"WC03b（BTCのロング比率の逆張り・朝）","det":"","cond":"DVOLが24時間で下げた＋20日平均の側","condFull":"DVOLの24時間の変化が下3分の1（下げ）＋20日平均の側（上なら買い・下なら売り）","N":164,"day":0.076,"pf":2.07,"pf1":2.56,"pf2":1.87,"other":1.75,"win":56.1,"R":4.5,"dd":2.1,"basePF":1.28,"years":"2022:+3.5・2023:+7.7・2024:+1.3・2025:+7.0・2026:+7.0","yen5":6668,"yen5lo":5101},{"n":8,"coin":"ETH","lab":"8:20 逆指値（直前4時間）","base":"8:20に直前4時間の高値・安値へ逆指値","det":"損切りATR×1・利確なし","cond":"DVOLの変化が真ん中＋ロング比率が真ん中","condFull":"DVOLの変化が真ん中＋ロング比率が真ん中の日","N":170,"day":0.079,"pf":1.86,"pf1":1.65,"pf2":1.99,"other":1.44,"win":55.3,"R":3.9,"dd":2.1,"basePF":1.11,"years":"2022:+0.4・2023:+6.6・2024:+1.5・2025:+4.5・2026:+10.1","yen5":5884,"yen5lo":5201},{"n":9,"coin":"SOL","lab":"8:20 成行・20日平均の側","base":"8:20に成行・20日平均の側","det":"損切りATR×1・利確なし","cond":"DVOLが24時間で下げた＋前の日の出来高が上3分の1","condFull":"DVOLの24時間の変化が下3分の1（下げ）＋前の日の出来高が上3分の1","N":182,"day":0.084,"pf":2.06,"pf1":2.38,"pf2":1.79,"other":1.36,"win":59.9,"R":4.7,"dd":2.2,"basePF":1.07,"years":"2021:+1.7・2022:+2.2・2023:+12.5・2024:+1.9・2025:+3.9・2026:+5.4","yen5":6089,"yen5lo":5538},{"n":10,"coin":"SOL","lab":"8:20 成行・20日平均の側","base":"8:20に成行・20日平均の側","det":"損切りATR×1・利確ATR×2","cond":"スキューの向き＋週末","condFull":"前の日のスキューの向き（上から2割→買い・下から2割→売り）＋週末（土・日の8時20分から）","N":139,"day":0.065,"pf":1.7,"pf1":1.71,"pf2":1.69,"other":1.4,"win":50.4,"R":2.6,"dd":2.2,"basePF":1.1,"years":"2021:+2.0・2022:+0.6・2023:+6.8・2024:+1.5・2025:+2.2・2026:+2.5","yen5":5774,"yen5lo":5508},{"n":11,"coin":"SOL","lab":"22:30 成行・直前24時間の向き","base":"22:30に成行・直前24時間の向き","det":"損切りATR×1・利確ATR×1","cond":"建玉の増え方が上3分の1＋前の日の値動きと逆の向き","condFull":"建玉の増え方が上3分の1＋前の日の値動きと逆の向き","N":159,"day":0.074,"pf":1.69,"pf1":1.54,"pf2":1.77,"other":1.75,"win":57.2,"R":2.2,"dd":2.2,"basePF":0.89,"years":"2022:-0.2・2023:+3.9・2024:+2.4・2025:+4.1・2026:+2.8","yen5":6032,"yen5lo":5446},{"n":12,"coin":"ETH","lab":"12:30 逆指値（直前24時間）","base":"12:30に直前24時間の高値・安値へ逆指値","det":"損切りATR×0.5・利確ATR×1","cond":"前の日の出来高が1年の下3分の1＋5日の値動きと同じ向き","condFull":"前の日の出来高が1年の下3分の1＋5日の値動きと同じ向き","N":130,"day":0.06,"pf":1.79,"pf1":1.67,"pf2":1.92,"other":1.56,"win":52.3,"R":2.6,"dd":2.3,"basePF":1.21,"years":"2021:+4.1・2022:+1.9・2023:+0.8・2024:+2.9・2025:+3.7・2026:+1.7","yen5":5950,"yen5lo":5572}],"together":[{"name":"12個まとめて","day":0.88,"pf":1.89,"pf1":1.95,"pf2":1.84,"R":38.5,"dd":5.4,"yen5":38761,"yen5lo":27939,"minus":0},{"name":"上から5つ","day":0.36,"pf":1.94,"pf1":2.04,"pf2":1.85,"R":14.5,"dd":3.6,"yen5":9881,"yen5lo":9040,"minus":0},{"name":"ETHの4つ（1・7・8・12）","day":0.28,"pf":1.95,"pf1":1.91,"pf2":1.98,"R":13.4,"dd":4.1,"yen5":11883,"yen5lo":6971,"minus":0}],"freq":[{"thr":"0.1回以上","combos":233866,"best":1.94,"bestName":"SOL・B 12:30に成行：直前24時間の逆・損切りATR×1・利確なし・前の日の出来高が上3分の1＋5日の値動きと同じ向き","n13":2340,"n15":220},{"thr":"0.3回以上","combos":26897,"best":1.7,"bestName":"ETH・D 今の候補（ETHの朝＋昼＋夜・FOMCの日は休む）・値動きの大きさ（ATRの1年の順位）が下3分の1＋ロング比率が真ん中の日","n13":74,"n15":3},{"thr":"0.5回以上","combos":5125,"best":1.53,"bestName":"ETH・D 今の候補（ETHの朝＋昼＋夜・FOMCの日は休む）・前の日の出来高が1年の下3分の1＋5日の値動きと同じ向き","n13":30,"n15":1},{"thr":"1回以上","combos":253,"best":1.32,"bestName":"ETH・D 今の候補（ETHの朝＋昼＋夜・FOMCの日は休む）・5日の値動きと同じ向き＋BTCの前の日の向きと同じ","n13":4,"n15":0},{"thr":"2回以上","combos":3,"best":1.18,"bestName":"ETH・D 今の候補（ETHの朝＋昼＋夜・FOMCの日は休む）・平日","n13":0,"n15":0},{"thr":"4回以上","combos":0,"best":null,"bestName":null,"n13":0,"n15":0}],"spread":{"mults":[0,1,2,3,4,5,6],"rows":[{"name":"1. ETH・22:30 成行・ロング比率の逆張り","N":141,"cR":0.0118,"gR":0.114,"pf":[2.43,2.21,2.01,1.83,1.67,1.52,1.38],"x15":5.15,"x10":9.6},{"name":"2. SOL・12:30 逆指値（直前24時間）","N":155,"cR":0.014,"gR":0.118,"pf":[1.81,1.69,1.57,1.46,1.36,1.27,1.18],"x15":2.65,"x10":8.45},{"name":"3. SOL・22:30 逆指値（直前8時間）","N":197,"cR":0.0109,"gR":0.067,"pf":[1.77,1.61,1.47,1.34,1.22,1.11,1.01],"x15":1.8,"x10":6.2},{"name":"4. SOL・12:30 成行・ロング比率の逆張り","N":113,"cR":0.0127,"gR":0.192,"pf":[2.62,2.45,2.3,2.15,2.01,1.89,1.77],"x15":8.6,"x10":15.15},{"name":"5. SOL・12:30 逆指値（直前24時間）","N":167,"cR":0.0166,"gR":0.158,"pf":[2.2,2.01,1.85,1.7,1.56,1.44,1.33],"x15":4.55,"x10":9.55},{"name":"6. SOL・12:30 逆指値（直前24時間）","N":181,"cR":0.0172,"gR":0.132,"pf":[1.91,1.75,1.61,1.47,1.36,1.25,1.15],"x15":2.8,"x10":7.7},{"name":"7. ETH・WC03b（朝）","N":164,"cR":0.011,"gR":0.172,"pf":[2.18,2.07,1.96,1.86,1.77,1.68,1.6],"x15":7.3,"x10":15.7},{"name":"8. ETH・8:20 逆指値（直前4時間）","N":170,"cR":0.0117,"gR":0.147,"pf":[1.96,1.86,1.76,1.66,1.58,1.49,1.41],"x15":4.95,"x10":12.55},{"name":"9. SOL・8:20 成行・20日平均の側","N":182,"cR":0.013,"gR":0.164,"pf":[2.2,2.06,1.94,1.82,1.71,1.6,1.51],"x15":6.1,"x10":12.7},{"name":"10. SOL・8:20 成行・20日平均の側","N":139,"cR":0.0156,"gR":0.128,"pf":[1.84,1.7,1.58,1.46,1.36,1.26,1.17],"x15":2.65,"x10":8.25},{"name":"11. SOL・22:30 成行・直前24時間の向き","N":159,"cR":0.0167,"gR":0.099,"pf":[1.87,1.69,1.52,1.36,1.23,1.1,0.99],"x15":2.15,"x10":5.95},{"name":"12. ETH・12:30 逆指値（直前24時間）","N":130,"cR":0.011,"gR":0.128,"pf":[1.89,1.79,1.69,1.6,1.51,1.43,1.35],"x15":4.15,"x10":11.7},{"name":"ETHの4つ（1・7・8・12）まとめて","N":605,"cR":0.0114,"gR":0.142,"pf":[2.08,1.95,1.84,1.73,1.63,1.54,1.45],"x15":5.45,"x10":12.5},{"name":"12個まとめて","N":1898,"cR":0.0136,"gR":0.133,"pf":[2.03,1.89,1.75,1.63,1.51,1.41,1.31],"x15":4.15,"x10":9.85},{"name":"今の候補（ETHの朝＋昼＋夜・FOMCの日は休む）","N":5634,"cR":0.0102,"gR":0.044,"pf":[1.29,1.22,1.15,1.08,1.02,0.96,0.91],"x15":0.0,"x10":4.3}]},"noise":[{"N":30,"lo10":0.41,"hi10":2.4,"fp":21.6,"lo15":0.61,"hi15":3.4,"fn":22.2},{"N":50,"lo10":0.51,"hi10":1.93,"fp":15.5,"lo15":0.76,"hi15":2.85,"fn":16.1},{"N":100,"lo10":0.63,"hi10":1.56,"fp":6.8,"lo15":0.93,"hi15":2.37,"fn":8.0},{"N":150,"lo10":0.69,"hi10":1.45,"fp":3.5,"lo15":1.03,"hi15":2.17,"fn":3.9},{"N":200,"lo10":0.72,"hi10":1.38,"fp":1.9,"lo15":1.08,"hi15":2.06,"fn":2.2},{"N":300,"lo10":0.76,"hi10":1.29,"fp":0.5,"lo15":1.15,"hi15":1.95,"fn":0.6},{"N":500,"lo10":0.81,"hi10":1.22,"fp":0.1,"lo15":1.22,"hi15":1.84,"fn":0.1},{"N":1000,"lo10":0.86,"hi10":1.15,"fp":0.0,"lo15":1.31,"hi15":1.73,"fn":0.0}]};
+const NF = new Intl.NumberFormat('ja-JP');
+const ok = v => v !== null && v !== undefined && !Number.isNaN(v);
+const f2 = v => ok(v) ? v.toFixed(2) : '—';
+const f1 = v => ok(v) ? v.toFixed(1) : '—';
+const n0 = v => ok(v) ? NF.format(Math.round(v)) : '—';
+const sg = v => !ok(v) ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1);
+function h(tag, a, ...kids){
+  const e = document.createElement(tag);
+  if (a) for (const k in a){ const v = a[k]; if (v === null || v === undefined || v === false) continue;
+    if (k === 'class') e.className = v; else if (k === 'style') e.style.cssText = v; else e.setAttribute(k, v); }
+  for (const k of kids.flat(2)){ if (k === null || k === undefined || k === false) continue; e.append(k instanceof Node ? k : String(k)); }
+  return e;
+}
+
+/* 吹き出し（数字はすべて表でも見られる） */
+const TIPS = new WeakMap();
+const tip = h('div', {class: 'tip', 'aria-hidden': 'true'});
+document.body.append(tip);
+let tipKey = null;
+function showTipLines(lines, x, y, key){
+  if (key === undefined || tipKey !== key){ tip.replaceChildren(...lines.map((s, i) => h(i ? 'div' : 'strong', null, s))); }
+  tipKey = key === undefined ? null : key;
+  tip.style.display = 'block';
+  const w = tip.offsetWidth, hh = tip.offsetHeight;
+  let L = x + 14, T = y + 16;
+  if (L + w > innerWidth - 8) L = Math.max(8, x - w - 14);
+  if (T + hh > innerHeight - 8) T = Math.max(8, y - hh - 12);
+  tip.style.left = L + 'px'; tip.style.top = T + 'px';
+}
+function hideTip(){ tip.style.display = 'none'; tipKey = null; }
+const kbFocused = k => k instanceof Element && k === document.activeElement && k.matches(':focus-visible');
+function setTip(el, lines){ TIPS.set(el, lines); el.tabIndex = 0; el.classList.add('has-tip'); }
+document.addEventListener('pointermove', e => {
+  if (e.pointerType === 'touch' || e.target.closest?.('.lcsvg')) return;
+  const el = e.target.closest?.('.has-tip');
+  if (el) showTipLines(TIPS.get(el), e.clientX, e.clientY, el);
+  else if (tipKey && !kbFocused(tipKey)) hideTip();
+});
+document.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse' || e.target.closest?.('.lcsvg')) return;
+  const el = e.target.closest?.('.has-tip');
+  if (el){ const r = el.getBoundingClientRect(); showTipLines(TIPS.get(el), Math.min(e.clientX, innerWidth - 24), r.bottom - 6, el); }
+  else hideTip();
+});
+document.addEventListener('focusin', e => {
+  const el = e.target;
+  if (el.classList?.contains('has-tip') && el.matches(':focus-visible')){ const r = el.getBoundingClientRect(); showTipLines(TIPS.get(el), r.left + 24, r.bottom - 6, el); }
+});
+document.addEventListener('focusout', e => { if (e.target === tipKey) hideTip(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') hideTip(); });
+addEventListener('scroll', () => { if (tipKey && !kbFocused(tipKey)) hideTip(); }, {passive: true});
+
+function legend(items){
+  return h('div', {class: 'legend'}, items.map(it => h('span', null, h('i', {class: `sw ${it.shape || 'dot'} c-${it.c}`, 'aria-hidden': 'true'}), it.label)));
+}
+function table(cols, rows, stack = true){
+  const t = h('table', {class: stack ? 'stack' : null});
+  t.append(h('thead', null, h('tr', null, cols.map(c => h('th', {class: c.num ? 'num' : null, scope: 'col'}, c.label)))));
+  t.append(h('tbody', null, rows.map(r => h('tr', {class: r._cls || null}, cols.map(c => h('td', {class: c.num ? 'num' : null, 'data-label': c.label}, h('div', null, c.get(r))))))));
+  return h('div', {class: 'tbl'}, t);
+}
+const tableView = (cols, rows, title = '数字を表で見る') => h('details', {class: 'tview'}, h('summary', null, title), table(cols, rows));
+
+/* 横の目盛りの図 */
+function track(root, cfg){
+  const pos = (v, lo, hi) => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100));
+  if (cfg.legend) root.append(legend(cfg.legend));
+  const box = h('div', {class: 'trk' + (cfg.inline ? ' inl' : ''), role: 'group', 'aria-label': cfg.aria, style: `--lw:${cfg.lw || '16rem'};--vw:${cfg.vw || '7rem'};--vwm:${cfg.vwm || cfg.vw || '6.25rem'}`});
+  if (cfg.ticks){
+    const tp = h('div', {class: 'tp'});
+    cfg.ticks.forEach(t => { const p = pos(t, cfg.lo, cfg.hi); tp.append(h('span', {class: 'tk' + (p <= 0 ? ' first' : p >= 100 ? ' last' : ''), style: `left:${p}%`}, cfg.tf ? cfg.tf(t) : String(t))); });
+    box.append(h('div', {class: 'tr ax', 'aria-hidden': 'true'}, h('div', {class: 'tl'}), tp, h('div', {class: 'tv'}, cfg.axisNote || '')));
+  }
+  for (const r of cfg.rows){
+    const lo = r.lo ?? cfg.lo, hi = r.hi ?? cfg.hi, P = v => pos(v, lo, hi);
+    const tp = h('div', {class: 'tp'});
+    for (const ref of (cfg.refs || [])) tp.append(h('i', {class: 'ref' + (ref.dash ? ' dash' : ''), style: `left:${P(ref.v)}%`}));
+    if (r.link){ const [a, b] = r.link.map(P).sort((x, y) => x - y); tp.append(h('i', {class: 'mk link', style: `left:${a}%;width:${b - a}%`})); }
+    for (const m of r.marks){
+      if (m.t === 'band'){ const a = P(m.a), b = P(m.b); tp.append(h('i', {class: `mk band c-${m.c}${m.lane ? ' ' + m.lane : ''}`, style: `left:${a}%;width:${b - a}%`})); }
+      else if (m.t === 'bar') tp.append(h('i', {class: `mk bar c-${m.c}`, style: `width:${P(m.v)}%`}));
+      else tp.append(h('i', {class: `mk ${m.t} c-${m.c}`, style: `left:${P(m.v)}%`}));
+    }
+    const row = h('div', {class: 'tr' + (r.cls ? ' ' + r.cls : '')}, h('div', {class: 'tl'}, r.lab, r.sub ? h('small', null, r.sub) : null), tp, h('div', {class: 'tv'}, r.val));
+    if (r.tip) { setTip(row, r.tip); row.setAttribute('aria-label', r.tip.join('。')); }
+    box.append(row);
+  }
+  root.append(box);
+}
+
+/* 線の図 */
+function lineChart(root, cfg){
+  root.append(legend(cfg.series.map(s => ({c: s.c, label: s.label, shape: 'line'}))));
+  const wrap = h('div', {class: 'lc'});
+  root.append(wrap);
+  const NS = 'http://www.w3.org/2000/svg';
+  const S = (tag, a, txt) => { const e = document.createElementNS(NS, tag); for (const k in a) if (a[k] !== null && a[k] !== undefined) e.setAttribute(k, a[k]); if (txt !== undefined) e.textContent = txt; return e; };
+  let cur = -1, lastW = 0;
+  function draw(){
+    const W = Math.round(wrap.clientWidth);
+    if (!W || W === lastW) return;
+    lastW = W;
+    const narrow = W < 560, H = narrow ? 290 : 340;
+    const m = {l: 40, r: narrow ? 92 : 118, t: 14, b: 48};
+    const x0 = cfg.xs[0], x1 = cfg.xs[cfg.xs.length - 1];
+    const X = x => m.l + (x - x0) / (x1 - x0) * (W - m.l - m.r);
+    const Y = y => m.t + (cfg.yhi - y) / (cfg.yhi - cfg.ylo) * (H - m.t - m.b);
+    const svg = S('svg', {viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', 'aria-label': cfg.aria, tabindex: 0, class: 'lcsvg'});
+    for (const t of cfg.grid) svg.append(S('line', {x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t), class: 'gr'}));
+    for (const v of cfg.vmarks) svg.append(S('line', {x1: X(v), x2: X(v), y1: m.t, y2: H - m.b, class: 'vm'}));
+    for (const r of cfg.refs) svg.append(S('line', {x1: m.l, x2: W - m.r, y1: Y(r.y), y2: Y(r.y), class: 'rf' + (r.dash ? ' dash' : '')}));
+    for (const t of cfg.yticks) svg.append(S('text', {x: m.l - 8, y: Y(t) + 4, class: 'axt', 'text-anchor': 'end'}, t.toFixed(1)));
+    for (const x of cfg.xs) svg.append(S('text', {x: X(x), y: H - m.b + 19, class: 'axt' + (cfg.vmarks.includes(x) ? ' em' : ''), 'text-anchor': 'middle'}, narrow ? String(x) : x + '倍'));
+    svg.append(S('text', {x: m.l + (W - m.l - m.r) / 2, y: H - 6, class: 'axt', 'text-anchor': 'middle'}, cfg.xlabel));
+    const cross = S('line', {class: 'cx', x1: m.l, x2: m.l, y1: m.t, y2: H - m.b, visibility: 'hidden'});
+    svg.append(cross);
+    for (const s of cfg.series){
+      svg.append(S('path', {d: cfg.xs.map((x, i) => `${i ? 'L' : 'M'}${X(x).toFixed(1)} ${Y(s.ys[i]).toFixed(1)}`).join(' '), class: `ln c-${s.c}`}));
+      cfg.xs.forEach((x, i) => svg.append(S('circle', {cx: X(x).toFixed(1), cy: Y(s.ys[i]).toFixed(1), r: 4, class: `pt c-${s.c}`})));
+    }
+    const ends = cfg.series.map(s => ({s, y: Y(s.ys[s.ys.length - 1])})).sort((a, b) => a.y - b.y);
+    for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 16) ends[i].y = ends[i - 1].y + 16;
+    for (const e of ends) svg.append(S('text', {x: W - m.r + 10, y: (e.y + 4).toFixed(1), class: 'endl'}, e.s.short));
+    wrap.replaceChildren(svg);
+    const near = clientX => { const r = svg.getBoundingClientRect(), px = (clientX - r.left) * W / r.width; let b = 0; cfg.xs.forEach((x, i) => { if (Math.abs(X(x) - px) < Math.abs(X(cfg.xs[b]) - px)) b = i; }); return b; };
+    const show = (i, cx, cy) => { cur = i; cross.setAttribute('x1', X(cfg.xs[i])); cross.setAttribute('x2', X(cfg.xs[i])); cross.setAttribute('visibility', 'visible'); showTipLines(cfg.tip(i), cx, cy, 'line' + i); };
+    const atKey = i => { const r = svg.getBoundingClientRect(); show(i, r.left + X(cfg.xs[i]) * r.width / W, r.top + (m.t + 30) * r.height / H); };
+    svg.addEventListener('pointermove', e => show(near(e.clientX), e.clientX, e.clientY));
+    svg.addEventListener('pointerdown', e => show(near(e.clientX), e.clientX, e.clientY));
+    svg.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse'){ cross.setAttribute('visibility', 'hidden'); hideTip(); } });
+    svg.addEventListener('focus', () => { if (svg.matches(':focus-visible')) atKey(cur < 0 ? 1 : cur); });
+    svg.addEventListener('blur', () => { cross.setAttribute('visibility', 'hidden'); hideTip(); });
+    svg.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      atKey(Math.max(0, Math.min(cfg.xs.length - 1, (cur < 0 ? 1 : cur) + (e.key === 'ArrowRight' ? 1 : -1))));
+    });
+  }
+  new ResizeObserver(draw).observe(wrap);
+  draw();
+}
+document.addEventListener('pointerdown', e => { if (!e.target.closest?.('.lcsvg') && String(tipKey).startsWith('line')) hideTip(); });
+
+/* 1. 前の期間で選んで、後の期間で見る */
+(() => {
+  const el = document.getElementById('c-hero'), T = D.heroTotal;
+  const rows = D.hero.map(r => ({
+    lab: `${r.n}. ${r.coin}・${r.lab}`, sub: r.cond,
+    marks: [{t: 'dot', v: r.selPF, c: 'sel'}, {t: 'dot', v: r.latPF, c: 'later'}], link: [r.selPF, r.latPF],
+    val: [f2(r.selPF), ' → ', h('b', null, f2(r.latPF))],
+    tip: [`${r.n}. ${r.coin}・${r.base}${r.det ? '（' + r.det + '）' : ''}`, `条件：${r.condFull}`,
+          `選んだ期間：${r.selN}回・PF${f2(r.selPF)}・落ち込み${f1(r.selDD)}R`,
+          `後の期間：${r.latN}回・PF${f2(r.latPF)}・年${sg(r.latR)}R・落ち込み${f1(r.latDD)}R`]
+  }));
+  rows.push({cls: 'total', lab: '12個まとめて', sub: `1日${f2(T.selDay)}回 → ${f2(T.latDay)}回・落ち込み${f1(T.selDD)}R → ${f1(T.latDD)}R`,
+    marks: [{t: 'dot', v: T.selPF, c: 'sel'}, {t: 'dot', v: T.latPF, c: 'later'}], link: [T.selPF, T.latPF],
+    val: [f2(T.selPF), ' → ', h('b', null, f2(T.latPF))],
+    tip: ['12個まとめて', `選んだ期間：PF${f2(T.selPF)}・落ち込み${f1(T.selDD)}R・1日${f2(T.selDay)}回`,
+          `後の期間：PF${f2(T.latPF)}・年${sg(T.latR)}R・落ち込み${f1(T.latDD)}R・1日${f2(T.latDay)}回`,
+          `5,000円・量5%で後の期間に始めた1年：中央値${n0(T.yen5)}円・下から1割${n0(T.yen5lo)}円（${T.wins}回）`]});
+  track(el, {lo: 0, hi: 3.2, ticks: [0, .5, 1, 1.5, 2, 2.5, 3], tf: v => v ? v.toFixed(1) : '0', refs: [{v: 1}, {v: 1.5, dash: true}],
+    rows, lw: '20rem', vw: '7.25rem', vwm: '6.5rem', axisNote: 'PF', aria: '前の期間で選んだ12個の、選んだ期間と後の期間のPF',
+    legend: [{c: 'sel', label: '選んだ期間のPF（2021年1月〜2024年7月）'}, {c: 'later', label: '後の期間のPF（2024年7月〜2026年11月）'}]});
+  document.getElementById('v-hero').append(tableView([
+    {label: '#', get: r => r.n},
+    {label: '銘柄・形', get: r => [`${r.coin}・${r.base}`, r.det ? h('small', null, r.det) : null]},
+    {label: '条件', get: r => r.condFull},
+    {label: '選んだ期間', num: true, get: r => [h('b', null, `PF${f2(r.selPF)}`), h('small', null, `${r.selN}回・落ち込み${f1(r.selDD)}R`)]},
+    {label: '後の期間', num: true, get: r => [h('b', null, `PF${f2(r.latPF)}`), h('small', null, `${r.latN}回・年${sg(r.latR)}R・落ち込み${f1(r.latDD)}R`)]},
+  ], D.hero));
+})();
+
+/* 2. 本物とニセ */
+(() => {
+  const el = document.getElementById('c-calib');
+  const rows = D.calib.map(r => ({lo: 0, hi: Math.max(r.real, r.fmax) * 1.08, lab: r.name, sub: `ニセが本物以上：20回中${r.ge}回`,
+    marks: [{t: 'band', a: r.fmin, b: r.fmax, c: 'fake'}, {t: 'tick', v: r.fmed, c: 'fakemed'}, {t: 'dot', v: r.real, c: 'ink'}],
+    val: [h('b', null, n0(r.real)), h('small', null, `ニセ ${n0(r.fmed)}`)],
+    tip: [r.name, r.desc, `本物：${n0(r.real)}通り`, `ニセ20回：中央値${n0(r.fmed)}・最小${n0(r.fmin)}・最大${n0(r.fmax)}`, `ニセが本物以上だった回数：20回中${r.ge}回`]}));
+  track(el, {rows, lw: '16rem', vw: '6.5rem', vwm: '6rem', aria: '基準ごとの、本物とニセで見つかった数',
+    legend: [{c: 'ink', label: '本物で見つかった数'}, {c: 'fake', shape: 'band', label: 'ニセ20回の最小〜最大'}, {c: 'fakemed', shape: 'tick', label: 'ニセの中央値'}]});
+  document.getElementById('v-calib').append(tableView([
+    {label: '基準', get: r => r.name}, {label: '中身', get: r => r.desc},
+    {label: '本物', num: true, get: r => n0(r.real)}, {label: 'ニセの中央値', num: true, get: r => n0(r.fmed)},
+    {label: 'ニセの最小〜最大', num: true, get: r => `${n0(r.fmin)}〜${n0(r.fmax)}`},
+    {label: 'ニセが本物以上', num: true, get: r => `20回中${r.ge}回`},
+  ], D.calib));
+})();
+
+/* 3. 選び方ごとの、後の期間のPF */
+(() => {
+  const el = document.getElementById('t-rules');
+  const cell = (x, all) => {
+    if (!x) return '—';
+    if (all) return [h('b', {class: 'big'}, f2(x.med)), h('small', null, `全部の組の中央値・${n0(x.n)}通り`)];
+    if (!x.n) return h('span', {class: 'muted'}, '選ばれた組なし');
+    return [h('b', {class: 'big'}, f2(x.pf)), h('small', null, `ニセ ${f2(x.fake)}・土台だけ ${f2(x.plain)}`), h('small', null, `${n0(x.n)}通り`)];
+  };
+  const rows = D.rules.map(r => ({...r, all: r.name.startsWith('選ばない'), _cls: r.name.startsWith('選ばない') ? 'sum' : null}));
+  el.append(table([
+    {label: '選び方（選ぶ期間の中の前半・後半それぞれで）', get: r => r.all ? '選ばない（回数10回以上の組の全部）' : r.name},
+    {label: '分け方A：後の期間（2024年7月〜）', num: true, get: r => cell(r.A, r.all)},
+    {label: '分け方B：後の期間（2025年9月〜）', num: true, get: r => cell(r.B, r.all)},
+  ], rows));
+})();
+
+/* 4. 落ち込みの小さい順12個をまとめた時 */
+(() => {
+  const el = document.getElementById('c-dd');
+  const rows = D.dd.map((r, i) => ({cls: i > 0 && r.fold !== D.dd[i - 1].fold ? 'gap' : null,
+    lab: `分け方${r.fold}・${r.rule}`, sub: `PF ${f2(r.selPF)} → ${f2(r.latPF)}・5,000円 → ${n0(r.yen5)}円`,
+    marks: [{t: 'dot', v: r.selDD, c: 'sel'}, {t: 'dot', v: r.latDD, c: 'later'}], link: [r.selDD, r.latDD],
+    val: [`${f1(r.selDD)}R → `, h('b', null, `${f1(r.latDD)}R`)],
+    tip: [`分け方${r.fold}・${r.ruleFull}`, `選んだ期間：PF${f2(r.selPF)}・落ち込み${f1(r.selDD)}R`,
+          `後の期間：1日${f2(r.latDay)}回・PF${f2(r.latPF)}・年${sg(r.latR)}R・落ち込み${f1(r.latDD)}R`,
+          `5,000円・量5%で後の期間に始めた1年の中央値：${n0(r.yen5)}円（${r.wins}回）`]}));
+  track(el, {lo: 0, hi: 45, ticks: [0, 10, 20, 30, 40], tf: v => v + 'R', rows, lw: '20rem', vw: '8.25rem', vwm: '7.5rem',
+    aria: '落ち込みの小さい順に選んだ12個をまとめた時の、選んだ期間と後の期間の落ち込み',
+    legend: [{c: 'sel', label: '選んだ期間の落ち込み'}, {c: 'later', label: '後の期間の落ち込み'}]});
+  document.getElementById('v-dd').append(tableView([
+    {label: '分け方・選び方', get: r => `分け方${r.fold}・${r.ruleFull}`},
+    {label: '選んだ期間', num: true, get: r => [h('b', null, `PF${f2(r.selPF)}`), h('small', null, `落ち込み${f1(r.selDD)}R`)]},
+    {label: '後の期間', num: true, get: r => [h('b', null, `PF${f2(r.latPF)}`), h('small', null, `1日${f2(r.latDay)}回・年${sg(r.latR)}R・落ち込み${f1(r.latDD)}R`)]},
+    {label: '5,000円→1年後（中央値）', num: true, get: r => [`${n0(r.yen5)}円`, h('small', null, `${r.wins}回の中央値`)]},
+  ], D.dd));
+})();
+
+/* 5. 過去のデータ全部で選んだ12個 */
+(() => {
+  document.getElementById('t-picks').append(table([
+    {label: '銘柄・形', get: r => [h('b', null, `${r.n}. ${r.coin}・${r.base}`), r.det ? h('small', null, r.det) : null]},
+    {label: '条件', get: r => r.cond},
+    {label: '1日の回数', num: true, get: r => [`${r.day.toFixed(3)}回`, h('small', null, `月${(r.day * 30.4).toFixed(1)}回`)]},
+    {label: 'PF', num: true, get: r => [h('b', {class: 'big'}, f2(r.pf)), h('small', null, `${f2(r.pf1)}・${f2(r.pf2)}`), h('small', null, `土台 ${f2(r.basePF)}`)]},
+    {label: 'もう一方のPF', num: true, get: r => f2(r.other)},
+    {label: '年のR', num: true, get: r => `${f1(r.R)}R`},
+    {label: '落ち込み', num: true, get: r => h('b', null, `${f1(r.dd)}R`)},
+    {label: '1年後', num: true, get: r => `${n0(r.yen5)}円`},
+  ], D.picks));
+  const tiles = h('div', {class: 'tiles'}, D.together.map(t => h('div', {class: 'tile'},
+    h('h4', null, t.name), h('p', {class: 'big'}, h('small', null, 'PF'), f2(t.pf)),
+    h('dl', null, h('dt', null, '1日の回数'), h('dd', null, `${f2(t.day)}回`),
+      h('dt', null, '前半・後半'), h('dd', null, `${f2(t.pf1)}・${f2(t.pf2)}`),
+      h('dt', null, '年のR'), h('dd', null, `${f1(t.R)}R`),
+      h('dt', null, '落ち込み'), h('dd', null, `${f1(t.dd)}R`),
+      h('dt', null, '5,000円→1年後'), h('dd', null, `${n0(t.yen5)}円`)))));
+  document.getElementById('c-tiles').append(tiles);
+})();
+
+/* 6. 取引の回数ごと */
+(() => {
+  const el = document.getElementById('c-freq');
+  const rows = D.freq.filter(r => r.combos > 0).map(r => ({lab: `1日${r.thr}`, sub: `${n0(r.combos)}通り・低い方のPFが1.5以上は${n0(r.n15)}通り`,
+    marks: [{t: 'bar', v: r.best, c: 'acc'}], val: h('b', null, f2(r.best)),
+    tip: [`1日${r.thr}の組：${n0(r.combos)}通り`, `前半・後半の低い方のPFの一番：${f2(r.best)}`, `その組：${r.bestName}`,
+          `低い方のPFが1.3以上：${n0(r.n13)}通り・1.5以上：${n0(r.n15)}通り`]}));
+  rows.push({cls: 'total', lab: '参考：今の候補（1日2.6回）', sub: 'PF1.22（前半1.15・後半1.28）・年32.2R・落ち込み15.3R',
+    marks: [{t: 'bar', v: 1.15, c: 'cand'}], val: h('b', null, '1.15'),
+    tip: ['今の候補（ETHの朝＋昼＋夜・FOMCの日は休む）', '5,634回・1日2.6回・勝率40.7%', 'PF1.22（前半1.15・後半1.28）', '年32.2R・落ち込み15.3R・マイナスの年なし']});
+  track(el, {lo: 0, hi: 2, ticks: [0, .5, 1, 1.5, 2], tf: v => v ? v.toFixed(1) : '0', refs: [{v: 1}, {v: 1.5, dash: true}], rows,
+    lw: '17.5rem', vw: '4.5rem', vwm: '4rem', axisNote: 'PF', aria: '1日の取引の回数ごとの、前半・後半の低い方のPFの一番'});
+  el.append(tableView([
+    {label: '1日の回数', get: r => r.thr}, {label: '組の数', num: true, get: r => n0(r.combos)},
+    {label: '低い方のPFの一番', num: true, get: r => f2(r.best)}, {label: 'その組', get: r => r.bestName || '—'},
+    {label: '1.3以上', num: true, get: r => n0(r.n13)}, {label: '1.5以上', num: true, get: r => n0(r.n15)},
+  ], D.freq));
+})();
+
+/* 7. スプレッド */
+(() => {
+  const el = document.getElementById('c-spread'), SP = D.spread, R = SP.rows;
+  const find = s => R.find(r => r.name.startsWith(s));
+  const series = [
+    {r: find('12個まとめて'), c: 'l1', label: '12個まとめて', short: '12個まとめて'},
+    {r: find('ETHの4つ'), c: 'l3', label: 'ETHの4つ（1・7・8・12）まとめて', short: 'ETHの4つ'},
+    {r: find('今の候補'), c: 'l2', label: '今の候補（ETHの朝＋昼＋夜）', short: '今の候補'},
+  ].map(s => ({...s, ys: s.r.pf}));
+  lineChart(el, {xs: SP.mults, series, ylo: .8, yhi: 2.2, grid: [2.0], yticks: [1, 1.5, 2], refs: [{y: 1}, {y: 1.5, dash: true}], vmarks: [1, 2, 5],
+    xlabel: 'コストの倍率（1倍＝ETH往復0.05%・SOL往復0.10%）', aria: 'コストの倍率ごとのPF。12個まとめて、ETHの4つ、今の候補',
+    tip: i => { const x = SP.mults[i]; return [`コスト${x}倍（ETH往復${(0.05 * x).toFixed(2)}%・SOL往復${(0.1 * x).toFixed(2)}%）`, ...series.map(s => `${s.label}：PF${f2(s.ys[i])}`)]; }});
+  const ix = [0, 1, 2, 5].map(m => SP.mults.indexOf(m));
+  document.getElementById('t-spread').append(tableView([
+    {label: '名前', get: r => r.name}, {label: '回数', num: true, get: r => n0(r.N)},
+    {label: '1回のコスト', num: true, get: r => `${r.cR.toFixed(3)}R`}, {label: 'コスト前の1回の平均', num: true, get: r => `${r.gR.toFixed(3)}R`},
+    ...ix.map(i => ({label: `PF（${SP.mults[i]}倍）`, num: true, get: r => f2(r.pf[i])})),
+    {label: 'PF1.5を割る倍率', num: true, get: r => r.x15 === 0 ? 'もとから1.5未満' : `${f2(r.x15)}倍`},
+    {label: 'PF1.0を割る倍率', num: true, get: r => `${f2(r.x10)}倍`},
+  ], R, '12個それぞれと、まとめた時の数字（表）'));
+})();
+
+/* 8. PFのブレ */
+(() => {
+  const el = document.getElementById('c-noise');
+  const rows = D.noise.map(r => ({lab: `${n0(r.N)}回`,
+    marks: [{t: 'band', a: r.lo10, b: r.hi10, c: 'later', lane: 'up'}, {t: 'band', a: r.lo15, b: r.hi15, c: 'sel', lane: 'dn'}],
+    val: [h('span', {class: 'vl'}, h('i', {class: 'sw dot c-later', 'aria-hidden': 'true'}), `${f1(r.fp)}%`), h('span', {class: 'vl'}, h('i', {class: 'sw dot c-sel', 'aria-hidden': 'true'}), `${f1(r.fn)}%`)],
+    tip: [`${n0(r.N)}回の取引`, `本当のPF1.0：見えるPFの9割が${f2(r.lo10)}〜${f2(r.hi10)}。PF1.5以上に見える割合${f1(r.fp)}%`,
+          `本当のPF1.5：見えるPFの9割が${f2(r.lo15)}〜${f2(r.hi15)}。PF1.0未満に見える割合${f1(r.fn)}%`]}));
+  track(el, {lo: .3, hi: 3.5, ticks: [.5, 1, 1.5, 2, 2.5, 3, 3.5], tf: v => v.toFixed(1), refs: [{v: 1}, {v: 1.5, dash: true}], rows,
+    inline: true, lw: '4.5rem', vw: '5.5rem', vwm: '5rem', axisNote: '見間違い', aria: '取引の回数ごとの、見えるPFの幅',
+    legend: [{c: 'later', shape: 'band', label: '本当のPFが1.0の時に見えるPF（9割が入る幅）'}, {c: 'sel', shape: 'band', label: '本当のPFが1.5の時'}]});
+  document.getElementById('v-noise').append(tableView([
+    {label: '回数', get: r => `${n0(r.N)}回`},
+    {label: '本当のPF1.0：見えるPFの幅', num: true, get: r => `${f2(r.lo10)}〜${f2(r.hi10)}`},
+    {label: 'PF1.5以上に見える割合', num: true, get: r => `${f1(r.fp)}%`},
+    {label: '本当のPF1.5：見えるPFの幅', num: true, get: r => `${f2(r.lo15)}〜${f2(r.hi15)}`},
+    {label: 'PF1.0未満に見える割合', num: true, get: r => `${f1(r.fn)}%`},
+  ], D.noise));
+})();
+</script>

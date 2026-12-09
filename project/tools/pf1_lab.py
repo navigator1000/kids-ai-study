@@ -22,6 +22,7 @@ PF は手数料・スワップを引いたあとの1回ごとの R（1R＝ATR1�
         python3 -I project/tools/pf1_lab.py <キャッシュ> report   落ち込みの小さい順・まとめて動かした時（pf_search_short_*.csv・pf_search_together.csv）
         python3 -I project/tools/pf1_lab.py <キャッシュ> wf       前の期間だけで選び、後の期間で見る（pf_search_walkforward*.csv）
         python3 -I project/tools/pf1_lab.py <キャッシュ> noise    PFの偶然のブレ（pf_search_noise.csv）
+        python3 -I project/tools/pf1_lab.py <キャッシュ> spread   スプレッドを広げた時のPF（pf_search_spread.csv）
 """
 import itertools
 import os
@@ -740,6 +741,38 @@ def report(cache):
     G.to_csv(os.path.join(RES, "pf_search_together.csv"), index=False)
 
 
+def spread_table(cache, mults=(0, 1, 2, 3, 4, 5, 6)):
+    """スプレッド（往復のコスト。ETH 0.05%・SOL 0.10%）を何倍にしたら PF がどう変わるか。
+    基準3の落ち込みの小さい順12個（pf_search_short_rep.csv）・ETHの4つ・12個まとめて・今の候補。スワップはそのまま。"""
+    X, days, fx = XL.load(cache)
+    VO = {a: vol5(cache, a) for a in ("BTC",) + XL.COINS}
+    B = bases(cache, X, days, VO)
+    FT = {a: feature_table(cache, X, a, VO, event_cycles(cache, days)) for a in XL.COINS}
+    S = pd.read_csv(os.path.join(RES, "pf_search_short_rep.csv"))
+    items = [(f"{i + 1}（{r['銘柄']}）", subset(B, FT, r["銘柄"], r["土台"], r["条件"])) for i, r in S.iterrows()]
+    eth = [t for (nm, t) in items if "ETH" in nm]
+    items += [("ETHの4つまとめて", cat(*eth)), ("12個まとめて", cat(*[t for _, t in items])),
+              ("今の候補（ETHの朝＋昼＋夜・FOMCの日は休む）", B[("ETH", "D 今の候補（ETHの朝＋昼＋夜・FOMCの日は休む）")])]
+    grid = np.round(np.arange(0, 30.001, 0.05), 2)
+    rows = []
+    for nm, T in items:
+        g, c = (T.w * T.gross).to_numpy(), (T.w * T.costR).to_numpy()
+        pfm = lambda m: float(pf(np.maximum(g - m * c, 0).sum(), np.maximum(m * c - g, 0).sum()))  # noqa: E731
+        row = dict(名前=nm, 回数=len(T), 一回のスプレッドのR=round(float(c.mean()), 4), スプレッド前の一回の平均R=round(float(g.mean()), 3))
+        for m in mults:
+            row[f"PF（{m}倍）"] = round(pfm(m), 2)
+        for tgt in (1.5, 1.0):
+            below = [m for m in grid if pfm(m) < tgt]
+            row[f"PF{tgt:g}を割る倍率"] = below[0] if below else np.nan
+        rows.append(row)
+    D = pd.DataFrame(rows)
+    px = X["ETH"]["F"]["C"]
+    last = float(px[np.isfinite(px)][-1])
+    print(f"ETHの最後の値段 {last:,.0f}ドル（往復0.05%＝{last * 0.0005:.2f}ドル）")
+    print(D.to_string())
+    D.to_csv(os.path.join(RES, "pf_search_spread.csv"), index=False)
+
+
 # ---------------------------------------------------------------- 選び方そのものを確かめる（前の期間だけで選び、選ぶのに使っていない後の期間で見る）
 FOLDS = {"A": ((0, 1, 2), (3, 4, 5), (6, 7, 8, 9)),   # 選ぶ：2021年1月〜2024年7月（その中を前半・後半に分ける） → 見る：2024年7月〜2026年11月
          "B": ((0, 1, 2, 3), (4, 5, 6, 7), (8, 9))}   # 選ぶ：2021年1月〜2025年9月 → 見る：2025年9月〜2026年11月
@@ -925,4 +958,4 @@ def pf_noise(cache, reps=10000, seed=1):
 
 if __name__ == "__main__":
     mode = sys.argv[2] if len(sys.argv) > 2 else ""
-    {"report": report, "wf": walkforward, "noise": pf_noise}.get(mode, main)(sys.argv[1])
+    {"report": report, "wf": walkforward, "noise": pf_noise, "spread": spread_table}.get(mode, main)(sys.argv[1])
