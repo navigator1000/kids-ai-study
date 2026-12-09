@@ -134,6 +134,68 @@ def usdt(cache):
     return pd.read_csv(p, parse_dates=["t"]).set_index("t")["supply"]
 
 
+ALFRED_RID = {"nfp": 50, "cpi": 10, "ppi": 46, "pce": 54, "gdp": 53, "retail": 9}
+
+
+def alfred_dates(cache, name):
+    """米国の経済指標の発表日（ALFRED の版の日付）。季節調整の改定などの日も混ざるので、使う側で除く。"""
+    p = os.path.join(cache, f"US_{name}_dates.csv")
+    if not os.path.exists(p):
+        req = urllib.request.Request(f"https://alfred.stlouisfed.org/release/downloaddates?rid={ALFRED_RID[name]}&ff=txt", headers=UA)
+        with urllib.request.urlopen(req, timeout=60) as r:
+            txt = r.read().decode("utf-8", "replace")
+        import re
+        d = sorted(set(re.findall(r"^\s*(\d{4}-\d\d-\d\d)\s*$", txt, re.M)))
+        pd.DataFrame(dict(date=d)).to_csv(p, index=False)
+        print(f"  {name}の発表日：{len(d)}日", file=sys.stderr)
+    return pd.to_datetime(pd.read_csv(p)["date"])
+
+
+def yahoo_1h(cache, symbol, name):
+    """Yahoo Finance の1時間足（過去730日まで）。足の時刻は始まり（UTC）。"""
+    p = os.path.join(cache, f"{name}_1h_yahoo.csv")
+    if not os.path.exists(p):
+        d = _json(f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=730d&interval=1h")["chart"]["result"][0]
+        q = d["indicators"]["quote"][0]
+        df = pd.DataFrame({k: q[k] for k in ("open", "high", "low", "close", "volume")},
+                          index=pd.to_datetime(d["timestamp"], unit="s")).dropna(subset=["close"])
+        df.index.name = "t"
+        df = df[~df.index.duplicated()].sort_index()
+        df.to_csv(p)
+        print(f"  {name}（{symbol}）の1時間足：{len(df):,}本", file=sys.stderr)
+    return pd.read_csv(p, parse_dates=["t"], index_col="t")
+
+
+BREADTH = ("BTC ETH SOL XRP BNB DOGE ADA TRX LINK AVAX DOT LTC BCH XLM UNI ATOM ETC FIL NEAR "
+           "APT ARB OP SUI INJ AAVE HBAR ICP VET ALGO SAND").split()
+
+
+def daily_many(cache, coins=BREADTH):
+    """Binance の現物（USDT建て）の日足の終値を、銘柄ごとの列にまとめる（市場の広がりを見るため）。"""
+    p = os.path.join(cache, "breadth_daily.csv")
+    if not os.path.exists(p):
+        cols = {}
+        for c in coins:
+            rows, st = [], int(pd.Timestamp("2019-01-01").timestamp() * 1000)
+            while True:
+                d = _json(f"https://data-api.binance.vision/api/v3/klines?symbol={c}USDT&interval=1d&limit=1000&startTime={st}")
+                if not d:
+                    break
+                rows += d
+                if len(d) < 1000:
+                    break
+                st = d[-1][0] + 1
+                time.sleep(0.1)
+            if rows:
+                s = pd.Series([float(r[4]) for r in rows], index=pd.to_datetime([r[0] for r in rows], unit="ms"))
+                cols[c] = s[~s.index.duplicated()]
+        df = pd.DataFrame(cols).sort_index()
+        df.index.name = "t"
+        df.to_csv(p)
+        print(f"  日足 {len(cols)}銘柄", file=sys.stderr)
+    return pd.read_csv(p, parse_dates=["t"], index_col="t")
+
+
 if __name__ == "__main__":
     cache = sys.argv[1]
     for c in ("BTC", "ETH"):

@@ -101,6 +101,44 @@ def premium(cache, coin, interval="5m", start="2020-09-01", end=END):
     return _klines(cache, coin, "premiumIndexKlines", interval, start, end)
 
 
+def _depth_hourly(url):
+    """1日分の板の深さ（約30秒ごと、今の値段から±1〜5%の範囲の量）を、1時間ごとにまとめる。"""
+    blob = _get(url)
+    if not blob:
+        return None
+    df = _csv(blob, None)
+    df["timestamp"] = pd.to_datetime(df["timestamp"])
+    w = df.pivot_table(index="timestamp", columns="percentage", values="notional", aggfunc="last")
+    out = pd.DataFrame(index=w.index)
+    for k in (1, 2, 5):
+        if -k in w and k in w:
+            b, a = w[-k], w[k]
+            out[f"imb{k}"] = (b - a) / (b + a)         # 買い板が厚いほどプラス
+    if -5 in w and 5 in w:
+        out["tot5"] = w[-5] + w[5]
+    h = out.resample("1h").mean()
+    last = out.resample("1h").last().add_suffix("_last")
+    return pd.concat([h, last], axis=1)
+
+
+def book_depth(cache, coin, start="2023-01-01", end=END, workers=8):
+    """無期限先物の板の深さ（bookDepth、2023年1月〜）を1時間ごとにまとめたもの。imbK は ±K% の範囲の（買い板−売り板）÷（合計）。"""
+    p = os.path.join(cache, f"{coin}_bookdepth_1h.csv")
+    if not os.path.exists(p):
+        sym = f"{coin}USDT"
+        days = pd.date_range(start, end, freq="D")
+        urls = [f"{BASE}/daily/bookDepth/{sym}/{sym}-bookDepth-{d:%Y-%m-%d}.zip" for d in days]
+        with ThreadPoolExecutor(workers) as ex:
+            parts = list(ex.map(_depth_hourly, urls))
+        miss = sum(x is None for x in parts)
+        df = pd.concat([x for x in parts if x is not None]).sort_index()
+        df = df[~df.index.duplicated()]
+        df.index.name = "t"
+        df.to_csv(p)
+        print(f"  {coin}の板の深さ：{len(df):,}時間・取れなかった日{miss}", file=sys.stderr)
+    return pd.read_csv(p, parse_dates=["t"], index_col="t")
+
+
 if __name__ == "__main__":
     cache = sys.argv[1]
     for c in sys.argv[2:]:
