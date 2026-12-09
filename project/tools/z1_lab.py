@@ -87,7 +87,7 @@ def oco(X, a, bars, k, sl, tp, hold, watch=144, sides=None):
     rows = []
     for n, b in enumerate(bars):
         b = int(b)
-        if b < 0 or b + watch + hold + 2 >= N:
+        if b < 0 or b + watch + hold + 2 >= N or b // 288 >= len(x["atr"]):
             continue
         At = x["atr"][b // 288]
         if not np.isfinite(At) or At <= 0:
