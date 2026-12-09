@@ -1,0 +1,916 @@
+<title>12個の注文</title>
+<meta name="claude:search" content="ETH・SOLの12個の注文（朝8:20・昼12:30・夜22:30）の決まり。向き・逆指値の値段・損切り・利確・期限（MT5のサーバー時刻）・条件、月の注文の日数、PF（前半・後半・決済の時刻別）、円と落ち込み、最近の取引の例、量、やめる線、LINE通知の中身と1日遅れのロング比率の影響">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;600&family=Noto+Sans+JP:wght@400;500;700&display=swap">
+<style>
+/* VOICE: 運用の手引き。決まりを先に、数字はあと。短い文で言い切る
+   IDEA: 1日を8:20・12:30・22:30・翌8:15の4つの時刻で区切り、12個をその時刻に並べる
+   PICTURE: 8:20〜翌8:15の時間の帯に、注文を出す時刻・逆指値の期限・決済を置いた図
+   COLOUR: 深い緑の帯と白い紙面。時刻の印だけ色を持つ（朝＝青・昼＝橙・夜＝緑）
+   TYPE: 見出しと大きい数字はInter Tight、本文はInter＋Noto Sans JP、数字は等幅
+   LAYOUT: 1段組み66rem。流れ→一覧表→時刻ごとのカード→量・やめる線・通知・データ */
+:root{
+  color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0f1513);
+  --bg-2:light-dark(#f3f7f5,#151d1a);
+  --hover:light-dark(#f1f6f3,#17201d);
+  --ink:light-dark(#0f1f1b,#e6eeeb);
+  --ink-2:light-dark(#55635f,#9fb1ab);
+  --rule:light-dark(#dfe6e3,#26312e);
+  --ref:light-dark(#9eaca7,#5a6b65);
+  --band:light-dark(#00463c,#0a3d35);
+  --lime:#e6f5c8;
+  --acc:light-dark(#1f7a66,#5cc2a5);
+  --acc-ink:light-dark(#00463c,#c9ecd9);
+  --acc-bg:light-dark(#e6f5c8,#1c2b26);
+  --s-m:light-dark(#1d6fc9,#4a9ff0);
+  --s-n:light-dark(#f47230,#e76624);
+  --s-x:light-dark(#00b894,#00a888);
+  --line:light-dark(#1d6fc9,#4a9ff0);
+  --warn:light-dark(#c2410c,#ee6a55);
+  --tip-bg:light-dark(#0f1f1b,#e6eeeb);
+  --tip-ink:light-dark(#ffffff,#0f1513);
+  --focus:light-dark(#1d6fc9,#4a9ff0);
+  --link:light-dark(#0b6b57,#7fd6bb);
+}
+:root[data-theme="light"]{color-scheme:light}
+:root[data-theme="dark"]{color-scheme:dark}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.8 "Inter","Noto Sans JP",system-ui,sans-serif;overflow-x:hidden}
+a{color:var(--link);text-underline-offset:.18em}
+.gut{padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:66rem;margin:0 auto}
+.num{font-variant-numeric:tabular-nums}
+
+.mast{background:var(--band);color:#fff;padding-top:clamp(2.5rem,6vw,4.25rem);padding-bottom:clamp(2rem,4.5vw,3rem)}
+.kicker{margin:0 0 1rem;font:600 .8rem/1.5 "Inter","Noto Sans JP",sans-serif;letter-spacing:.06em;color:var(--lime)}
+h1{margin:0;max-width:21em;font:700 clamp(1.65rem,4.1vw,2.8rem)/1.32 "Inter Tight","Noto Sans JP",sans-serif;font-feature-settings:"palt" 1;letter-spacing:.01em;word-break:auto-phrase;text-wrap:balance}
+.dek{margin:1.1rem 0 0;max-width:44rem;color:rgb(255 255 255 / .88);font-size:1rem;line-height:1.85}
+.figrow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:2.25rem;border-top:1px solid rgb(255 255 255 / .24)}
+.fig{padding:1.1rem 1.2rem 0 0;min-width:0}
+.fig + .fig{padding-left:1.2rem;border-left:1px solid rgb(255 255 255 / .24)}
+.fig b{display:block;font:700 clamp(1.9rem,4vw,2.55rem)/1.1 "Inter Tight",sans-serif;font-variant-numeric:tabular-nums}
+.fig b small{margin-left:.12em;font:700 .5em/1 "Noto Sans JP",sans-serif}
+.fig span{display:block;margin-top:.5rem;font-size:.86rem;line-height:1.55}
+.fig em{display:block;margin-top:.3rem;font-style:normal;font-size:.8rem;line-height:1.55;color:var(--lime)}
+@media (max-width:780px){
+  .figrow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .fig:nth-child(3){padding-left:0;border-left:0}
+  .fig:nth-child(n+3){margin-top:1.1rem;border-top:1px solid rgb(255 255 255 / .24)}
+}
+
+.toc{border-bottom:1px solid var(--rule)}
+.toc ol{list-style:none;margin:0 auto;padding:1rem 0 .9rem;display:flex;flex-wrap:wrap;gap:.45rem .5rem;max-width:66rem}
+.toc a{display:inline-flex;align-items:center;gap:.4rem;min-height:32px;padding:.15rem .75rem;border:1px solid var(--rule);border-radius:999px;color:var(--ink);text-decoration:none;font-size:.82rem;line-height:1.4}
+.toc a:hover{border-color:var(--ink-2)}
+.toc a b{font:700 .78rem/1 "Inter Tight",sans-serif;color:var(--acc-ink)}
+
+main{padding-bottom:1rem}
+section{padding-top:clamp(2.75rem,6vw,4rem);scroll-margin-top:.5rem}
+h2{display:flex;align-items:baseline;gap:.7rem;margin:0 0 .9rem;font:700 clamp(1.25rem,2.5vw,1.6rem)/1.45 "Inter Tight","Noto Sans JP",sans-serif;font-feature-settings:"palt" 1;word-break:auto-phrase}
+h2 .no{flex:none;display:inline-grid;place-items:center;width:1.85rem;height:1.85rem;border-radius:7px;background:var(--acc-bg);color:var(--acc-ink);font:700 .95rem/1 "Inter Tight",sans-serif;transform:translateY(-.12rem)}
+h3{display:flex;align-items:center;gap:.55rem;margin:2.4rem 0 .5rem;font:700 1.1rem/1.5 "Inter Tight","Noto Sans JP",sans-serif;font-feature-settings:"palt" 1}
+h3 small{font:400 .85rem/1.5 "Inter","Noto Sans JP",sans-serif;color:var(--ink-2)}
+section > p,section > ul,.prose{max-width:44rem;text-wrap:pretty}
+section ul{padding-left:1.2rem}
+section li{margin:.3rem 0}
+.note{margin:.5rem 0 0;max-width:44rem;font-size:.84rem;line-height:1.7;color:var(--ink-2)}
+.callout{max-width:44rem;margin:1rem 0 1.25rem;padding:.95rem 1.15rem;border-left:4px solid var(--acc);border-radius:0 8px 8px 0;background:var(--bg-2)}
+.callout p{margin:0}
+.callout p + p{margin-top:.4rem}
+.callout.warn{border-left-color:var(--warn)}
+
+.sw{flex:none;display:inline-block;background:var(--c)}
+.sw.dot{width:10px;height:10px;border-radius:50%}
+.c-m{--c:var(--s-m)} .c-n{--c:var(--s-n)} .c-x{--c:var(--s-x)}
+
+/* 1日の時間の帯 */
+.day{margin:1.4rem 0 .4rem}
+.drow{display:grid;grid-template-columns:15rem minmax(0,1fr);column-gap:1rem;align-items:center;padding:.45rem 0}
+.drow + .drow{border-top:1px solid var(--rule)}
+.dl{font-size:.9rem;line-height:1.45}
+.dl b{display:flex;align-items:center;gap:.45rem;font-weight:600}
+.dl small{display:block;margin-top:.15rem;font-size:.78rem;line-height:1.55;color:var(--ink-2);word-break:auto-phrase}
+.dt{position:relative;height:2.6rem;margin:0 7px}
+.dt .hold{position:absolute;top:50%;right:0;border-top:2px dashed var(--ref)}
+.dt .band{position:absolute;top:50%;height:10px;margin-top:-5px;border-radius:5px;background:var(--c)}
+.dt .dot{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--c);box-shadow:0 0 0 2px var(--bg)}
+.dt .end{position:absolute;top:18%;bottom:18%;right:0;border-left:2px solid var(--ink)}
+.dax{position:relative;height:1.6rem;margin:0 7px 0 calc(16rem + 7px)}
+.dax span{position:absolute;top:.2rem;transform:translateX(-50%);font-size:.76rem;line-height:1;color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.dax span.first{transform:none}
+.dax span.last{transform:translateX(-100%)}
+.dax span b{color:var(--ink);font-weight:600}
+@media (max-width:640px){
+  .drow{grid-template-columns:minmax(0,1fr)}
+  .dt{height:2.1rem}
+  .dax{margin-left:7px}
+}
+
+/* 表 */
+.tbl{overflow-x:auto;margin:1rem 0 .5rem}
+table{width:100%;border-collapse:collapse;font-size:.87rem;line-height:1.5;font-variant-numeric:tabular-nums}
+th,td{padding:.55rem .6rem;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
+th{font-size:.78rem;font-weight:600;color:var(--ink-2);line-height:1.4;vertical-align:bottom}
+td.num,th.num{text-align:right;white-space:nowrap}
+td small{display:block;font-size:.77rem;color:var(--ink-2);white-space:normal}
+td b{font-weight:600}
+td a{text-decoration:none}
+tr.sum td{background:var(--bg-2)}
+.tdot{display:inline-flex;align-items:center;gap:.35rem;white-space:nowrap}
+.tbl th:first-child{white-space:nowrap}
+@media (min-width:641px){table.stack td:first-child,table.stack td:nth-child(2){white-space:nowrap}}
+@media (max-width:640px){
+  table.stack thead{display:none}
+  table.stack,table.stack tbody,table.stack tr{display:block;width:100%}
+  table.stack tr{padding:.7rem 0;border-bottom:1px solid var(--rule)}
+  table.stack td{display:grid;grid-template-columns:7.6rem minmax(0,1fr);gap:.7rem;padding:.18rem 0;border:0;text-align:left;white-space:normal}
+  table.stack td::before{content:attr(data-label);font-size:.76rem;line-height:1.6;color:var(--ink-2)}
+  table.stack td small{display:inline;margin-left:.4rem}
+}
+
+/* 線の図 */
+.lc{margin-top:1.4rem}
+.lc h4{margin:0;font-size:.95rem;line-height:1.5}
+.lc .sub{margin:.1rem 0 .4rem;font-size:.82rem;color:var(--ink-2)}
+.lcsvg{display:block;width:100%;overflow:visible;touch-action:pan-y}
+.lcsvg:focus{outline:none}
+.lcsvg:focus-visible{outline:2px solid var(--focus);outline-offset:4px;border-radius:4px}
+.lcsvg .gr{stroke:var(--rule);stroke-width:1}
+.lcsvg .zero{stroke:var(--ref);stroke-width:1}
+.lcsvg .axt{fill:var(--ink-2);font:400 12px Inter,"Noto Sans JP",sans-serif}
+.lcsvg .ln{fill:none;stroke:var(--line);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.lcsvg .ddb{fill:var(--warn);opacity:.12}
+.lcsvg .ddt{fill:var(--ink-2);font:400 11px Inter,"Noto Sans JP",sans-serif}
+.lcsvg .endl{fill:var(--ink);font:600 12px Inter,"Noto Sans JP",sans-serif}
+.lcsvg .cx{stroke:var(--ink-2);stroke-width:1}
+.lcsvg .pt{fill:var(--line);stroke:var(--bg);stroke-width:2}
+details.tview{margin:.6rem 0 0}
+details.tview summary{display:inline-flex;align-items:center;min-height:28px;cursor:pointer;font-size:.84rem;color:var(--ink-2)}
+details.tview summary:hover{color:var(--ink)}
+details.tview table{max-width:22rem}
+.tip{position:fixed;z-index:20;display:none;max-width:min(20rem,calc(100vw - 16px));padding:.55rem .75rem;border-radius:8px;background:var(--tip-bg);color:var(--tip-ink);font-size:.8rem;line-height:1.6;pointer-events:none;box-shadow:0 6px 20px rgb(0 0 0 / .2)}
+.tip strong{display:block;font-weight:600}
+
+/* カード */
+.pick{margin:1rem 0 0;padding:1.1rem 1.2rem 1.15rem;border:1px solid var(--rule);border-radius:12px;scroll-margin-top:.5rem}
+.pick + .pick{margin-top:1.1rem}
+.ph{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem}
+.pid{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .6rem}
+.pno{font:700 1.7rem/1 "Inter Tight",sans-serif}
+.pno small{margin-left:.1em;font:700 .9rem/1 "Noto Sans JP",sans-serif}
+.pcoin{font:700 1.05rem/1 "Inter Tight",sans-serif}
+.chip{display:inline-flex;align-items:center;gap:.35rem;min-height:26px;padding:.05rem .6rem;border:1px solid var(--rule);border-radius:999px;font-size:.8rem;line-height:1.4;white-space:nowrap}
+.chip.plain{color:var(--ink-2)}
+.ppf{flex:none;text-align:right}
+.ppf b{display:block;font:700 1.7rem/1 "Inter Tight",sans-serif;font-variant-numeric:tabular-nums}
+.ppf span{display:block;margin-top:.25rem;font-size:.76rem;color:var(--ink-2);white-space:nowrap}
+.lead{margin:.7rem 0 .2rem;font-weight:600;line-height:1.7}
+.pcols{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:0 1.8rem}
+.kv{display:grid;grid-template-columns:7.4rem minmax(0,1fr);gap:0 .9rem;margin:.5rem 0 0;font-size:.87rem;line-height:1.65}
+.kv dt{padding:.38rem 0;color:var(--ink-2);font-size:.8rem;line-height:1.6;border-top:1px solid var(--rule)}
+.kv dd{margin:0;padding:.35rem 0;border-top:1px solid var(--rule);font-variant-numeric:tabular-nums;min-width:0}
+.kv dd small{display:block;font-size:.76rem;color:var(--ink-2)}
+.kv dd.yrs{font-size:.8rem;line-height:1.7}
+.ex{margin:.9rem 0 0;padding:.75rem .95rem;border-radius:8px;background:var(--bg-2)}
+.ex h4{margin:0 0 .25rem;font-size:.84rem;line-height:1.5}
+.ex h4 span{margin-left:.35rem;font-weight:400;color:var(--ink-2)}
+.ex p{margin:0;font-size:.86rem;line-height:1.75}
+.ex p + p{margin-top:.35rem}
+.ex b{font-weight:600;font-variant-numeric:tabular-nums}
+@media (max-width:820px){.pcols{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:480px){
+  .pick{padding:.95rem .9rem 1rem}
+  .kv{grid-template-columns:6.2rem minmax(0,1fr);gap:0 .7rem}
+  .pno{font-size:1.45rem}
+  .ppf b{font-size:1.45rem}
+}
+
+/* タイル・手順 */
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;margin:1.4rem 0 1rem}
+.tile{border:1px solid var(--rule);border-radius:10px;padding:1rem 1.1rem;min-width:0}
+.tile h4{margin:0;font-size:.88rem;line-height:1.5;color:var(--ink-2);font-weight:600}
+.tile .big{margin:.3rem 0 0;font:700 1.9rem/1.15 "Inter Tight","Noto Sans JP",sans-serif;font-variant-numeric:tabular-nums}
+.tile .big small{font-size:.5em;color:var(--ink-2);margin-left:.2em}
+.tile p{margin:.5rem 0 0;font-size:.84rem;line-height:1.65}
+@media (max-width:780px){.tiles{grid-template-columns:1fr}}
+ol.steps{counter-reset:s;list-style:none;margin:1.2rem 0;padding:0;max-width:46rem}
+ol.steps li{counter-increment:s;position:relative;margin:0;padding:0 0 1rem 2.7rem}
+ol.steps li::before{content:counter(s);position:absolute;left:0;top:.15rem;display:grid;place-items:center;width:1.8rem;height:1.8rem;border-radius:50%;background:var(--acc-bg);color:var(--acc-ink);font:700 .85rem/1 "Inter Tight",sans-serif}
+ol.steps b{display:block;font-weight:700}
+ol.steps span{display:block;font-size:.88rem;line-height:1.7;color:var(--ink-2)}
+
+/* LINE の文面 */
+.msg{max-width:30rem;margin:1rem 0;padding:.9rem 1rem;border-radius:14px 14px 14px 4px;background:var(--bg-2);border:1px solid var(--rule);font-size:.84rem;line-height:1.7;white-space:pre-wrap;word-break:break-word}
+footer{margin-top:3.5rem;padding-top:1.4rem;padding-bottom:3rem;border-top:1px solid var(--rule);font-size:.82rem;line-height:1.75;color:var(--ink-2)}
+footer code,section code{font-size:.92em;word-break:break-all}
+</style>
+
+<header class="mast gut"><div class="wrap">
+  <p class="kicker">ETH・SOL｜朝8:20・昼12:30・夜22:30｜1つ0.01ロット</p>
+  <h1>12個の注文の決まりと、6年の成績</h1>
+  <p class="dek">PF1.5探しで残った12個を、手で回す形（翌朝8:15に決済、上下の逆指値は別々に置く）にまとめたページです。毎日LINEに届く注文も、同じ決まりで計算しています。期間は2021年1月〜2026年11月25日、値段はBinanceの5分足。</p>
+  <div class="figrow">
+    <div class="fig"><b>1.74</b><span>PF（1,936回・月27回）</span><em>前半1.83 → 後半1.67</em></div>
+    <div class="fig"><b>3,961<small>円</small></b><span>1年あたり（0.01ロットずつ）</span><em>2025年は+5,874円</em></div>
+    <div class="fig"><b>1,262<small>円</small></b><span>一番大きい落ち込み</span><em>2024年7月〜10月</em></div>
+    <div class="fig"><b>26<small>日</small></b><span>注文を出す日（1か月あたり）</span><em>1日の注文は多くて7つ</em></div>
+  </div>
+</div></header>
+
+<nav class="toc gut" aria-label="目次"><ol>
+  <li><a href="#flow"><b>1</b>1日の流れ</a></li>
+  <li><a href="#list"><b>2</b>12個の一覧</a></li>
+  <li><a href="#each"><b>3</b>1つずつの中身</a></li>
+  <li><a href="#size"><b>4</b>量とお金</a></li>
+  <li><a href="#stop"><b>5</b>やめる線</a></li>
+  <li><a href="#line"><b>6</b>LINEの通知</a></li>
+  <li><a href="#data"><b>7</b>データと注意</a></li>
+</ol></nav>
+
+<main class="gut"><div class="wrap">
+
+<section id="flow">
+  <h2><span class="no">1</span>1日の流れ</h2>
+  <p>1日は朝8:20に始まり、翌朝8:15に全部を閉じて終わる。注文を出す時刻は3つしかない。成行はその時刻に入り、逆指値は期限まで置いておく。約定した注文は、損切り・利確に届かなければ翌朝8:15まで持つ。</p>
+  <div class="day" role="img" aria-label="8時20分から翌朝8時15分までの時間の帯。朝8時20分に7・9・10番の成行と8番の逆指値（12時20分まで）、昼12時30分に4番の成行と2・5・6・12番の逆指値（16時30分まで）、夜22時30分に1・11番の成行と3番の逆指値（翌1時45分まで）。全部を翌朝8時15分に決済する。">
+    <div class="drow"><div class="dl"><b><i class="sw dot c-m"></i>朝8:20　7・8・9・10番</b><small>成行 7・9・10番／逆指値 8番（12:20まで）</small></div>
+      <div class="dt c-m"><span class="hold" style="left:0"></span><span class="band" style="left:0;width:16.72%"></span><span class="dot" style="left:0"></span><span class="end"></span></div></div>
+    <div class="drow"><div class="dl"><b><i class="sw dot c-n"></i>昼12:30　2・4・5・6・12番</b><small>成行 4番／逆指値 2・5・6・12番（16:30まで）</small></div>
+      <div class="dt c-n"><span class="hold" style="left:17.42%"></span><span class="band" style="left:17.42%;width:16.72%"></span><span class="dot" style="left:17.42%"></span><span class="end"></span></div></div>
+    <div class="drow"><div class="dl"><b><i class="sw dot c-x"></i>夜22:30　1・3・11番</b><small>成行 1・11番／逆指値 3番（翌1:45まで）</small></div>
+      <div class="dt c-x"><span class="hold" style="left:59.23%"></span><span class="band" style="left:59.23%;width:13.59%"></span><span class="dot" style="left:59.23%"></span><span class="end"></span></div></div>
+    <div class="dax" aria-hidden="true"><span class="first" style="left:0"><b>8:20</b></span><span style="left:17.42%">12:30</span><span style="left:34.15%">16:30</span><span style="left:59.23%">22:30</span><span style="left:72.82%">1:45</span><span class="last" style="left:100%"><b>翌8:15 決済</b></span></div>
+  </div>
+  <p class="note">丸＝成行で入る時刻、太い帯＝逆指値を置いておく時間、点線＝約定したあと持つ時間。</p>
+  <div class="tbl"><table class="stack">
+    <thead><tr><th>日本時間</th><th>すること</th><th class="num">MT5のサーバー時刻<br>冬・夏</th></tr></thead>
+    <tbody>
+      <tr><td data-label="日本時間"><div><b>8:15</b></div></td><td data-label="すること"><div>前の日の建玉を全部決済し、残っている逆指値を取り消す。</div></td><td data-label="サーバー時刻" class="num"><div>1:15・2:15</div></td></tr>
+      <tr><td data-label="日本時間"><div><b>8:20</b></div></td><td data-label="すること"><div>7〜10番。成行は7・9・10番。8番は上下の逆指値を<b>12:20</b>まで。<small>月に8.5日ほど、この時刻の注文がある。</small></div></td><td data-label="サーバー時刻" class="num"><div>1:20・2:20<small>期限 5:20・6:20</small></div></td></tr>
+      <tr><td data-label="日本時間"><div><b>12:30</b></div></td><td data-label="すること"><div>2・4・5・6・12番。成行は4番。2・5・6・12番は逆指値を<b>16:30</b>まで。2・5・6番は同じ値段になることがあり、その時はロットを足して1つにする。<small>月に24日ほど、この時刻の注文がある（2番と12番が多い）。</small></div></td><td data-label="サーバー時刻" class="num"><div>5:30・6:30<small>期限 9:30・10:30</small></div></td></tr>
+      <tr><td data-label="日本時間"><div><b>22:30</b></div></td><td data-label="すること"><div>1・3・11番。成行は1・11番。3番は上下の逆指値を<b>翌1:45</b>まで。<small>月に7.5日ほど、この時刻の注文がある。</small></div></td><td data-label="サーバー時刻" class="num"><div>15:30・16:30<small>期限 18:45・19:45</small></div></td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">MT5（Vantage）のサーバー時刻は、冬は日本時間の7時間前、米国の夏時間（3月第2日曜〜11月第1日曜）は6時間前。逆指値の期限は「指定日時」でサーバー時刻を入れる。</p>
+</section>
+
+<section id="list">
+  <h2><span class="no">2</span>12個の一覧</h2>
+  <p>時刻の順に並べた。PFは手数料（往復でETH 0.05%・SOL 0.10%）と買いのスワップを引いたあと、円は0.01ロットでその日のドル円を使った。番号を押すと、下の詳しい説明へ飛ぶ。</p>
+  <div class="tbl"><table class="stack">
+    <thead><tr><th>番号</th><th>時刻・銘柄</th><th>注文</th><th class="num">損切り・利確<br>（ATR）</th><th class="num">月の注文日・<br>取引</th><th class="num">PF<br>前半→後半</th><th class="num">1年の円</th><th class="num">落ち込み</th></tr></thead>
+    <tbody>
+<tr><td data-label="番号"><div><a href="#p7"><b>7番</b></a></div></td>
+<td data-label="時刻・銘柄"><div><span class="tdot"><i class="sw dot c-m"></i>朝8:20</span> ETH</div></td>
+<td data-label="注文"><div>成行<small>BTCの口座が大きく偏った朝、ETHでその逆に入る。</small></div></td>
+<td data-label="損切り・利確" class="num"><div>×1 ・ ×2</div></td>
+<td data-label="月の注文日・取引" class="num"><div>2.3日・2.3回</div></td>
+<td data-label="PF（前半→後半）" class="num"><div><b>1.91</b><small>2.36→1.72</small></div></td>
+<td data-label="1年の円" class="num"><div>+624円</div></td>
+<td data-label="落ち込み" class="num"><div>628円</div></td></tr>
+<tr><td data-label="番号"><div><a href="#p8"><b>8番</b></a></div></td>
+<td data-label="時刻・銘柄"><div><span class="tdot"><i class="sw dot c-m"></i>朝8:20</span> ETH</div></td>
+<td data-label="注文"><div>逆指値（上下）<small>朝8:20、ETHが直前4時間の端を抜けた方に入る。</small></div></td>
+<td data-label="損切り・利確" class="num"><div>×1 ・ なし</div></td>
+<td data-label="月の注文日・取引" class="num"><div>3.0日・2.8回</div></td>
+<td data-label="PF（前半→後半）" class="num"><div><b>1.35</b><small>1.23→1.43</small></div></td>
+<td data-label="1年の円" class="num"><div>+184円</div></td>
+<td data-label="落ち込み" class="num"><div>1,204円</div></td></tr>
+<tr><td data-label="番号"><div><a href="#p9"><b>9番</b></a></div></td>
+<td data-label="時刻・銘柄"><div><span class="tdot"><i class="sw dot c-m"></i>朝8:20</span> SOL</div></td>
+<td data-label="注文"><div>成行<small>朝8:20、SOLを20日平均の側に入る。</small></div></td>
+<td data-label="損切り・利確" class="num"><div>×1 ・ なし</div></td>
+<td data-label="月の注文日・取引" class="num"><div>2.6日・2.6回</div></td>
+<td data-label="PF（前半→後半）" class="num"><div><b>1.96</b><small>2.17→1.76</small></div></td>
+<td data-label="1年の円" class="num"><div>+390円</div></td>
+<td data-label="落ち込み" class="num"><div>528円</div></td></tr>
+<tr><td data-label="番号"><div><a href="#p10"><b>10番</b></a></div></td>
+<td data-label="時刻・銘柄"><div><span class="tdot"><i class="sw dot c-m"></i>朝8:20</span> SOL</div></td>
+<td data-label="注文"><div>成行<small>土日の朝8:20、SOLを20日平均の側に入る。</small></div></td>
+<td data-label="損切り・利確" class="num"><div>×1 ・ ×2</div></td>
+<td data-label="月の注文日・取引" class="num"><div>2.0日・2.0回</div></td>
+<td data-label="PF（前半→後半）" class="num"><div><b>1.80</b><small>1.92→1.66</small></div></td>
+<td data-label="1年の円" class="num"><div>+213円</div></td>
+<td data-label="落ち込み" class="num"><div>317円</div></td></tr>
+<tr><td data-label="番号"><div><a href="#p2"><b>2番</b></a></div></td>
+<td data-label="時刻・銘柄"><div><span class="tdot"><i class="sw dot c-n"></i>昼12:30</span> SOL</div></td>
+<td data-label="注文"><div>逆指値（片側）<small>BTCの前の日と逆の向きに、SOLが24時間の端を抜けたら入る。</small></div></td>
+<td data-label="損切り・利確" class="num"><div>×0.5 ・ ×1</div></td>
+<td data-label="月の注文日・取引" class="num"><div>17.7日・2.2回</div></td>
+<td data-label="PF（前半→後半）" class="num"><div><b>1.70</b><small>1.78→1.64</small></div></td>
+<td data-label="1年の円" class="num"><div>+258円</div></td>
+<td data-label="落ち込み" class="num"><div>630円</div></td></tr>
+<tr><td data-label="番号"><div><a href="#p4"><b>4番</b></a></div></td>
+<td data-label="時刻・銘柄"><div><span class="tdot"><i class="sw dot c-n"></i>昼12:30</span> SOL</div></td>
+<td data-label="注文"><div>成行<small>出来高が多かった翌日の昼、DVOLが下げていたら、SOLの口座の偏りと逆に入る。</small></div></td>
+<td data-label="損切り・利確" class="num"><div>×1 ・ なし</div></td>
+<td data-label="月の注文日・取引" class="num"><div>1.6日・1.6回</div></td>
+<td data-label="PF（前半→後半）" class="num"><div><b>2.57</b><small>3.21→2.11</small></div></td>
+<td data-label="1年の円" class="num"><div>+264円</div></td>
+<td data-label="落ち込み" class="num"><div>420円</div></td></tr>
+<tr><td data-label="番号"><div><a href="#p5"><b>5番</b></a></div></td>
+<td data-label="時刻・銘柄"><div><span class="tdot"><i class="sw dot c-n"></i>昼12:30</span> SOL</div></td>
+<td data-label="注文"><div>逆指値（上下）<small>出来高が少なかった翌日の昼、SOLが24時間の端を抜けた方に入る。</small></div></td>
+<td data-label="損切り・利確" class="num"><div>×0.5 ・ ×1</div></td>
+<td data-label="月の注文日・取引" class="num"><div>6.7日・2.4回</div></td>
+<td data-label="PF（前半→後半）" class="num"><div><b>2.08</b><small>2.06→2.10</small></div></td>
+<td data-label="1年の円" class="num"><div>+478円</div></td>
+<td data-label="落ち込み" class="num"><div>321円</div></td></tr>
+<tr><td data-label="番号"><div><a href="#p6"><b>6番</b></a></div></td>
+<td data-label="時刻・銘柄"><div><span class="tdot"><i class="sw dot c-n"></i>昼12:30</span> SOL</div></td>
+<td data-label="注文"><div>逆指値（上下）<small>5番と同じ注文を、平日だけ出す。</small></div></td>
+<td data-label="損切り・利確" class="num"><div>×0.5 ・ ×1</div></td>
+<td data-label="月の注文日・取引" class="num"><div>6.6日・2.6回</div></td>
+<td data-label="PF（前半→後半）" class="num"><div><b>1.60</b><small>1.68→1.55</small></div></td>
+<td data-label="1年の円" class="num"><div>+318円</div></td>
+<td data-label="落ち込み" class="num"><div>405円</div></td></tr>
+<tr><td data-label="番号"><div><a href="#p12"><b>12番</b></a></div></td>
+<td data-label="時刻・銘柄"><div><span class="tdot"><i class="sw dot c-n"></i>昼12:30</span> ETH</div></td>
+<td data-label="注文"><div>逆指値（片側）<small>出来高が少なかった翌日の昼、ETHの5日の向きの側だけ逆指値を置く。</small></div></td>
+<td data-label="損切り・利確" class="num"><div>×0.5 ・ ×1</div></td>
+<td data-label="月の注文日・取引" class="num"><div>12.6日・1.8回</div></td>
+<td data-label="PF（前半→後半）" class="num"><div><b>1.67</b><small>1.48→1.88</small></div></td>
+<td data-label="1年の円" class="num"><div>+550円</div></td>
+<td data-label="落ち込み" class="num"><div>510円</div></td></tr>
+<tr><td data-label="番号"><div><a href="#p1"><b>1番</b></a></div></td>
+<td data-label="時刻・銘柄"><div><span class="tdot"><i class="sw dot c-x"></i>夜22:30</span> ETH</div></td>
+<td data-label="注文"><div>成行<small>静かな夜に、ETHの口座の偏りと逆に入る。</small></div></td>
+<td data-label="損切り・利確" class="num"><div>×1 ・ ×2</div></td>
+<td data-label="月の注文日・取引" class="num"><div>2.0日・2.0回</div></td>
+<td data-label="PF（前半→後半）" class="num"><div><b>2.21</b><small>2.29→2.08</small></div></td>
+<td data-label="1年の円" class="num"><div>+311円</div></td>
+<td data-label="落ち込み" class="num"><div>158円</div></td></tr>
+<tr><td data-label="番号"><div><a href="#p3"><b>3番</b></a></div></td>
+<td data-label="時刻・銘柄"><div><span class="tdot"><i class="sw dot c-x"></i>夜22:30</span> SOL</div></td>
+<td data-label="注文"><div>逆指値（上下）<small>値動きが大きい時期なのに前の日が狭かった夜、SOLが8時間の端を抜けた方に入る。</small></div></td>
+<td data-label="損切り・利確" class="num"><div>×1 ・ ×2</div></td>
+<td data-label="月の注文日・取引" class="num"><div>3.6日・3.0回</div></td>
+<td data-label="PF（前半→後半）" class="num"><div><b>1.44</b><small>1.33→1.57</small></div></td>
+<td data-label="1年の円" class="num"><div>+208円</div></td>
+<td data-label="落ち込み" class="num"><div>448円</div></td></tr>
+<tr><td data-label="番号"><div><a href="#p11"><b>11番</b></a></div></td>
+<td data-label="時刻・銘柄"><div><span class="tdot"><i class="sw dot c-x"></i>夜22:30</span> SOL</div></td>
+<td data-label="注文"><div>成行<small>建玉が大きく増えた日の夜、SOLの24時間の向きに乗る。</small></div></td>
+<td data-label="損切り・利確" class="num"><div>×1 ・ ×1</div></td>
+<td data-label="月の注文日・取引" class="num"><div>2.2日・2.2回</div></td>
+<td data-label="PF（前半→後半）" class="num"><div><b>1.44</b><small>1.64→1.34</small></div></td>
+<td data-label="1年の円" class="num"><div>+162円</div></td>
+<td data-label="落ち込み" class="num"><div>403円</div></td></tr>
+<tr class="sum"><td data-label="番号"><div><b>12個</b></div></td><td data-label="時刻・銘柄"><div>3つの時刻</div></td><td data-label="注文"><div>重なった注文はロットを足す</div></td>
+<td data-label="損切り・利確" class="num"><div>—</div></td><td data-label="月の注文日・取引" class="num"><div>26.3日・27.3回</div></td>
+<td data-label="PF（前半→後半）" class="num"><div><b>1.74</b><small>1.83→1.67</small></div></td>
+<td data-label="1年の円" class="num"><div>+3,961円</div></td><td data-label="落ち込み" class="num"><div>1,262円</div></td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">落ち込みは、それぞれを1つだけ回した時の一番大きい下げ。12個を合わせると、別々の落ち込みの合計（約6,000円）よりずっと小さい1,262円になる。</p>
+  <div class="lc">
+    <h4>12個を合わせた円の積み上げ（0.01ロットずつ）</h4>
+    <p class="sub">決済した日ごとに足した。2021年 +3,005円・2022年 +2,691円・2023年 +2,762円・2024年 +3,682円・2025年 +5,874円・2026年 +5,359円</p>
+    <svg id="cum" class="lcsvg" tabindex="0" role="img" aria-label="12個を合わせた円の積み上げ。2021年1月から2026年11月まで、+23,373円まで増えた。一番大きい落ち込みは2024年7月〜10月の1,262円。"></svg>
+    <details class="tview"><summary>年ごとの円を表で見る</summary>
+      <div class="tbl"><table><thead><tr><th>年</th><th class="num">円（0.01ロットずつ）</th></tr></thead><tbody><tr><td>2021年</td><td class="num">+3,005円</td></tr><tr><td>2022年</td><td class="num">+2,691円</td></tr><tr><td>2023年</td><td class="num">+2,762円</td></tr><tr><td>2024年</td><td class="num">+3,682円</td></tr><tr><td>2025年</td><td class="num">+5,874円</td></tr><tr><td>2026年</td><td class="num">+5,359円</td></tr></tbody></table></div>
+    </details>
+  </div>
+</section>
+
+<section id="each">
+  <h2><span class="no">3</span>1つずつの中身</h2>
+  <p>「条件」は、その日の朝8:15までにわかる値で決まる。値の「1年の順位」は、直前365日の中で下から何割にいるか。下3分の1は0.33未満、上3分の1は0.67以上を指す。「前の日」は前の日の8:20〜その日の8:15。</p>
+  <h3><i class="sw dot c-m"></i>朝8:20 <small>7・8・9・10番</small></h3>
+  
+<article class="pick s-m" id="p7">
+  <header class="ph">
+    <div class="pid"><span class="pno">7<small>番</small></span><span class="pcoin">ETH</span><span class="chip"><i class="sw dot c-m"></i>朝8:20</span><span class="chip plain">成行</span></div>
+    <div class="ppf"><b>1.91</b><span>PF（164回）</span></div>
+  </header>
+  <p class="lead">BTCの口座が大きく偏った朝、ETHでその逆に入る。</p>
+  <div class="pcols">
+    <dl class="kv">
+      <dt>向き・値段</dt><dd>BTCの全体の口座のロング比率の8:15の値が、1年の中で上から2割なら売り・下から2割なら買い（WC03b）。間なら注文しない。</dd>
+      <dt>損切り・利確</dt><dd>損切り ATR×1・利確 ATR×2。入った値段から測る。残りは翌朝8:15に決済。</dd>
+      <dt>逆指値の期限</dt><dd>—（成行）</dd>
+      <dt>条件</dt><dd>DVOLの24時間の変化が下3分の1（下げた）＋その向きが20日平均の側（前の日の終値が20日平均より上なら買いだけ、下なら売りだけ）。</dd>
+      <dt>使うデータ</dt><dd>ETHの5分足・BTCのロング比率・DVOL</dd>
+      <dt>今の大きさ</dt><dd>損切りまで約184円・利確まで約369円（0.01ロット、12/10朝のATRで）</dd>
+    </dl>
+    <dl class="kv nums">
+      <dt>注文が出る日</dt><dd>月2.3日 → 取引は月2.3回</dd>
+      <dt>前半→後半のPF</dt><dd>2.36 → 1.72<small>2021〜2023年 → 2024〜2026年</small></dd>
+      <dt>勝率・1回の平均</dt><dd>55%・+0.15R</dd>
+      <dt>1年の円・落ち込み</dt><dd>+624円・628円<small>一番大きい負けは−249円</small></dd>
+      <dt>決済の内わけ</dt><dd>8:15 152回・損切り 8回・利確 4回</dd>
+      <dt>決済の時刻別のPF</dt><dd>5時 2.07・7時 1.94・8:15 1.91<small>5時に閉じる方がよかった</small></dd>
+      <dt>条件なし・別の銘柄</dt><dd>条件なしの土台 1.28・SOLで同じ形 1.75<small>どちらも元の形（5時に決済）</small></dd>
+      <dt>通知での判定</dt><dd>ロング比率を1日遅れの値で判定すると、PF 1.69（189回）。<a href="#line">LINEの通知</a>を参照。</dd>
+      <dt>年ごと</dt><dd class="yrs">2022 +466円・2023 +905円・2024 −105円・2025 +1,139円・2026 +1,278円</dd>
+    </dl>
+  </div>
+  <div class="ex"><h4>最近の例 <span>2026年11月26日（木） 8:20</span></h4><p>BTCのロング比率が1年の上から2割なので、ETHを成行で売り（1,691.65）。損切り 1,807.52・利確 1,459.91。→ 翌朝8:15に 1,688.35 で決済。<b>+0.02R・+4円</b></p></div>
+</article>
+<article class="pick s-m" id="p8">
+  <header class="ph">
+    <div class="pid"><span class="pno">8<small>番</small></span><span class="pcoin">ETH</span><span class="chip"><i class="sw dot c-m"></i>朝8:20</span><span class="chip plain">逆指値（上下）</span></div>
+    <div class="ppf"><b>1.35</b><span>PF（195回）</span></div>
+  </header>
+  <p class="lead">朝8:20、ETHが直前4時間の端を抜けた方に入る。</p>
+  <div class="pcols">
+    <dl class="kv">
+      <dt>向き・値段</dt><dd>ETHの直前4時間の高値に買い・安値に売りの逆指値。上下を別々に置き、両方約定することもある。</dd>
+      <dt>損切り・利確</dt><dd>損切り ATR×1・利確なし。入った値段から測る。残りは翌朝8:15に決済。</dd>
+      <dt>逆指値の期限</dt><dd>12:20（MT5のサーバー時刻で冬5:20・夏6:20）</dd>
+      <dt>条件</dt><dd>DVOLの24時間の変化が真ん中の3分の1＋ETHのロング比率（8:15の値）が真ん中（1年の順位0.3〜0.7）。</dd>
+      <dt>使うデータ</dt><dd>ETHの5分足・ETHのロング比率・DVOL</dd>
+      <dt>今の大きさ</dt><dd>損切りまで約184円（0.01ロット、12/10朝のATRで）</dd>
+    </dl>
+    <dl class="kv nums">
+      <dt>注文が出る日</dt><dd>月3.0日 → 取引は月2.8回</dd>
+      <dt>前半→後半のPF</dt><dd>1.23 → 1.43<small>2021〜2023年 → 2024〜2026年</small></dd>
+      <dt>勝率・1回の平均</dt><dd>51%・+0.08R</dd>
+      <dt>1年の円・落ち込み</dt><dd>+184円・1,204円<small>一番大きい負けは−347円</small></dd>
+      <dt>決済の内わけ</dt><dd>8:15 180回・損切り 15回・利確 0回</dd>
+      <dt>決済の時刻別のPF</dt><dd>5時 1.56・7時 1.50・8:15 1.35<small>5時に閉じる方がよかった</small></dd>
+      <dt>条件なし・別の銘柄</dt><dd>条件なしの土台 1.11・SOLで同じ形 1.44<small>どちらも元の形（5時に決済）</small></dd>
+      <dt>通知での判定</dt><dd>ロング比率を1日遅れの値で判定すると、PF 1.56（179回）。<a href="#line">LINEの通知</a>を参照。</dd>
+      <dt>年ごと</dt><dd class="yrs">2022 +303円・2023 +157円・2024 −1,028円・2025 +431円・2026 +1,223円</dd>
+    </dl>
+  </div>
+  <div class="ex"><h4>最近の例 <span>2026年11月4日（水） 8:20</span></h4><p>直前4時間の高値 2,299.99 に買い・安値 2,280.30 に売りの逆指値（12:20まで）。→ 8:55に安値を割って売り（2,280.30）。損切り 2,360.18・利確なし。→ 23:50に損切り（2,360.18）。<b>-1.01R・−128円</b></p></div>
+</article>
+<article class="pick s-m" id="p9">
+  <header class="ph">
+    <div class="pid"><span class="pno">9<small>番</small></span><span class="pcoin">SOL</span><span class="chip"><i class="sw dot c-m"></i>朝8:20</span><span class="chip plain">成行</span></div>
+    <div class="ppf"><b>1.96</b><span>PF（182回）</span></div>
+  </header>
+  <p class="lead">朝8:20、SOLを20日平均の側に入る。</p>
+  <div class="pcols">
+    <dl class="kv">
+      <dt>向き・値段</dt><dd>8:20の直前の値段が、5分足の終値5,760本（20日分）の平均より上なら買い・下なら売り。</dd>
+      <dt>損切り・利確</dt><dd>損切り ATR×1・利確なし。入った値段から測る。残りは翌朝8:15に決済。</dd>
+      <dt>逆指値の期限</dt><dd>—（成行）</dd>
+      <dt>条件</dt><dd>DVOLの24時間の変化が下3分の1（下げた）＋前の日のSOLの出来高が上3分の1。</dd>
+      <dt>使うデータ</dt><dd>SOLの5分足と出来高・DVOL</dd>
+      <dt>今の大きさ</dt><dd>損切りまで約82円（0.01ロット、12/10朝のATRで）</dd>
+    </dl>
+    <dl class="kv nums">
+      <dt>注文が出る日</dt><dd>月2.6日 → 取引は月2.6回</dd>
+      <dt>前半→後半のPF</dt><dd>2.17 → 1.76<small>2021〜2023年 → 2024〜2026年</small></dd>
+      <dt>勝率・1回の平均</dt><dd>55%・+0.15R</dd>
+      <dt>1年の円・落ち込み</dt><dd>+390円・528円<small>一番大きい負けは−259円</small></dd>
+      <dt>決済の内わけ</dt><dd>8:15 173回・損切り 9回・利確 0回</dd>
+      <dt>決済の時刻別のPF</dt><dd>5時 2.06・7時 2.00・8:15 1.96<small>5時に閉じる方がよかった</small></dd>
+      <dt>条件なし・別の銘柄</dt><dd>条件なしの土台 1.07・ETHで同じ形 1.36<small>どちらも元の形（5時に決済）</small></dd>
+      
+      <dt>年ごと</dt><dd class="yrs">2021 +294円・2022 +71円・2023 +671円・2024 −187円・2025 +901円・2026 +551円</dd>
+    </dl>
+  </div>
+  <div class="ex"><h4>最近の例 <span>2026年11月26日（木） 8:20</span></h4><p>直前の値段 70.58 が20日平均 77.36 より下なので、SOLを成行で売り（70.58）。損切り 75.64・利確なし。→ 翌朝8:15に 70.92 で決済。<b>-0.08R・−7円</b></p></div>
+</article>
+<article class="pick s-m" id="p10">
+  <header class="ph">
+    <div class="pid"><span class="pno">10<small>番</small></span><span class="pcoin">SOL</span><span class="chip"><i class="sw dot c-m"></i>朝8:20</span><span class="chip plain">成行</span></div>
+    <div class="ppf"><b>1.80</b><span>PF（139回）</span></div>
+  </header>
+  <p class="lead">土日の朝8:20、SOLを20日平均の側に入る。</p>
+  <div class="pcols">
+    <dl class="kv">
+      <dt>向き・値段</dt><dd>9番と同じ向き（8:20の直前の値段と、20日分の5分足の平均を比べる）。</dd>
+      <dt>損切り・利確</dt><dd>損切り ATR×1・利確 ATR×2。入った値段から測る。残りは翌朝8:15に決済。</dd>
+      <dt>逆指値の期限</dt><dd>—（成行）</dd>
+      <dt>条件</dt><dd>土日（土曜・日曜の8:20から始まる日）＋その向きが前の日のスキューの向き（1年の上から2割なら買いだけ、下から2割なら売りだけ）。</dd>
+      <dt>使うデータ</dt><dd>SOLの5分足</dd>
+      <dt>今の大きさ</dt><dd>損切りまで約82円・利確まで約163円（0.01ロット、12/10朝のATRで）</dd>
+    </dl>
+    <dl class="kv nums">
+      <dt>注文が出る日</dt><dd>月2.0日 → 取引は月2.0回</dd>
+      <dt>前半→後半のPF</dt><dd>1.92 → 1.66<small>2021〜2023年 → 2024〜2026年</small></dd>
+      <dt>勝率・1回の平均</dt><dd>53%・+0.14R</dd>
+      <dt>1年の円・落ち込み</dt><dd>+213円・317円<small>一番大きい負けは−230円</small></dd>
+      <dt>決済の内わけ</dt><dd>8:15 122回・損切り 9回・利確 8回</dd>
+      <dt>決済の時刻別のPF</dt><dd>5時 1.70・7時 1.82・8:15 1.80<small>7時に閉じる方がよかった</small></dd>
+      <dt>条件なし・別の銘柄</dt><dd>条件なしの土台 1.10・ETHで同じ形 1.40<small>どちらも元の形（5時に決済）</small></dd>
+      
+      <dt>年ごと</dt><dd class="yrs">2021 +149円・2022 +126円・2023 +145円・2024 +220円・2025 +447円・2026 +172円</dd>
+    </dl>
+  </div>
+  <div class="ex"><h4>最近の例 <span>2026年11月22日（日） 8:20</span></h4><p>直前の値段 70.32 が20日平均 81.98 より下なので、SOLを成行で売り（70.33）。損切り 74.97・利確 61.06。→ 翌朝8:15に 70.40 で決済。<b>-0.03R・−2円</b></p></div>
+</article>
+  <h3><i class="sw dot c-n"></i>昼12:30 <small>2・4・5・6・12番</small></h3>
+  
+<article class="pick s-n" id="p2">
+  <header class="ph">
+    <div class="pid"><span class="pno">2<small>番</small></span><span class="pcoin">SOL</span><span class="chip"><i class="sw dot c-n"></i>昼12:30</span><span class="chip plain">逆指値（片側）</span></div>
+    <div class="ppf"><b>1.70</b><span>PF（155回）</span></div>
+  </header>
+  <p class="lead">BTCの前の日と逆の向きに、SOLが24時間の端を抜けたら入る。</p>
+  <div class="pcols">
+    <dl class="kv">
+      <dt>向き・値段</dt><dd>BTCの前の日（8:20〜8:15）が上げなら、SOLの直前24時間の安値に売りの逆指値。下げなら高値に買いの逆指値。片側だけ置く。</dd>
+      <dt>損切り・利確</dt><dd>損切り ATR×0.5・利確 ATR×1。入った値段から測る。残りは翌朝8:15に決済。</dd>
+      <dt>逆指値の期限</dt><dd>16:30（MT5のサーバー時刻で冬9:30・夏10:30）</dd>
+      <dt>条件</dt><dd>前の日のSOLのスキュー（値動きの偏り）が真ん中（1年の上下2割に入らない）。</dd>
+      <dt>使うデータ</dt><dd>SOLとBTCの5分足</dd>
+      <dt>今の大きさ</dt><dd>損切りまで約41円・利確まで約82円（0.01ロット、12/10朝のATRで）</dd>
+    </dl>
+    <dl class="kv nums">
+      <dt>注文が出る日</dt><dd>月17.7日 → 取引は月2.2回</dd>
+      <dt>前半→後半のPF</dt><dd>1.78 → 1.64<small>2021〜2023年 → 2024〜2026年</small></dd>
+      <dt>勝率・1回の平均</dt><dd>55%・+0.11R</dd>
+      <dt>1年の円・落ち込み</dt><dd>+258円・630円<small>一番大きい負けは−197円</small></dd>
+      <dt>決済の内わけ</dt><dd>8:15 94回・損切り 38回・利確 23回</dd>
+      <dt>決済の時刻別のPF</dt><dd>5時 1.69・7時 1.66・8:15 1.70<small>8:15が一番よい</small></dd>
+      <dt>条件なし・別の銘柄</dt><dd>条件なしの土台 1.06・ETHで同じ形 1.45<small>どちらも元の形（5時に決済）</small></dd>
+      
+      <dt>年ごと</dt><dd class="yrs">2021 +544円・2022 +97円・2023 +48円・2024 +788円・2025 −156円・2026 +204円</dd>
+    </dl>
+  </div>
+  <div class="ex"><h4>最近の例 <span>2026年10月22日（木） 12:30</span></h4><p>BTCの前の日が上げなので、直前24時間の安値 105.22 に売りの逆指値だけを置く（16:30まで）。→ 12:30に安値を割って売り（105.22）。損切り 107.75・利確 100.15。→ 翌朝8:15に 103.48 で決済。<b>+0.32R・+26円</b></p></div>
+</article>
+<article class="pick s-n" id="p4">
+  <header class="ph">
+    <div class="pid"><span class="pno">4<small>番</small></span><span class="pcoin">SOL</span><span class="chip"><i class="sw dot c-n"></i>昼12:30</span><span class="chip plain">成行</span></div>
+    <div class="ppf"><b>2.57</b><span>PF（113回）</span></div>
+  </header>
+  <p class="lead">出来高が多かった翌日の昼、DVOLが下げていたら、SOLの口座の偏りと逆に入る。</p>
+  <div class="pcols">
+    <dl class="kv">
+      <dt>向き・値段</dt><dd>SOLの全体の口座のロング比率の、直前に確定した1時間の値が、1年の中で上から3割なら売り・下から3割なら買い。真ん中なら注文しない。</dd>
+      <dt>損切り・利確</dt><dd>損切り ATR×1・利確なし。入った値段から測る。残りは翌朝8:15に決済。</dd>
+      <dt>逆指値の期限</dt><dd>—（成行）</dd>
+      <dt>条件</dt><dd>DVOLの24時間の変化が下3分の1（下げた）＋前の日のSOLの出来高が上3分の1。</dd>
+      <dt>使うデータ</dt><dd>SOLの5分足と出来高・SOLのロング比率・DVOL</dd>
+      <dt>今の大きさ</dt><dd>損切りまで約82円（0.01ロット、12/10朝のATRで）</dd>
+    </dl>
+    <dl class="kv nums">
+      <dt>注文が出る日</dt><dd>月1.6日 → 取引は月1.6回</dd>
+      <dt>前半→後半のPF</dt><dd>3.21 → 2.11<small>2021〜2023年 → 2024〜2026年</small></dd>
+      <dt>勝率・1回の平均</dt><dd>64%・+0.19R</dd>
+      <dt>1年の円・落ち込み</dt><dd>+264円・420円<small>一番大きい負けは−209円</small></dd>
+      <dt>決済の内わけ</dt><dd>8:15 109回・損切り 4回・利確 0回</dd>
+      <dt>決済の時刻別のPF</dt><dd>5時 2.45・7時 2.38・8:15 2.57<small>8:15が一番よい</small></dd>
+      <dt>条件なし・別の銘柄</dt><dd>条件なしの土台 1.03・ETHで同じ形 1.77<small>どちらも元の形（5時に決済）</small></dd>
+      <dt>通知での判定</dt><dd>ロング比率を1日遅れの値で判定すると、PF 3.04（108回）。<a href="#line">LINEの通知</a>を参照。</dd>
+      <dt>年ごと</dt><dd class="yrs">2022 +267円・2023 +289円・2024 +413円・2025 +80円・2026 +507円</dd>
+    </dl>
+  </div>
+  <div class="ex"><h4>最近の例 <span>2026年11月24日（火） 12:30</span></h4><p>ロング比率の1年の順位が0.93（上から3割）なので、SOLを成行で売り（71.04）。損切り 76.20・利確なし。→ 翌朝8:15に 70.05 で決済。<b>+0.18R・+15円</b></p></div>
+</article>
+<article class="pick s-n" id="p5">
+  <header class="ph">
+    <div class="pid"><span class="pno">5<small>番</small></span><span class="pcoin">SOL</span><span class="chip"><i class="sw dot c-n"></i>昼12:30</span><span class="chip plain">逆指値（上下）</span></div>
+    <div class="ppf"><b>2.08</b><span>PF（167回）</span></div>
+  </header>
+  <p class="lead">出来高が少なかった翌日の昼、SOLが24時間の端を抜けた方に入る。</p>
+  <div class="pcols">
+    <dl class="kv">
+      <dt>向き・値段</dt><dd>SOLの直前24時間の高値に買い・安値に売りの逆指値。上下を別々に置く。</dd>
+      <dt>損切り・利確</dt><dd>損切り ATR×0.5・利確 ATR×1。入った値段から測る。残りは翌朝8:15に決済。</dd>
+      <dt>逆指値の期限</dt><dd>16:30（MT5のサーバー時刻で冬9:30・夏10:30）</dd>
+      <dt>条件</dt><dd>前の日のSOLの出来高が下3分の1＋スキューが真ん中。</dd>
+      <dt>使うデータ</dt><dd>SOLの5分足と出来高</dd>
+      <dt>今の大きさ</dt><dd>損切りまで約41円・利確まで約82円（0.01ロット、12/10朝のATRで）</dd>
+    </dl>
+    <dl class="kv nums">
+      <dt>注文が出る日</dt><dd>月6.7日 → 取引は月2.4回</dd>
+      <dt>前半→後半のPF</dt><dd>2.06 → 2.10<small>2021〜2023年 → 2024〜2026年</small></dd>
+      <dt>勝率・1回の平均</dt><dd>57%・+0.17R</dd>
+      <dt>1年の円・落ち込み</dt><dd>+478円・321円<small>一番大きい負けは−111円</small></dd>
+      <dt>決済の内わけ</dt><dd>8:15 102回・損切り 34回・利確 31回</dd>
+      <dt>決済の時刻別のPF</dt><dd>5時 2.01・7時 2.00・8:15 2.08<small>8:15が一番よい</small></dd>
+      <dt>条件なし・別の銘柄</dt><dd>条件なしの土台 1.06・ETHで同じ形 1.54<small>どちらも元の形（5時に決済）</small></dd>
+      
+      <dt>年ごと</dt><dd class="yrs">2021 +673円・2022 −61円・2023 +94円・2024 +942円・2025 +852円・2026 +319円</dd>
+    </dl>
+  </div>
+  <div class="ex"><h4>最近の例 <span>2026年10月27日（火） 12:30</span></h4><p>直前24時間の高値 102.73 に買い・安値 99.88 に売りの逆指値（16:30まで）。→ 14:30に安値を割って売り（99.88）。損切り 102.03・利確 95.57。→ 翌朝8:15に 101.33 で決済。<b>-0.36R・−24円</b></p></div>
+</article>
+<article class="pick s-n" id="p6">
+  <header class="ph">
+    <div class="pid"><span class="pno">6<small>番</small></span><span class="pcoin">SOL</span><span class="chip"><i class="sw dot c-n"></i>昼12:30</span><span class="chip plain">逆指値（上下）</span></div>
+    <div class="ppf"><b>1.60</b><span>PF（181回）</span></div>
+  </header>
+  <p class="lead">5番と同じ注文を、平日だけ出す。</p>
+  <div class="pcols">
+    <dl class="kv">
+      <dt>向き・値段</dt><dd>SOLの直前24時間の高値に買い・安値に売りの逆指値（5番と同じ値段）。上下を別々に置く。</dd>
+      <dt>損切り・利確</dt><dd>損切り ATR×0.5・利確 ATR×1。入った値段から測る。残りは翌朝8:15に決済。</dd>
+      <dt>逆指値の期限</dt><dd>16:30（MT5のサーバー時刻で冬9:30・夏10:30）</dd>
+      <dt>条件</dt><dd>前の日のSOLの出来高が下3分の1＋平日（月〜金の8:20から始まる日）。</dd>
+      <dt>使うデータ</dt><dd>SOLの5分足と出来高</dd>
+      <dt>今の大きさ</dt><dd>損切りまで約41円・利確まで約82円（0.01ロット、12/10朝のATRで）</dd>
+    </dl>
+    <dl class="kv nums">
+      <dt>注文が出る日</dt><dd>月6.6日 → 取引は月2.6回</dd>
+      <dt>前半→後半のPF</dt><dd>1.68 → 1.55<small>2021〜2023年 → 2024〜2026年</small></dd>
+      <dt>勝率・1回の平均</dt><dd>51%・+0.10R</dd>
+      <dt>1年の円・落ち込み</dt><dd>+318円・405円<small>一番大きい負けは−121円</small></dd>
+      <dt>決済の内わけ</dt><dd>8:15 114回・損切り 42回・利確 25回</dd>
+      <dt>決済の時刻別のPF</dt><dd>5時 1.75・7時 1.74・8:15 1.60<small>5時に閉じる方がよかった</small></dd>
+      <dt>条件なし・別の銘柄</dt><dd>条件なしの土台 1.06・ETHで同じ形 1.59<small>どちらも元の形（5時に決済）</small></dd>
+      
+      <dt>年ごと</dt><dd class="yrs">2021 +188円・2022 −134円・2023 +89円・2024 +708円・2025 +991円・2026 +35円</dd>
+    </dl>
+  </div>
+  <div class="ex"><h4>最近の例 <span>2026年11月13日（金） 12:30</span></h4><p>直前24時間の高値 83.50 に買い・安値 78.66 に売りの逆指値（16:30まで）。→ 12:50に安値を割って売り（78.66）。損切り 80.85・利確 74.28。→ 21:10に損切り（80.85）。<b>-0.52R・−36円</b></p></div>
+</article>
+<article class="pick s-n" id="p12">
+  <header class="ph">
+    <div class="pid"><span class="pno">12<small>番</small></span><span class="pcoin">ETH</span><span class="chip"><i class="sw dot c-n"></i>昼12:30</span><span class="chip plain">逆指値（片側）</span></div>
+    <div class="ppf"><b>1.67</b><span>PF（130回）</span></div>
+  </header>
+  <p class="lead">出来高が少なかった翌日の昼、ETHの5日の向きの側だけ逆指値を置く。</p>
+  <div class="pcols">
+    <dl class="kv">
+      <dt>向き・値段</dt><dd>5日の値動き（前の日の終値−5日前の始値）が上げなら、直前24時間の高値に買いの逆指値。下げなら安値に売りの逆指値。</dd>
+      <dt>損切り・利確</dt><dd>損切り ATR×0.5・利確 ATR×1。入った値段から測る。残りは翌朝8:15に決済。</dd>
+      <dt>逆指値の期限</dt><dd>16:30（MT5のサーバー時刻で冬9:30・夏10:30）</dd>
+      <dt>条件</dt><dd>前の日のETHの出来高が下3分の1。</dd>
+      <dt>使うデータ</dt><dd>ETHの5分足と出来高</dd>
+      <dt>今の大きさ</dt><dd>損切りまで約92円・利確まで約184円（0.01ロット、12/10朝のATRで）</dd>
+    </dl>
+    <dl class="kv nums">
+      <dt>注文が出る日</dt><dd>月12.6日 → 取引は月1.8回</dd>
+      <dt>前半→後半のPF</dt><dd>1.48 → 1.88<small>2021〜2023年 → 2024〜2026年</small></dd>
+      <dt>勝率・1回の平均</dt><dd>50%・+0.11R</dd>
+      <dt>1年の円・落ち込み</dt><dd>+550円・510円<small>一番大きい負けは−199円</small></dd>
+      <dt>決済の内わけ</dt><dd>8:15 79回・損切り 29回・利確 22回</dd>
+      <dt>決済の時刻別のPF</dt><dd>5時 1.79・7時 1.69・8:15 1.67<small>5時に閉じる方がよかった</small></dd>
+      <dt>条件なし・別の銘柄</dt><dd>条件なしの土台 1.21・SOLで同じ形 1.56<small>どちらも元の形（5時に決済）</small></dd>
+      
+      <dt>年ごと</dt><dd class="yrs">2021 +929円・2022 +526円・2023 −4円・2024 +700円・2025 +449円・2026 +647円</dd>
+    </dl>
+  </div>
+  <div class="ex"><h4>最近の例 <span>2026年10月26日（月） 12:30</span></h4><p>5日の値動きが下げなので、直前24時間の安値 2,297.10 に売りの逆指値だけを置く（16:30まで）。→ 12:50に安値を割って売り（2,297.10）。損切り 2,348.66・利確 2,193.98。→ 翌朝8:15に 2,309.99 で決済。<b>-0.14R・−22円</b></p></div>
+</article>
+  <h3><i class="sw dot c-x"></i>夜22:30 <small>1・3・11番</small></h3>
+  
+<article class="pick s-x" id="p1">
+  <header class="ph">
+    <div class="pid"><span class="pno">1<small>番</small></span><span class="pcoin">ETH</span><span class="chip"><i class="sw dot c-x"></i>夜22:30</span><span class="chip plain">成行</span></div>
+    <div class="ppf"><b>2.21</b><span>PF（141回）</span></div>
+  </header>
+  <p class="lead">静かな夜に、ETHの口座の偏りと逆に入る。</p>
+  <div class="pcols">
+    <dl class="kv">
+      <dt>向き・値段</dt><dd>ETHの全体の口座のロング比率（ロングの口座の数÷ショートの口座の数）の、直前に確定した1時間の値が、1年の中で上から3割なら売り・下から3割なら買い。真ん中なら注文しない。</dd>
+      <dt>損切り・利確</dt><dd>損切り ATR×1・利確 ATR×2。入った値段から測る。残りは翌朝8:15に決済。</dd>
+      <dt>逆指値の期限</dt><dd>—（成行）</dd>
+      <dt>条件</dt><dd>ATRが1年の中で下3分の1（値動きが小さい）＋DVOLの24時間の変化が下3分の1（下げた）。</dd>
+      <dt>使うデータ</dt><dd>ETHの5分足・ETHのロング比率（Binance先物の公開データ）・DVOL（Deribit）</dd>
+      <dt>今の大きさ</dt><dd>損切りまで約184円・利確まで約369円（0.01ロット、12/10朝のATRで）</dd>
+    </dl>
+    <dl class="kv nums">
+      <dt>注文が出る日</dt><dd>月2.0日 → 取引は月2.0回</dd>
+      <dt>前半→後半のPF</dt><dd>2.29 → 2.08<small>2021〜2023年 → 2024〜2026年</small></dd>
+      <dt>勝率・1回の平均</dt><dd>59%・+0.11R</dd>
+      <dt>1年の円・落ち込み</dt><dd>+311円・158円<small>一番大きい負けは−93円</small></dd>
+      <dt>決済の内わけ</dt><dd>8:15 137回・損切り 1回・利確 3回</dd>
+      <dt>決済の時刻別のPF</dt><dd>5時 2.21・7時 2.37・8:15 2.21<small>7時に閉じる方がよかった</small></dd>
+      <dt>条件なし・別の銘柄</dt><dd>条件なしの土台 1.14・SOLで同じ形 1.56<small>どちらも元の形（5時に決済）</small></dd>
+      <dt>通知での判定</dt><dd>ロング比率を1日遅れの値で判定すると、PF 1.72（142回）。<a href="#line">LINEの通知</a>を参照。</dd>
+      <dt>年ごと</dt><dd class="yrs">2022 +979円・2023 +213円・2024 +1円・2025 +353円・2026 +287円</dd>
+    </dl>
+  </div>
+  <div class="ex"><h4>最近の例 <span>2026年10月10日（土） 22:30</span></h4><p>ロング比率の1年の順位が0.93（上から3割）なので、ETHを成行で売り（2,499.51）。損切り 2,577.78・利確 2,342.96。→ 翌朝8:15に 2,506.41 で決済。<b>-0.10R・−13円</b></p></div>
+</article>
+<article class="pick s-x" id="p3">
+  <header class="ph">
+    <div class="pid"><span class="pno">3<small>番</small></span><span class="pcoin">SOL</span><span class="chip"><i class="sw dot c-x"></i>夜22:30</span><span class="chip plain">逆指値（上下）</span></div>
+    <div class="ppf"><b>1.44</b><span>PF（210回）</span></div>
+  </header>
+  <p class="lead">値動きが大きい時期なのに前の日が狭かった夜、SOLが8時間の端を抜けた方に入る。</p>
+  <div class="pcols">
+    <dl class="kv">
+      <dt>向き・値段</dt><dd>SOLの直前8時間の高値に買い・安値に売りの逆指値。上下を別々に置き、両方約定することもある。</dd>
+      <dt>損切り・利確</dt><dd>損切り ATR×1・利確 ATR×2。入った値段から測る。残りは翌朝8:15に決済。</dd>
+      <dt>逆指値の期限</dt><dd>翌1:45（MT5のサーバー時刻で冬18:45・夏19:45）</dd>
+      <dt>条件</dt><dd>ATRが1年の中で上3分の1＋前の日の値幅（ATRで割った値）が下3分の1。</dd>
+      <dt>使うデータ</dt><dd>SOLの5分足</dd>
+      <dt>今の大きさ</dt><dd>損切りまで約82円・利確まで約163円（0.01ロット、12/10朝のATRで）</dd>
+    </dl>
+    <dl class="kv nums">
+      <dt>注文が出る日</dt><dd>月3.6日 → 取引は月3.0回</dd>
+      <dt>前半→後半のPF</dt><dd>1.33 → 1.57<small>2021〜2023年 → 2024〜2026年</small></dd>
+      <dt>勝率・1回の平均</dt><dd>53%・+0.05R</dd>
+      <dt>1年の円・落ち込み</dt><dd>+208円・448円<small>一番大きい負けは−242円</small></dd>
+      <dt>決済の内わけ</dt><dd>8:15 204回・損切り 4回・利確 2回</dd>
+      <dt>決済の時刻別のPF</dt><dd>5時 1.61・7時 1.46・8:15 1.44<small>5時に閉じる方がよかった</small></dd>
+      <dt>条件なし・別の銘柄</dt><dd>条件なしの土台 0.96・ETHで同じ形 1.45<small>どちらも元の形（5時に決済）</small></dd>
+      
+      <dt>年ごと</dt><dd class="yrs">2021 +228円・2022 +10円・2023 +42円・2024 +1,046円・2025 −97円</dd>
+    </dl>
+  </div>
+  <div class="ex"><h4>最近の例 <span>2025年10月24日（金） 22:30</span></h4><p>直前8時間の高値 197.00 に買い・安値 190.58 に売りの逆指値（01:45まで）。→ 23:20に安値を割って売り（190.58）。損切り 208.57・利確 154.60。→ 翌朝8:15に 193.27 で決済。<b>-0.16R・−44円</b></p></div>
+</article>
+<article class="pick s-x" id="p11">
+  <header class="ph">
+    <div class="pid"><span class="pno">11<small>番</small></span><span class="pcoin">SOL</span><span class="chip"><i class="sw dot c-x"></i>夜22:30</span><span class="chip plain">成行</span></div>
+    <div class="ppf"><b>1.44</b><span>PF（159回）</span></div>
+  </header>
+  <p class="lead">建玉が大きく増えた日の夜、SOLの24時間の向きに乗る。</p>
+  <div class="pcols">
+    <dl class="kv">
+      <dt>向き・値段</dt><dd>直前24時間でSOLが上げていれば買い・下げていれば売り。</dd>
+      <dt>損切り・利確</dt><dd>損切り ATR×1・利確 ATR×1。入った値段から測る。残りは翌朝8:15に決済。</dd>
+      <dt>逆指値の期限</dt><dd>—（成行）</dd>
+      <dt>条件</dt><dd>建玉の24時間の増え方が1年の中で上3分の1＋その向きが前の日の値動き（8:20〜8:15）と逆。</dd>
+      <dt>使うデータ</dt><dd>SOLの5分足・SOLの建玉（Binance先物の公開データ）</dd>
+      <dt>今の大きさ</dt><dd>損切りまで約82円・利確まで約82円（0.01ロット、12/10朝のATRで）</dd>
+    </dl>
+    <dl class="kv nums">
+      <dt>注文が出る日</dt><dd>月2.2日 → 取引は月2.2回</dd>
+      <dt>前半→後半のPF</dt><dd>1.64 → 1.34<small>2021〜2023年 → 2024〜2026年</small></dd>
+      <dt>勝率・1回の平均</dt><dd>58%・+0.07R</dd>
+      <dt>1年の円・落ち込み</dt><dd>+162円・403円<small>一番大きい負けは−149円</small></dd>
+      <dt>決済の内わけ</dt><dd>8:15 140回・損切り 6回・利確 13回</dd>
+      <dt>決済の時刻別のPF</dt><dd>5時 1.69・7時 1.55・8:15 1.44<small>5時に閉じる方がよかった</small></dd>
+      <dt>条件なし・別の銘柄</dt><dd>条件なしの土台 0.89・ETHで同じ形 1.75<small>どちらも元の形（5時に決済）</small></dd>
+      
+      <dt>年ごと</dt><dd class="yrs">2022 +41円・2023 +113円・2024 +184円・2025 +484円・2026 +136円</dd>
+    </dl>
+  </div>
+  <div class="ex"><h4>最近の例 <span>2026年11月7日（土） 22:30</span></h4><p>直前の値段 89.95 が24時間前の 90.46 より下なので、SOLを成行で売り（89.94）。損切り 94.41・利確 85.47。→ 翌朝8:15に 89.43 で決済。<b>+0.09R・+7円</b></p></div>
+</article>
+  <p class="note">「最近の例」は、検証の期間（〜2026年11月25日）の中で、その番号が最後に取引した日。値段はBinance、円は0.01ロット。</p>
+</section>
+
+<section id="size">
+  <h2><span class="no">4</span>量とお金</h2>
+  <div class="tiles">
+    <div class="tile"><h4>1つの量</h4><p class="big">0.01<small>ロット</small></p><p>ETHは0.01枚、SOLは0.1枚（Vantageの1ロットはETH 1枚・SOL 10枚）。全部の注文で同じ量にする。</p></div>
+    <div class="tile"><h4>1R（ATR×1の値動き）</h4><p class="big">184<small>円 ETH</small> 82<small>円 SOL</small></p><p>12/10朝のATR（ETH 114.5ドル・SOL 5.07ドル）と1ドル161円で計算。ATRは毎日変わり、LINEの通知に毎回出る。</p></div>
+    <div class="tile"><h4>同時に持つ数</h4><p class="big">5<small>つまで</small></p><p>6年で一番多かった日でも5つ。全部が損切りになっても、合わせて5R（検証の終わりの大きさで約1,540円）。</p></div>
+  </div>
+  <ul>
+    <li><b>同じ注文は足す。</b>2・5・6番はどれもSOLの直前24時間の高値・安値に置くので、同じ値段になる日がある。その時は1つの注文にしてロットを足す（2番と5番と6番が同じ買いなら0.03ロット）。検証もこの足した形で数えている。足さずに1つ（0.01ロット）にするとPFは1.65、1年の円は3,155円に下がる。</li>
+    <li><b>上下の逆指値は別々に置く（OCOにしない）。</b>3番と8番は両方とも約定する日がある（6年で3番13日・8番25日）。片方が約定しても、もう片方は期限まで残す。</li>
+    <li><b>値段が逆指値をもう越えていたら、成行で入る。</b>損切り・利確の値段は、逆指値の値段から測った値のまま。</li>
+    <li><b>証拠金は別に要る。</b>必要な額はVantageの口座の条件（レバレッジ）で確かめる。</li>
+  </ul>
+</section>
+
+<section id="stop">
+  <h2><span class="no">5</span>やめる線</h2>
+  <p>始める前に、どうなったらやめるかを決めておく。6年の取引を日ごとのくじ引きで2万回並べ直し、記録の長さごとにPFと落ち込みがどこまでぶれるかを見て決めた。</p>
+  <ol class="steps">
+    <li><b>3か月では決めない。</b><span>効かない形でも、4〜5回に1回（22.6%）はPF1.3以上に見える。効いていても7.8%はPF1.0未満に見える。</span></li>
+    <li><b>半年（約160回）でPF1.0未満ならやめる。</b><span>効いているなら、こうなるのは2.1%。効かない形なら、半分はここでやめられる。</span></li>
+    <li><b>半年でPF1.0以上なら、0.01ロットのまま1年まで続ける。</b></li>
+    <li><b>1年（約330回）でPF1.3以上なら、量を上げるかを考える。1.3未満ならやめる。</b><span>効かない形が1年でPF1.3以上に見えるのは7.5%。</span></li>
+    <li><b>どの時点でも、落ち込みが1,800円を超えたらやめる。</b><span>効いているなら、半年でここを超えるのは約1%（半年の落ち込みの99%点は1,769円）。</span></li>
+  </ol>
+  <div class="tbl"><table>
+    <thead><tr><th>記録の長さ</th><th class="num">回数の目安</th><th class="num">効いている時のPF<br>（9割が入る範囲）</th><th class="num">効いている時に<br>PF1.0未満</th><th class="num">効かない時に<br>PF1.3以上</th><th class="num">効いている時の落ち込み<br>（95%・99%）</th></tr></thead>
+    <tbody>
+      <tr><td>3か月</td><td class="num">約80回</td><td class="num">0.91〜3.15</td><td class="num">7.8%</td><td class="num">22.6%</td><td class="num">1,062円・1,420円</td></tr>
+      <tr><td>半年</td><td class="num">約160回</td><td class="num">1.11〜2.65</td><td class="num">2.1%</td><td class="num">15.1%</td><td class="num">1,337円・1,769円</td></tr>
+      <tr><td>1年</td><td class="num">約330回</td><td class="num">1.27〜2.35</td><td class="num">0.2%</td><td class="num">7.5%</td><td class="num">1,580円・2,033円</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">「効いている時」は過去の成績そのまま、「効かない時」は勝ちの大きさを縮めて全体のPFを1.0にした形。12個は約59万通りから選んだので、過去の成績は甘めに出ている。円は検証の終わりの大きさ（ETH 1R≒205円・SOL≒136円）で数えた。</p>
+</section>
+
+<section id="line">
+  <h2><span class="no">6</span>LINEの通知</h2>
+  <p>毎日3回、その時刻の5分足が閉じて20秒ほどしてから計算して送る。朝の通知には、昼と夜に注文が出そうな番号と、前の日の結果も載る。</p>
+  <ul>
+    <li><b>朝8:20すぎ</b>：7〜10番の注文、昼・夜の見込み、前の日の結果、ここまでの記録。</li>
+    <li><b>昼12:30すぎ</b>：2・4・5・6・12番の注文（同じ値段はロットを足して1行に）。</li>
+    <li><b>夜22:30すぎ</b>：1・3・11番の注文と、翌朝8:15の決済の念押し。</li>
+  </ul>
+  <p>12月10日の朝の分は、作り終えた時に8:20を過ぎていたので送っていない。記録には入れたので、9番（SOLの売り）の結果は翌朝の通知に出る。この朝の文面は次のとおり。</p>
+  <div class="msg">【12個の注文 12/10(木) 朝8:20】
+8:15の決済がまだなら今決済し、残っている予約注文を取り消す。
+■ 8:20の注文
+9番 SOL 成行で売り 0.01ロット（今 62.15）
+　損切り 約67.22（入った値段から5.07・ATR×1）・利確なし
+なし：7番（BTCのロング比率が真ん中）・8番（DVOLの変化が小さい日だけ）・10番（スキューと同じ向きの時だけ）
+■ きょうの昼・夜（条件は朝に決まる。向きと値段はその時刻に送る）
+12:30：4番（SOL）
+22:30：11番は夜に判定
+決済はあすの朝8:15。
+7・8番のロング比率は12/09 08:55までの値で判定（BinanceのAPIがこの作業環境から使えないので、1日遅れで出る公開ファイルの値）。
+ATR：ETH 114.5・SOL 5.07ドル／値段はBinance（Vantageとは少しずれます）
+前の日の結果：取引なし
+記録：これから（0.01ロットで数える）</div>
+  <h3>ロング比率は1日遅れの値で判定する</h3>
+  <p>全体の口座のロング比率と建玉は、Binanceの先物のAPIから取る決まりだった。ところが、この作業環境からはBinanceが地域の制限で使えない。代わりに、1日分ずつ公開されるファイル（日本時間16時ごろに前の日の分が出る）を使っている。朝と昼は前の日の8:55まで、夜はその日の8:55までの値になる。</p>
+  <p>この遅れを入れて6年を計算し直した。1番と7番は弱くなり、4番と8番は強くなった。12個まとめるとPFは1.74から1.75で、ほとんど変わらない。11番の建玉は、夜の時点でその日の8:15の値がそろうので、検証と同じになる。</p>
+  <div class="tbl"><table>
+    <thead><tr><th>番号（ロング比率を使うところ）</th><th class="num">検証<br>（その時の値）</th><th class="num">通知<br>（1日遅れ）</th></tr></thead>
+    <tbody><tr><td><a href="#p7">7番</a> ETH・朝8:20<small>向き（BTCの8:15の値）</small></td><td class="num">1.91<small>164回</small></td><td class="num"><b>1.69</b><small>189回</small></td></tr><tr><td><a href="#p8">8番</a> ETH・朝8:20<small>条件（ETHの8:15の値）</small></td><td class="num">1.35<small>195回</small></td><td class="num"><b>1.56</b><small>179回</small></td></tr><tr><td><a href="#p4">4番</a> SOL・昼12:30<small>向き（SOLの1時間の値）</small></td><td class="num">2.57<small>113回</small></td><td class="num"><b>3.04</b><small>108回</small></td></tr><tr><td><a href="#p1">1番</a> ETH・夜22:30<small>向き（ETHの1時間の値）</small></td><td class="num">2.21<small>141回</small></td><td class="num"><b>1.72</b><small>142回</small></td></tr>
+      <tr class="sum"><td>12個</td><td class="num">1.74<small>1,936回</small></td><td class="num"><b>1.75</b><small>1,941回</small></td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">通知に出る値段はBinanceのもので、Vantageの画面とは少しずれる。逆指値の値段は、ずれの分だけ置き直してもよい。通知した注文は <code>project/research/forward/pf12_orders.csv</code> に1行ずつ残り、翌日以降の値動きで結果を書き足す。上の「やめる線」は、この記録で見る。</p>
+</section>
+
+<section id="data">
+  <h2><span class="no">7</span>データと注意</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>データ</th><th>どこから</th><th>使う番号</th></tr></thead>
+    <tbody>
+      <tr><td>5分足の値段・出来高</td><td>Binanceの現物（ETHUSDT・SOLUSDT・BTCUSDT）</td><td>全部</td></tr>
+      <tr><td>DVOL（BTCの予想変動率）</td><td>Deribit、1時間ごと。朝8時に確定した値を使う</td><td>1・4・7・8・9番</td></tr>
+      <tr><td>全体の口座のロング比率</td><td>Binance先物の公開データ（5分ごと、1日遅れで出る）</td><td>1・4・7・8番</td></tr>
+      <tr><td>建玉</td><td>同じ（8:15の値と、前の日の8:15の値を比べる）</td><td>11番</td></tr>
+    </tbody>
+  </table></div>
+  <ul>
+    <li><b>ATR</b>：損切り・利確の幅に使うATRは、UTCの日足（日本時間9時区切り）の14日平均で、その時刻までに終わった日まで。条件に使う「ATRの1年の順位」だけは、8:20区切りの日足で数える。</li>
+    <li><b>手数料</b>：往復でETH 0.05%・SOL 0.10%を引いた。注文と決済の時刻（8:15・8:20・12:30・22:30）は、スプレッドが広がりやすい日付の変わり目（日本時間7時前後）から外れている。Vantageでの実際のスプレッドはまだ確かめていない。</li>
+    <li><b>スワップ</b>：買いだけ。スワップの時刻（日本時間7時、米国の夏時間は6時）をまたいだら、ETHは年35%・SOLは年11.67%の日割りを引いた。週末の分は、土曜の朝7時をまたいだ時に3日分まとめて引く。</li>
+    <li><b>R</b>：1Rはその注文のATR×1の値動き。8番の表の値は、検証の表に合わせて約定した日のATRで割っている（通知の記録は注文の時のATRで割るので、8番だけPFが0.01ほど違う。値段と円は同じ）。</li>
+    <li><b>確かめ</b>：通知の計算を過去のデータで流すと、検証の1,936回と、入った時刻・向き・決済の時刻がすべて一致した。</li>
+  </ul>
+</section>
+
+<footer><div class="wrap">
+  <p>ファイル：<code>project/research/pf12_run.md</code>（運用の手順書）・<code>pf12_run_trades.csv</code>（6年の1,936回）・<code>project/tools/pf12_notify.py</code>（LINEの通知）・<code>project/research/forward/pf12_orders.csv</code>（通知した注文の記録）。2026年12月10日に作成。</p>
+</div></footer>
+</div></main>
+<div class="tip" id="tip" role="status"></div>
+<script>
+(() => {
+  const D = {"d":["2021-01-01","2021-01-02","2021-01-03","2021-01-04","2021-01-05","2021-01-06","2021-01-07","2021-01-08","2021-01-09","2021-01-10","2021-01-11","2021-01-12","2021-01-13","2021-01-14","2021-01-15","2021-01-16","2021-01-17","2021-01-18","2021-01-19","2021-01-20","2021-01-21","2021-01-22","2021-01-23","2021-01-24","2021-01-25","2021-01-26","2021-01-27","2021-01-28","2021-01-29","2021-01-30","2021-01-31","2021-02-01","2021-02-02","2021-02-03","2021-02-04","2021-02-05","2021-02-06","2021-02-07","2021-02-08","2021-02-09","2021-02-10","2021-02-11","2021-02-12","2021-02-13","2021-02-14","2021-02-15","2021-02-16","2021-02-17","2021-02-18","2021-02-19","2021-02-20","2021-02-21","2021-02-22","2021-02-23","2021-02-24","2021-02-25","2021-02-26","2021-02-27","2021-02-28","2021-03-01","2021-03-02","2021-03-03","2021-03-04","2021-03-05","2021-03-06","2021-03-07","2021-03-08","2021-03-09","2021-03-10","2021-03-11","2021-03-12","2021-03-13","2021-03-14","2021-03-15","2021-03-16","2021-03-17","2021-03-18","2021-03-19","2021-03-20","2021-03-21","2021-03-22","2021-03-23","2021-03-24","2021-03-25","2021-03-26","2021-03-27","2021-03-28","2021-03-29","2021-03-30","2021-03-31","2021-04-01","2021-04-02","2021-04-03","2021-04-04","2021-04-05","2021-04-06","2021-04-07","2021-04-08","2021-04-09","2021-04-10","2021-04-11","2021-04-12","2021-04-13","2021-04-14","2021-04-15","2021-04-16","2021-04-17","2021-04-18","2021-04-19","2021-04-20","2021-04-21","2021-04-22","2021-04-23","2021-04-24","2021-04-25","2021-04-26","2021-04-27","2021-04-28","2021-04-29","2021-04-30","2021-05-01","2021-05-02","2021-05-03","2021-05-04","2021-05-05","2021-05-06","2021-05-07","2021-05-08","2021-05-09","2021-05-10","2021-05-11","2021-05-12","2021-05-13","2021-05-14","2021-05-15","2021-05-16","2021-05-17","2021-05-18","2021-05-19","2021-05-20","2021-05-21","2021-05-22","2021-05-23","2021-05-24","2021-05-25","2021-05-26","2021-05-27","2021-05-28","2021-05-29","2021-05-30","2021-05-31","2021-06-01","2021-06-02","2021-06-03","2021-06-04","2021-06-05","2021-06-06","2021-06-07","2021-06-08","2021-06-09","2021-06-10","2021-06-11","2021-06-12","2021-06-13","2021-06-14","2021-06-15","2021-06-16","2021-06-17","2021-06-18","2021-06-19","2021-06-20","2021-06-21","2021-06-22","2021-06-23","2021-06-24","2021-06-25","2021-06-26","2021-06-27","2021-06-28","2021-06-29","2021-06-30","2021-07-01","2021-07-02","2021-07-03","2021-07-04","2021-07-05","2021-07-06","2021-07-07","2021-07-08","2021-07-09","2021-07-10","2021-07-11","2021-07-12","2021-07-13","2021-07-14","2021-07-15","2021-07-16","2021-07-17","2021-07-18","2021-07-19","2021-07-20","2021-07-21","2021-07-22","2021-07-23","2021-07-24","2021-07-25","2021-07-26","2021-07-27","2021-07-28","2021-07-29","2021-07-30","2021-07-31","2021-08-01","2021-08-02","2021-08-03","2021-08-04","2021-08-05","2021-08-06","2021-08-07","2021-08-08","2021-08-09","2021-08-10","2021-08-11","2021-08-12","2021-08-13","2021-08-14","2021-08-15","2021-08-16","2021-08-17","2021-08-18","2021-08-19","2021-08-20","2021-08-21","2021-08-22","2021-08-23","2021-08-24","2021-08-25","2021-08-26","2021-08-27","2021-08-28","2021-08-29","2021-08-30","2021-08-31","2021-09-01","2021-09-02","2021-09-03","2021-09-04","2021-09-05","2021-09-06","2021-09-07","2021-09-08","2021-09-09","2021-09-10","2021-09-11","2021-09-12","2021-09-13","2021-09-14","2021-09-15","2021-09-16","2021-09-17","2021-09-18","2021-09-19","2021-09-20","2021-09-21","2021-09-22","2021-09-23","2021-09-24","2021-09-25","2021-09-26","2021-09-27","2021-09-28","2021-09-29","2021-09-30","2021-10-01","2021-10-02","2021-10-03","2021-10-04","2021-10-05","2021-10-06","2021-10-07","2021-10-08","2021-10-09","2021-10-10","2021-10-11","2021-10-12","2021-10-13","2021-10-14","2021-10-15","2021-10-16","2021-10-17","2021-10-18","2021-10-19","2021-10-20","2021-10-21","2021-10-22","2021-10-23","2021-10-24","2021-10-25","2021-10-26","2021-10-27","2021-10-28","2021-10-29","2021-10-30","2021-10-31","2021-11-01","2021-11-02","2021-11-03","2021-11-04","2021-11-05","2021-11-06","2021-11-07","2021-11-08","2021-11-09","2021-11-10","2021-11-11","2021-11-12","2021-11-13","2021-11-14","2021-11-15","2021-11-16","2021-11-17","2021-11-18","2021-11-19","2021-11-20","2021-11-21","2021-11-22","2021-11-23","2021-11-24","2021-11-25","2021-11-26","2021-11-27","2021-11-28","2021-11-29","2021-11-30","2021-12-01","2021-12-02","2021-12-03","2021-12-04","2021-12-05","2021-12-06","2021-12-07","2021-12-08","2021-12-09","2021-12-10","2021-12-11","2021-12-12","2021-12-13","2021-12-14","2021-12-15","2021-12-16","2021-12-17","2021-12-18","2021-12-19","2021-12-20","2021-12-21","2021-12-22","2021-12-23","2021-12-24","2021-12-25","2021-12-26","2021-12-27","2021-12-28","2021-12-29","2021-12-30","2021-12-31","2022-01-01","2022-01-02","2022-01-03","2022-01-04","2022-01-05","2022-01-06","2022-01-07","2022-01-08","2022-01-09","2022-01-10","2022-01-11","2022-01-12","2022-01-13","2022-01-14","2022-01-15","2022-01-16","2022-01-17","2022-01-18","2022-01-19","2022-01-20","2022-01-21","2022-01-22","2022-01-23","2022-01-24","2022-01-25","2022-01-26","2022-01-27","2022-01-28","2022-01-29","2022-01-30","2022-01-31","2022-02-01","2022-02-02","2022-02-03","2022-02-04","2022-02-05","2022-02-06","2022-02-07","2022-02-08","2022-02-09","2022-02-10","2022-02-11","2022-02-12","2022-02-13","2022-02-14","2022-02-15","2022-02-16","2022-02-17","2022-02-18","2022-02-19","2022-02-20","2022-02-21","2022-02-22","2022-02-23","2022-02-24","2022-02-25","2022-02-26","2022-02-27","2022-02-28","2022-03-01","2022-03-02","2022-03-03","2022-03-04","2022-03-05","2022-03-06","2022-03-07","2022-03-08","2022-03-09","2022-03-10","2022-03-11","2022-03-12","2022-03-13","2022-03-14","2022-03-15","2022-03-16","2022-03-17","2022-03-18","2022-03-19","2022-03-20","2022-03-21","2022-03-22","2022-03-23","2022-03-24","2022-03-25","2022-03-26","2022-03-27","2022-03-28","2022-03-29","2022-03-30","2022-03-31","2022-04-01","2022-04-02","2022-04-03","2022-04-04","2022-04-05","2022-04-06","2022-04-07","2022-04-08","2022-04-09","2022-04-10","2022-04-11","2022-04-12","2022-04-13","2022-04-14","2022-04-15","2022-04-16","2022-04-17","2022-04-18","2022-04-19","2022-04-20","2022-04-21","2022-04-22","2022-04-23","2022-04-24","2022-04-25","2022-04-26","2022-04-27","2022-04-28","2022-04-29","2022-04-30","2022-05-01","2022-05-02","2022-05-03","2022-05-04","2022-05-05","2022-05-06","2022-05-07","2022-05-08","2022-05-09","2022-05-10","2022-05-11","2022-05-12","2022-05-13","2022-05-14","2022-05-15","2022-05-16","2022-05-17","2022-05-18","2022-05-19","2022-05-20","2022-05-21","2022-05-22","2022-05-23","2022-05-24","2022-05-25","2022-05-26","2022-05-27","2022-05-28","2022-05-29","2022-05-30","2022-05-31","2022-06-01","2022-06-02","2022-06-03","2022-06-04","2022-06-05","2022-06-06","2022-06-07","2022-06-08","2022-06-09","2022-06-10","2022-06-11","2022-06-12","2022-06-13","2022-06-14","2022-06-15","2022-06-16","2022-06-17","2022-06-18","2022-06-19","2022-06-20","2022-06-21","2022-06-22","2022-06-23","2022-06-24","2022-06-25","2022-06-26","2022-06-27","2022-06-28","2022-06-29","2022-06-30","2022-07-01","2022-07-02","2022-07-03","2022-07-04","2022-07-05","2022-07-06","2022-07-07","2022-07-08","2022-07-09","2022-07-10","2022-07-11","2022-07-12","2022-07-13","2022-07-14","2022-07-15","2022-07-16","2022-07-17","2022-07-18","2022-07-19","2022-07-20","2022-07-21","2022-07-22","2022-07-23","2022-07-24","2022-07-25","2022-07-26","2022-07-27","2022-07-28","2022-07-29","2022-07-30","2022-07-31","2022-08-01","2022-08-02","2022-08-03","2022-08-04","2022-08-05","2022-08-06","2022-08-07","2022-08-08","2022-08-09","2022-08-10","2022-08-11","2022-08-12","2022-08-13","2022-08-14","2022-08-15","2022-08-16","2022-08-17","2022-08-18","2022-08-19","2022-08-20","2022-08-21","2022-08-22","2022-08-23","2022-08-24","2022-08-25","2022-08-26","2022-08-27","2022-08-28","2022-08-29","2022-08-30","2022-08-31","2022-09-01","2022-09-02","2022-09-03","2022-09-04","2022-09-05","2022-09-06","2022-09-07","2022-09-08","2022-09-09","2022-09-10","2022-09-11","2022-09-12","2022-09-13","2022-09-14","2022-09-15","2022-09-16","2022-09-17","2022-09-18","2022-09-19","2022-09-20","2022-09-21","2022-09-22","2022-09-23","2022-09-24","2022-09-25","2022-09-26","2022-09-27","2022-09-28","2022-09-29","2022-09-30","2022-10-01","2022-10-02","2022-10-03","2022-10-04","2022-10-05","2022-10-06","2022-10-07","2022-10-08","2022-10-09","2022-10-10","2022-10-11","2022-10-12","2022-10-13","2022-10-14","2022-10-15","2022-10-16","2022-10-17","2022-10-18","2022-10-19","2022-10-20","2022-10-21","2022-10-22","2022-10-23","2022-10-24","2022-10-25","2022-10-26","2022-10-27","2022-10-28","2022-10-29","2022-10-30","2022-10-31","2022-11-01","2022-11-02","2022-11-03","2022-11-04","2022-11-05","2022-11-06","2022-11-07","2022-11-08","2022-11-09","2022-11-10","2022-11-11","2022-11-12","2022-11-13","2022-11-14","2022-11-15","2022-11-16","2022-11-17","2022-11-18","2022-11-19","2022-11-20","2022-11-21","2022-11-22","2022-11-23","2022-11-24","2022-11-25","2022-11-26","2022-11-27","2022-11-28","2022-11-29","2022-11-30","2022-12-01","2022-12-02","2022-12-03","2022-12-04","2022-12-05","2022-12-06","2022-12-07","2022-12-08","2022-12-09","2022-12-10","2022-12-11","2022-12-12","2022-12-13","2022-12-14","2022-12-15","2022-12-16","2022-12-17","2022-12-18","2022-12-19","2022-12-20","2022-12-21","2022-12-22","2022-12-23","2022-12-24","2022-12-25","2022-12-26","2022-12-27","2022-12-28","2022-12-29","2022-12-30","2022-12-31","2023-01-01","2023-01-02","2023-01-03","2023-01-04","2023-01-05","2023-01-06","2023-01-07","2023-01-08","2023-01-09","2023-01-10","2023-01-11","2023-01-12","2023-01-13","2023-01-14","2023-01-15","2023-01-16","2023-01-17","2023-01-18","2023-01-19","2023-01-20","2023-01-21","2023-01-22","2023-01-23","2023-01-24","2023-01-25","2023-01-26","2023-01-27","2023-01-28","2023-01-29","2023-01-30","2023-01-31","2023-02-01","2023-02-02","2023-02-03","2023-02-04","2023-02-05","2023-02-06","2023-02-07","2023-02-08","2023-02-09","2023-02-10","2023-02-11","2023-02-12","2023-02-13","2023-02-14","2023-02-15","2023-02-16","2023-02-17","2023-02-18","2023-02-19","2023-02-20","2023-02-21","2023-02-22","2023-02-23","2023-02-24","2023-02-25","2023-02-26","2023-02-27","2023-02-28","2023-03-01","2023-03-02","2023-03-03","2023-03-04","2023-03-05","2023-03-06","2023-03-07","2023-03-08","2023-03-09","2023-03-10","2023-03-11","2023-03-12","2023-03-13","2023-03-14","2023-03-15","2023-03-16","2023-03-17","2023-03-18","2023-03-19","2023-03-20","2023-03-21","2023-03-22","2023-03-23","2023-03-24","2023-03-25","2023-03-26","2023-03-27","2023-03-28","2023-03-29","2023-03-30","2023-03-31","2023-04-01","2023-04-02","2023-04-03","2023-04-04","2023-04-05","2023-04-06","2023-04-07","2023-04-08","2023-04-09","2023-04-10","2023-04-11","2023-04-12","2023-04-13","2023-04-14","2023-04-15","2023-04-16","2023-04-17","2023-04-18","2023-04-19","2023-04-20","2023-04-21","2023-04-22","2023-04-23","2023-04-24","2023-04-25","2023-04-26","2023-04-27","2023-04-28","2023-04-29","2023-04-30","2023-05-01","2023-05-02","2023-05-03","2023-05-04","2023-05-05","2023-05-06","2023-05-07","2023-05-08","2023-05-09","2023-05-10","2023-05-11","2023-05-12","2023-05-13","2023-05-14","2023-05-15","2023-05-16","2023-05-17","2023-05-18","2023-05-19","2023-05-20","2023-05-21","2023-05-22","2023-05-23","2023-05-24","2023-05-25","2023-05-26","2023-05-27","2023-05-28","2023-05-29","2023-05-30","2023-05-31","2023-06-01","2023-06-02","2023-06-03","2023-06-04","2023-06-05","2023-06-06","2023-06-07","2023-06-08","2023-06-09","2023-06-10","2023-06-11","2023-06-12","2023-06-13","2023-06-14","2023-06-15","2023-06-16","2023-06-17","2023-06-18","2023-06-19","2023-06-20","2023-06-21","2023-06-22","2023-06-23","2023-06-24","2023-06-25","2023-06-26","2023-06-27","2023-06-28","2023-06-29","2023-06-30","2023-07-01","2023-07-02","2023-07-03","2023-07-04","2023-07-05","2023-07-06","2023-07-07","2023-07-08","2023-07-09","2023-07-10","2023-07-11","2023-07-12","2023-07-13","2023-07-14","2023-07-15","2023-07-16","2023-07-17","2023-07-18","2023-07-19","2023-07-20","2023-07-21","2023-07-22","2023-07-23","2023-07-24","2023-07-25","2023-07-26","2023-07-27","2023-07-28","2023-07-29","2023-07-30","2023-07-31","2023-08-01","2023-08-02","2023-08-03","2023-08-04","2023-08-05","2023-08-06","2023-08-07","2023-08-08","2023-08-09","2023-08-10","2023-08-11","2023-08-12","2023-08-13","2023-08-14","2023-08-15","2023-08-16","2023-08-17","2023-08-18","2023-08-19","2023-08-20","2023-08-21","2023-08-22","2023-08-23","2023-08-24","2023-08-25","2023-08-26","2023-08-27","2023-08-28","2023-08-29","2023-08-30","2023-08-31","2023-09-01","2023-09-02","2023-09-03","2023-09-04","2023-09-05","2023-09-06","2023-09-07","2023-09-08","2023-09-09","2023-09-10","2023-09-11","2023-09-12","2023-09-13","2023-09-14","2023-09-15","2023-09-16","2023-09-17","2023-09-18","2023-09-19","2023-09-20","2023-09-21","2023-09-22","2023-09-23","2023-09-24","2023-09-25","2023-09-26","2023-09-27","2023-09-28","2023-09-29","2023-09-30","2023-10-01","2023-10-02","2023-10-03","2023-10-04","2023-10-05","2023-10-06","2023-10-07","2023-10-08","2023-10-09","2023-10-10","2023-10-11","2023-10-12","2023-10-13","2023-10-14","2023-10-15","2023-10-16","2023-10-17","2023-10-18","2023-10-19","2023-10-20","2023-10-21","2023-10-22","2023-10-23","2023-10-24","2023-10-25","2023-10-26","2023-10-27","2023-10-28","2023-10-29","2023-10-30","2023-10-31","2023-11-01","2023-11-02","2023-11-03","2023-11-04","2023-11-05","2023-11-06","2023-11-07","2023-11-08","2023-11-09","2023-11-10","2023-11-11","2023-11-12","2023-11-13","2023-11-14","2023-11-15","2023-11-16","2023-11-17","2023-11-18","2023-11-19","2023-11-20","2023-11-21","2023-11-22","2023-11-23","2023-11-24","2023-11-25","2023-11-26","2023-11-27","2023-11-28","2023-11-29","2023-11-30","2023-12-01","2023-12-02","2023-12-03","2023-12-04","2023-12-05","2023-12-06","2023-12-07","2023-12-08","2023-12-09","2023-12-10","2023-12-11","2023-12-12","2023-12-13","2023-12-14","2023-12-15","2023-12-16","2023-12-17","2023-12-18","2023-12-19","2023-12-20","2023-12-21","2023-12-22","2023-12-23","2023-12-24","2023-12-25","2023-12-26","2023-12-27","2023-12-28","2023-12-29","2023-12-30","2023-12-31","2024-01-01","2024-01-02","2024-01-03","2024-01-04","2024-01-05","2024-01-06","2024-01-07","2024-01-08","2024-01-09","2024-01-10","2024-01-11","2024-01-12","2024-01-13","2024-01-14","2024-01-15","2024-01-16","2024-01-17","2024-01-18","2024-01-19","2024-01-20","2024-01-21","2024-01-22","2024-01-23","2024-01-24","2024-01-25","2024-01-26","2024-01-27","2024-01-28","2024-01-29","2024-01-30","2024-01-31","2024-02-01","2024-02-02","2024-02-03","2024-02-04","2024-02-05","2024-02-06","2024-02-07","2024-02-08","2024-02-09","2024-02-10","2024-02-11","2024-02-12","2024-02-13","2024-02-14","2024-02-15","2024-02-16","2024-02-17","2024-02-18","2024-02-19","2024-02-20","2024-02-21","2024-02-22","2024-02-23","2024-02-24","2024-02-25","2024-02-26","2024-02-27","2024-02-28","2024-02-29","2024-03-01","2024-03-02","2024-03-03","2024-03-04","2024-03-05","2024-03-06","2024-03-07","2024-03-08","2024-03-09","2024-03-10","2024-03-11","2024-03-12","2024-03-13","2024-03-14","2024-03-15","2024-03-16","2024-03-17","2024-03-18","2024-03-19","2024-03-20","2024-03-21","2024-03-22","2024-03-23","2024-03-24","2024-03-25","2024-03-26","2024-03-27","2024-03-28","2024-03-29","2024-03-30","2024-03-31","2024-04-01","2024-04-02","2024-04-03","2024-04-04","2024-04-05","2024-04-06","2024-04-07","2024-04-08","2024-04-09","2024-04-10","2024-04-11","2024-04-12","2024-04-13","2024-04-14","2024-04-15","2024-04-16","2024-04-17","2024-04-18","2024-04-19","2024-04-20","2024-04-21","2024-04-22","2024-04-23","2024-04-24","2024-04-25","2024-04-26","2024-04-27","2024-04-28","2024-04-29","2024-04-30","2024-05-01","2024-05-02","2024-05-03","2024-05-04","2024-05-05","2024-05-06","2024-05-07","2024-05-08","2024-05-09","2024-05-10","2024-05-11","2024-05-12","2024-05-13","2024-05-14","2024-05-15","2024-05-16","2024-05-17","2024-05-18","2024-05-19","2024-05-20","2024-05-21","2024-05-22","2024-05-23","2024-05-24","2024-05-25","2024-05-26","2024-05-27","2024-05-28","2024-05-29","2024-05-30","2024-05-31","2024-06-01","2024-06-02","2024-06-03","2024-06-04","2024-06-05","2024-06-06","2024-06-07","2024-06-08","2024-06-09","2024-06-10","2024-06-11","2024-06-12","2024-06-13","2024-06-14","2024-06-15","2024-06-16","2024-06-17","2024-06-18","2024-06-19","2024-06-20","2024-06-21","2024-06-22","2024-06-23","2024-06-24","2024-06-25","2024-06-26","2024-06-27","2024-06-28","2024-06-29","2024-06-30","2024-07-01","2024-07-02","2024-07-03","2024-07-04","2024-07-05","2024-07-06","2024-07-07","2024-07-08","2024-07-09","2024-07-10","2024-07-11","2024-07-12","2024-07-13","2024-07-14","2024-07-15","2024-07-16","2024-07-17","2024-07-18","2024-07-19","2024-07-20","2024-07-21","2024-07-22","2024-07-23","2024-07-24","2024-07-25","2024-07-26","2024-07-27","2024-07-28","2024-07-29","2024-07-30","2024-07-31","2024-08-01","2024-08-02","2024-08-03","2024-08-04","2024-08-05","2024-08-06","2024-08-07","2024-08-08","2024-08-09","2024-08-10","2024-08-11","2024-08-12","2024-08-13","2024-08-14","2024-08-15","2024-08-16","2024-08-17","2024-08-18","2024-08-19","2024-08-20","2024-08-21","2024-08-22","2024-08-23","2024-08-24","2024-08-25","2024-08-26","2024-08-27","2024-08-28","2024-08-29","2024-08-30","2024-08-31","2024-09-01","2024-09-02","2024-09-03","2024-09-04","2024-09-05","2024-09-06","2024-09-07","2024-09-08","2024-09-09","2024-09-10","2024-09-11","2024-09-12","2024-09-13","2024-09-14","2024-09-15","2024-09-16","2024-09-17","2024-09-18","2024-09-19","2024-09-20","2024-09-21","2024-09-22","2024-09-23","2024-09-24","2024-09-25","2024-09-26","2024-09-27","2024-09-28","2024-09-29","2024-09-30","2024-10-01","2024-10-02","2024-10-03","2024-10-04","2024-10-05","2024-10-06","2024-10-07","2024-10-08","2024-10-09","2024-10-10","2024-10-11","2024-10-12","2024-10-13","2024-10-14","2024-10-15","2024-10-16","2024-10-17","2024-10-18","2024-10-19","2024-10-20","2024-10-21","2024-10-22","2024-10-23","2024-10-24","2024-10-25","2024-10-26","2024-10-27","2024-10-28","2024-10-29","2024-10-30","2024-10-31","2024-11-01","2024-11-02","2024-11-03","2024-11-04","2024-11-05","2024-11-06","2024-11-07","2024-11-08","2024-11-09","2024-11-10","2024-11-11","2024-11-12","2024-11-13","2024-11-14","2024-11-15","2024-11-16","2024-11-17","2024-11-18","2024-11-19","2024-11-20","2024-11-21","2024-11-22","2024-11-23","2024-11-24","2024-11-25","2024-11-26","2024-11-27","2024-11-28","2024-11-29","2024-11-30","2024-12-01","2024-12-02","2024-12-03","2024-12-04","2024-12-05","2024-12-06","2024-12-07","2024-12-08","2024-12-09","2024-12-10","2024-12-11","2024-12-12","2024-12-13","2024-12-14","2024-12-15","2024-12-16","2024-12-17","2024-12-18","2024-12-19","2024-12-20","2024-12-21","2024-12-22","2024-12-23","2024-12-24","2024-12-25","2024-12-26","2024-12-27","2024-12-28","2024-12-29","2024-12-30","2024-12-31","2025-01-01","2025-01-02","2025-01-03","2025-01-04","2025-01-05","2025-01-06","2025-01-07","2025-01-08","2025-01-09","2025-01-10","2025-01-11","2025-01-12","2025-01-13","2025-01-14","2025-01-15","2025-01-16","2025-01-17","2025-01-18","2025-01-19","2025-01-20","2025-01-21","2025-01-22","2025-01-23","2025-01-24","2025-01-25","2025-01-26","2025-01-27","2025-01-28","2025-01-29","2025-01-30","2025-01-31","2025-02-01","2025-02-02","2025-02-03","2025-02-04","2025-02-05","2025-02-06","2025-02-07","2025-02-08","2025-02-09","2025-02-10","2025-02-11","2025-02-12","2025-02-13","2025-02-14","2025-02-15","2025-02-16","2025-02-17","2025-02-18","2025-02-19","2025-02-20","2025-02-21","2025-02-22","2025-02-23","2025-02-24","2025-02-25","2025-02-26","2025-02-27","2025-02-28","2025-03-01","2025-03-02","2025-03-03","2025-03-04","2025-03-05","2025-03-06","2025-03-07","2025-03-08","2025-03-09","2025-03-10","2025-03-11","2025-03-12","2025-03-13","2025-03-14","2025-03-15","2025-03-16","2025-03-17","2025-03-18","2025-03-19","2025-03-20","2025-03-21","2025-03-22","2025-03-23","2025-03-24","2025-03-25","2025-03-26","2025-03-27","2025-03-28","2025-03-29","2025-03-30","2025-03-31","2025-04-01","2025-04-02","2025-04-03","2025-04-04","2025-04-05","2025-04-06","2025-04-07","2025-04-08","2025-04-09","2025-04-10","2025-04-11","2025-04-12","2025-04-13","2025-04-14","2025-04-15","2025-04-16","2025-04-17","2025-04-18","2025-04-19","2025-04-20","2025-04-21","2025-04-22","2025-04-23","2025-04-24","2025-04-25","2025-04-26","2025-04-27","2025-04-28","2025-04-29","2025-04-30","2025-05-01","2025-05-02","2025-05-03","2025-05-04","2025-05-05","2025-05-06","2025-05-07","2025-05-08","2025-05-09","2025-05-10","2025-05-11","2025-05-12","2025-05-13","2025-05-14","2025-05-15","2025-05-16","2025-05-17","2025-05-18","2025-05-19","2025-05-20","2025-05-21","2025-05-22","2025-05-23","2025-05-24","2025-05-25","2025-05-26","2025-05-27","2025-05-28","2025-05-29","2025-05-30","2025-05-31","2025-06-01","2025-06-02","2025-06-03","2025-06-04","2025-06-05","2025-06-06","2025-06-07","2025-06-08","2025-06-09","2025-06-10","2025-06-11","2025-06-12","2025-06-13","2025-06-14","2025-06-15","2025-06-16","2025-06-17","2025-06-18","2025-06-19","2025-06-20","2025-06-21","2025-06-22","2025-06-23","2025-06-24","2025-06-25","2025-06-26","2025-06-27","2025-06-28","2025-06-29","2025-06-30","2025-07-01","2025-07-02","2025-07-03","2025-07-04","2025-07-05","2025-07-06","2025-07-07","2025-07-08","2025-07-09","2025-07-10","2025-07-11","2025-07-12","2025-07-13","2025-07-14","2025-07-15","2025-07-16","2025-07-17","2025-07-18","2025-07-19","2025-07-20","2025-07-21","2025-07-22","2025-07-23","2025-07-24","2025-07-25","2025-07-26","2025-07-27","2025-07-28","2025-07-29","2025-07-30","2025-07-31","2025-08-01","2025-08-02","2025-08-03","2025-08-04","2025-08-05","2025-08-06","2025-08-07","2025-08-08","2025-08-09","2025-08-10","2025-08-11","2025-08-12","2025-08-13","2025-08-14","2025-08-15","2025-08-16","2025-08-17","2025-08-18","2025-08-19","2025-08-20","2025-08-21","2025-08-22","2025-08-23","2025-08-24","2025-08-25","2025-08-26","2025-08-27","2025-08-28","2025-08-29","2025-08-30","2025-08-31","2025-09-01","2025-09-02","2025-09-03","2025-09-04","2025-09-05","2025-09-06","2025-09-07","2025-09-08","2025-09-09","2025-09-10","2025-09-11","2025-09-12","2025-09-13","2025-09-14","2025-09-15","2025-09-16","2025-09-17","2025-09-18","2025-09-19","2025-09-20","2025-09-21","2025-09-22","2025-09-23","2025-09-24","2025-09-25","2025-09-26","2025-09-27","2025-09-28","2025-09-29","2025-09-30","2025-10-01","2025-10-02","2025-10-03","2025-10-04","2025-10-05","2025-10-06","2025-10-07","2025-10-08","2025-10-09","2025-10-10","2025-10-11","2025-10-12","2025-10-13","2025-10-14","2025-10-15","2025-10-16","2025-10-17","2025-10-18","2025-10-19","2025-10-20","2025-10-21","2025-10-22","2025-10-23","2025-10-24","2025-10-25","2025-10-26","2025-10-27","2025-10-28","2025-10-29","2025-10-30","2025-10-31","2025-11-01","2025-11-02","2025-11-03","2025-11-04","2025-11-05","2025-11-06","2025-11-07","2025-11-08","2025-11-09","2025-11-10","2025-11-11","2025-11-12","2025-11-13","2025-11-14","2025-11-15","2025-11-16","2025-11-17","2025-11-18","2025-11-19","2025-11-20","2025-11-21","2025-11-22","2025-11-23","2025-11-24","2025-11-25","2025-11-26","2025-11-27","2025-11-28","2025-11-29","2025-11-30","2025-12-01","2025-12-02","2025-12-03","2025-12-04","2025-12-05","2025-12-06","2025-12-07","2025-12-08","2025-12-09","2025-12-10","2025-12-11","2025-12-12","2025-12-13","2025-12-14","2025-12-15","2025-12-16","2025-12-17","2025-12-18","2025-12-19","2025-12-20","2025-12-21","2025-12-22","2025-12-23","2025-12-24","2025-12-25","2025-12-26","2025-12-27","2025-12-28","2025-12-29","2025-12-30","2025-12-31","2026-01-01","2026-01-02","2026-01-03","2026-01-04","2026-01-05","2026-01-06","2026-01-07","2026-01-08","2026-01-09","2026-01-10","2026-01-11","2026-01-12","2026-01-13","2026-01-14","2026-01-15","2026-01-16","2026-01-17","2026-01-18","2026-01-19","2026-01-20","2026-01-21","2026-01-22","2026-01-23","2026-01-24","2026-01-25","2026-01-26","2026-01-27","2026-01-28","2026-01-29","2026-01-30","2026-01-31","2026-02-01","2026-02-02","2026-02-03","2026-02-04","2026-02-05","2026-02-06","2026-02-07","2026-02-08","2026-02-09","2026-02-10","2026-02-11","2026-02-12","2026-02-13","2026-02-14","2026-02-15","2026-02-16","2026-02-17","2026-02-18","2026-02-19","2026-02-20","2026-02-21","2026-02-22","2026-02-23","2026-02-24","2026-02-25","2026-02-26","2026-02-27","2026-02-28","2026-03-01","2026-03-02","2026-03-03","2026-03-04","2026-03-05","2026-03-06","2026-03-07","2026-03-08","2026-03-09","2026-03-10","2026-03-11","2026-03-12","2026-03-13","2026-03-14","2026-03-15","2026-03-16","2026-03-17","2026-03-18","2026-03-19","2026-03-20","2026-03-21","2026-03-22","2026-03-23","2026-03-24","2026-03-25","2026-03-26","2026-03-27","2026-03-28","2026-03-29","2026-03-30","2026-03-31","2026-04-01","2026-04-02","2026-04-03","2026-04-04","2026-04-05","2026-04-06","2026-04-07","2026-04-08","2026-04-09","2026-04-10","2026-04-11","2026-04-12","2026-04-13","2026-04-14","2026-04-15","2026-04-16","2026-04-17","2026-04-18","2026-04-19","2026-04-20","2026-04-21","2026-04-22","2026-04-23","2026-04-24","2026-04-25","2026-04-26","2026-04-27","2026-04-28","2026-04-29","2026-04-30","2026-05-01","2026-05-02","2026-05-03","2026-05-04","2026-05-05","2026-05-06","2026-05-07","2026-05-08","2026-05-09","2026-05-10","2026-05-11","2026-05-12","2026-05-13","2026-05-14","2026-05-15","2026-05-16","2026-05-17","2026-05-18","2026-05-19","2026-05-20","2026-05-21","2026-05-22","2026-05-23","2026-05-24","2026-05-25","2026-05-26","2026-05-27","2026-05-28","2026-05-29","2026-05-30","2026-05-31","2026-06-01","2026-06-02","2026-06-03","2026-06-04","2026-06-05","2026-06-06","2026-06-07","2026-06-08","2026-06-09","2026-06-10","2026-06-11","2026-06-12","2026-06-13","2026-06-14","2026-06-15","2026-06-16","2026-06-17","2026-06-18","2026-06-19","2026-06-20","2026-06-21","2026-06-22","2026-06-23","2026-06-24","2026-06-25","2026-06-26","2026-06-27","2026-06-28","2026-06-29","2026-06-30","2026-07-01","2026-07-02","2026-07-03","2026-07-04","2026-07-05","2026-07-06","2026-07-07","2026-07-08","2026-07-09","2026-07-10","2026-07-11","2026-07-12","2026-07-13","2026-07-14","2026-07-15","2026-07-16","2026-07-17","2026-07-18","2026-07-19","2026-07-20","2026-07-21","2026-07-22","2026-07-23","2026-07-24","2026-07-25","2026-07-26","2026-07-27","2026-07-28","2026-07-29","2026-07-30","2026-07-31","2026-08-01","2026-08-02","2026-08-03","2026-08-04","2026-08-05","2026-08-06","2026-08-07","2026-08-08","2026-08-09","2026-08-10","2026-08-11","2026-08-12","2026-08-13","2026-08-14","2026-08-15","2026-08-16","2026-08-17","2026-08-18","2026-08-19","2026-08-20","2026-08-21","2026-08-22","2026-08-23","2026-08-24","2026-08-25","2026-08-26","2026-08-27","2026-08-28","2026-08-29","2026-08-30","2026-08-31","2026-09-01","2026-09-02","2026-09-03","2026-09-04","2026-09-05","2026-09-06","2026-09-07","2026-09-08","2026-09-09","2026-09-10","2026-09-11","2026-09-12","2026-09-13","2026-09-14","2026-09-15","2026-09-16","2026-09-17","2026-09-18","2026-09-19","2026-09-20","2026-09-21","2026-09-22","2026-09-23","2026-09-24","2026-09-25","2026-09-26","2026-09-27","2026-09-28","2026-09-29","2026-09-30","2026-10-01","2026-10-02","2026-10-03","2026-10-04","2026-10-05","2026-10-06","2026-10-07","2026-10-08","2026-10-09","2026-10-10","2026-10-11","2026-10-12","2026-10-13","2026-10-14","2026-10-15","2026-10-16","2026-10-17","2026-10-18","2026-10-19","2026-10-20","2026-10-21","2026-10-22","2026-10-23","2026-10-24","2026-10-25","2026-10-26","2026-10-27","2026-10-28","2026-10-29","2026-10-30","2026-10-31","2026-11-01","2026-11-02","2026-11-03","2026-11-04","2026-11-05","2026-11-06","2026-11-07","2026-11-08","2026-11-09","2026-11-10","2026-11-11","2026-11-12","2026-11-13","2026-11-14","2026-11-15","2026-11-16","2026-11-17","2026-11-18","2026-11-19","2026-11-20","2026-11-21","2026-11-22","2026-11-23","2026-11-24","2026-11-25","2026-11-26","2026-11-27"],"v":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,9,9,9,18,67,67,67,67,67,67,67,69,69,69,69,67,66,105,51,51,51,51,60,89,89,89,80,80,80,80,118,118,118,118,118,118,118,107,93,73,58,58,58,58,58,58,58,58,58,99,99,99,168,168,135,129,129,129,287,262,478,498,498,498,495,527,511,511,511,511,511,511,511,511,511,511,511,511,511,511,564,564,564,592,592,592,589,580,577,577,579,595,518,518,518,518,518,512,512,494,494,459,459,462,452,452,456,456,456,606,606,606,606,606,606,606,670,660,592,592,592,592,687,686,686,686,686,686,686,686,657,698,698,698,698,698,700,726,651,683,683,683,715,708,633,633,633,633,633,633,646,646,646,646,629,629,629,629,629,629,628,632,639,639,713,713,713,713,583,583,539,539,477,509,509,530,530,632,572,803,803,803,803,803,803,803,967,967,967,967,967,967,967,1032,1032,1032,943,943,1089,926,818,818,818,1110,1222,1222,1187,1187,1243,1208,1212,1539,1825,1825,1734,1751,1802,1802,1724,1724,1762,1762,1762,1762,1889,1988,1916,1785,1785,1774,1880,1880,1906,1896,1969,2048,1914,1914,1914,1914,1914,1832,1832,2084,2374,2374,2374,2662,2582,2606,2539,2432,2432,2513,2513,2513,2406,2250,2250,2373,2373,2373,2334,2334,2334,2399,2399,2399,2399,2259,2158,2058,2367,2367,2598,2598,2658,2459,2245,2050,2081,2243,2238,2276,2599,2599,2669,2669,2688,2692,2669,2721,2688,2624,2725,2725,2725,2719,2595,2973,3005,3005,3005,3005,3005,2963,2963,2963,2950,3113,3113,3113,3113,3113,3113,3113,3113,3113,3113,3191,3191,3149,3149,3378,3378,3378,3378,3378,3378,3378,3378,3331,3337,3352,3433,3433,3433,3665,3717,3717,3677,3677,3677,3677,3677,3675,3675,3675,3675,3675,3771,3771,3763,3743,3743,3743,3743,3743,3743,3743,3743,3743,3743,3743,3678,3678,3656,3690,3690,3690,3690,3710,3710,3710,3665,3665,3572,3572,3572,3572,3605,3605,3605,3600,3600,3666,3619,3619,3619,3669,3669,3669,3669,3669,3645,3645,3645,3645,3645,3645,3645,3645,3633,3633,3633,3633,3489,3489,3489,3503,3469,3469,3469,3469,3469,3422,3447,3270,3270,3270,3270,3270,3422,3341,3341,3341,3341,3341,3341,3341,3384,3384,3384,3384,3384,3384,3356,3280,3280,3286,3360,3360,3378,3375,3375,3375,3375,3375,3375,3375,3375,3365,3596,3614,3685,3685,3714,3709,3709,3674,3715,3715,3717,3720,3768,3800,3800,3800,3800,3862,3862,3837,3837,3816,3788,3698,3698,3818,3894,3811,3811,3811,3738,3738,3738,3770,3790,3790,3803,4012,4145,4145,4100,4006,4030,4030,4030,4176,4176,4676,4671,4678,4678,4721,4721,4721,4721,4750,4771,4815,4857,5197,5197,5099,5099,5099,5099,5099,5061,5118,5110,5109,5119,4980,4980,4933,4901,4903,4920,4920,4920,4920,4920,5219,5238,5265,5265,5357,5369,5345,5345,5355,5355,5355,5301,5301,5301,5265,5265,5268,5268,5268,5268,5291,5291,5467,5467,5467,5495,5495,5655,5756,5698,5789,5789,5789,5789,5789,5761,5757,5737,5737,5737,5703,5703,5669,5681,5715,5715,5741,5732,5732,5738,5755,5764,5764,5764,5885,5867,5845,5845,5884,5884,5856,5856,5858,5858,5818,5818,5818,5818,5818,5818,5938,6020,6020,6020,6020,5992,5977,6008,6064,6033,6033,6033,6033,6033,6055,6055,6027,6012,6007,6003,6003,5995,5944,5992,5992,5992,5981,5984,5995,5971,5971,5971,5971,6012,6012,6012,6012,6012,5975,5975,5938,5938,5863,5863,5863,5827,5827,5827,5734,5734,5731,5731,5746,5744,5742,5737,5737,5740,5741,5741,5726,5713,5703,5696,5696,5729,5707,5707,5757,5757,5757,5742,5752,5786,5786,5786,5786,5823,5803,5803,5803,5800,5800,5800,6149,6142,6142,6132,6132,6227,6227,6227,6215,6334,6341,6339,6323,6323,6323,6308,6308,6308,6228,6228,6252,6252,6244,6256,6255,6255,6261,6261,6261,6261,6262,6262,6268,6258,6273,6273,6306,6306,6306,6265,6182,6176,6271,6285,6285,6264,6264,6264,6434,6434,6434,6454,6454,6454,6477,6424,6570,6570,6619,6619,6702,6702,6817,6817,6817,6866,6893,6960,6987,6987,7027,7024,7014,7004,7004,7063,7065,7040,6992,6975,6987,6987,7072,7191,7191,7158,7149,7149,7152,7152,7153,7153,7153,7142,7132,7132,7018,7018,7018,7018,7003,7003,7003,6929,6924,7064,7064,7064,7157,7157,7157,7157,7162,7162,7162,7149,7149,7115,7131,7127,7123,7101,7101,7169,7169,7169,7132,7142,7149,7149,7149,7146,7127,7166,7182,7206,7218,7056,7056,7056,7195,7195,7198,7198,7198,7198,7198,7198,7198,7198,7198,7198,7198,7198,7213,7213,7240,7280,7314,7386,7370,7498,7498,7468,7454,7454,7451,7429,7429,7436,7433,7433,7433,7399,7508,7508,7530,7537,7557,7557,7557,7546,7546,7550,7550,7607,7607,7616,7616,7607,7607,7627,7627,7627,7627,7627,7621,7596,7587,7587,7587,7587,7592,7595,7604,7594,7594,7594,7594,7594,7594,7575,7547,7553,7553,7553,7553,7558,7570,7570,7558,7558,7558,7558,7615,7615,7615,7615,7615,7615,7615,7615,7629,7629,7629,7627,7627,7627,7627,7627,7648,7667,7667,7667,7673,7675,7674,7674,7674,7674,7674,7674,7674,7696,7696,7696,7680,7680,7680,7648,7638,7633,7669,7669,7669,7722,7727,7730,7746,7746,7746,7746,7734,7734,7713,7642,7642,7642,7667,7667,7547,7532,7536,7536,7501,7536,7536,7474,7544,7582,7541,7532,7627,7551,7551,7516,7516,7400,7465,7465,7465,7503,7503,7538,7538,7538,7618,7618,7615,7625,7529,7521,7521,7540,7540,7542,7542,7542,7544,7544,7429,7719,7844,7844,7826,8009,8009,7927,7927,7991,7991,7995,8057,8057,8097,8097,8097,8446,8455,8455,8455,8455,8457,8473,8458,8458,8486,8323,8458,8458,8458,8458,8362,8258,8286,8107,8028,8269,8199,8129,8129,8088,8088,8165,8148,8148,8155,8345,8345,8375,8384,8309,8309,8303,8234,8234,8234,8181,8229,8229,8240,8150,8150,8150,8150,8150,8150,8138,8206,8206,8563,8608,8608,8608,8608,8608,8334,8364,8364,8364,8317,8317,8400,8400,8400,8400,8400,8403,8403,8403,8403,8403,8403,8403,8403,8421,8421,8421,8437,8437,8575,8464,8464,8205,8430,8430,8430,8417,8234,8369,8369,8363,8325,8355,8425,8436,8487,8540,8540,8439,8424,8457,8389,8352,8352,8424,8424,8424,8766,9426,9251,9431,9477,9477,9477,9477,9477,9489,9525,9499,9646,9685,9600,9439,9439,9375,9412,9412,9412,9412,9447,9281,9443,9443,9443,9443,9443,9443,9256,9251,9251,9324,9324,9389,9472,9322,9805,9805,9805,9805,9805,9802,9776,9864,9864,9864,9667,9667,9649,9710,9596,9674,9724,9724,9724,9791,9749,9739,10139,10139,10139,10130,10087,10069,10069,10069,9905,9994,9865,9852,10130,9980,10006,10020,9895,9895,9884,9623,9623,9791,10136,10136,10136,10136,9976,9976,9976,9859,9913,9847,9847,9928,10383,10383,10383,10383,10839,10907,11071,11071,11185,11185,11116,11116,11032,10758,10723,10723,10474,10440,10440,10440,10440,10440,10440,10414,10414,10446,10446,10404,10149,10140,10140,10113,10106,10121,10152,10125,9950,9950,9940,10453,10453,10453,10337,10337,10337,10330,10272,10291,10537,10583,10583,10583,10550,10550,10522,10522,10522,10449,10450,10444,10444,10444,10272,10272,10195,10165,10121,10121,10168,10168,10246,10225,10150,10150,10150,10151,10111,10143,10183,10183,10183,10183,10183,10204,10204,10204,10052,10052,10061,10061,10061,10379,10379,10323,10425,10485,10513,10651,10651,10703,10803,10803,10920,11038,11002,11002,11065,11065,10992,10992,10992,11031,11031,11031,11031,11429,11541,11811,11963,11963,11701,11674,11416,11416,11543,11478,11478,11347,11347,11458,11483,11400,11400,11400,11400,11400,11400,11400,11625,11621,11877,11535,11535,11280,11280,11171,11175,11937,11937,12074,12074,12013,11981,12005,12005,11714,11884,11884,11751,11751,11756,11756,11756,11756,12128,12128,12234,12234,12228,12140,12179,12398,12398,12388,12388,12305,12083,12083,12083,12083,12083,12661,12661,12661,13236,13347,13347,13347,13347,13171,13040,13148,12927,12681,12568,12437,12354,12163,12163,12130,12226,12415,12535,12535,12826,13087,13023,12880,12880,12816,12742,12782,12727,12671,12636,12637,12690,12677,12677,12620,12620,12620,12620,12620,12940,12876,12876,12726,12726,12726,12726,12726,12726,12726,12883,12757,12664,13194,13194,13194,13194,13176,13313,13313,13423,13423,13345,13561,13561,13561,13543,13517,13619,13619,13619,13588,14020,14104,14104,14104,14104,14045,14045,14163,14163,14365,14365,14407,14407,14455,14462,14462,14462,14462,14365,14365,14365,14365,14375,14348,14308,14412,14412,14339,14404,14404,14344,14287,14218,14218,14245,14280,14286,14246,14246,14185,14551,14747,14747,14657,14657,14537,14681,14681,14577,14615,14519,14365,14365,14387,14387,14387,14411,14420,14355,14303,14444,14486,14486,14486,14470,14470,14470,14470,14470,14702,14702,14705,14616,14616,14616,14616,14429,14429,14477,14605,14537,14537,14537,14537,14413,14486,14509,14509,14519,14397,14397,14397,14397,14423,14423,14295,14295,14235,14235,14235,14235,14235,14235,14741,14741,14741,14673,14648,14534,14489,14489,14735,14735,14727,14813,14813,14813,14813,14813,14813,14775,14607,14607,14607,14607,14607,14607,14664,14664,14664,14664,14664,14790,14790,14718,14718,14718,14718,14718,14728,14622,14674,14683,14668,14668,14668,14668,14668,14910,14926,15083,15083,15083,15083,14816,14816,14795,14888,14888,15060,15131,15035,15099,15194,15253,15358,15390,15543,15807,15847,15847,15847,15726,15726,15750,15935,15935,16252,16611,16611,16564,17046,17046,17025,16821,16934,16934,16934,16934,16934,16934,16800,16800,17071,16970,16970,16970,16970,16740,16819,16905,16905,16701,16701,16640,16434,16435,16550,16550,16606,16446,16446,16000,15825,15825,15825,16063,16063,16035,15924,16805,16805,16805,17204,17100,17141,17408,17408,17759,17759,18031,18031,18031,18237,18088,18088,18210,18118,18118,18100,18131,17882,17848,17914,17914,17853,17853,17853,17857,17992,18083,18083,18243,18243,18208,18208,18144,18128,18010,18010,18005,18005,17870,17837,18039,18039,18249,18249,18249,18249,18167,18147,18191,18090,18081,18081,18053,18014,18014,18145,18395,18403,18383,18383,18383,18267,18176,18176,18176,18176,18109,18109,18109,18109,18109,18114,18114,18114,18114,18114,18301,18256,18246,18627,18627,18474,18480,19014,19014,20009,20086,20086,20433,20433,20433,20433,20439,20439,20439,20439,20314,20260,20260,20260,20401,20401,20401,20461,20461,20461,20461,20461,20461,20461,20461,20315,20315,20272,20272,20384,20390,20390,20390,20390,20390,20367,20385,20385,20385,20418,20418,20385,20524,20827,20759,20682,20682,20631,20615,20487,20503,20493,20466,20692,20692,20702,20702,20638,20709,20743,20784,20794,20794,20732,20732,20732,20732,20746,20746,20885,20891,20891,20798,20798,20798,20946,20946,21051,21051,21051,21139,21151,21151,21158,21217,21237,21237,21179,21179,21206,21228,21129,21129,21215,21107,21181,21181,21175,21220,21105,21116,21116,21116,21176,21213,21221,21221,21221,21221,21202,21284,21269,21278,21278,21278,21286,21194,21201,21198,21213,21191,21191,21191,21191,21419,21419,21660,21660,21660,21660,21683,21683,21683,21635,21724,21724,21724,21748,21710,21772,21760,21831,21840,21779,21779,21842,21822,21822,21822,21807,21834,21834,21846,21827,21827,21827,21827,21843,21843,21843,21845,21845,21861,21867,21836,21878,21916,21948,21892,21923,21921,21855,21855,21869,21850,21822,21822,21778,21778,21801,21842,21842,21805,21800,21758,21758,21758,21735,21768,21773,21780,21744,21744,21721,21705,21703,21703,21703,21636,22156,22156,22448,22448,22541,22541,22480,22480,22501,22501,22547,22547,22544,22544,22544,22623,22623,22665,22676,22652,22627,22501,22571,22571,22594,22642,22652,22786,22786,22786,22786,22748,22748,22965,22714,22714,22764,22764,22755,22671,22671,22671,22671,22671,22671,22650,22671,22658,22625,22625,22693,22693,22680,22606,22606,22606,22606,22606,22606,22606,22596,22582,22582,22582,22804,22804,22817,22814,22754,22706,22711,22711,22711,22691,22663,22663,22475,22475,22475,22475,22482,22510,22510,22642,22642,22650,22650,23147,23102,23087,23080,23080,23080,23293,23277,23275,23275,23376,23376,23373],"dd":["2024-07-24","2024-10-14"]};
+  const svg = document.getElementById('cum');
+  const tip = document.getElementById('tip');
+  if (!svg) return;
+  const NS = 'http://www.w3.org/2000/svg';
+  const n = D.v.length;
+  const vmax = Math.max(...D.v), vmin = Math.min(0, ...D.v);
+  const top = Math.ceil(vmax / 5000) * 5000;
+  let W = 0, H = 260, pad = {l: 52, r: 76, t: 14, b: 26}, xs, ys, cx, pt, idx = n - 1;
+  const el = (t, a, p) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); (p || svg).appendChild(e); return e; };
+  const fmt = v => (v >= 0 ? '+' : '−') + Math.abs(v).toLocaleString('ja-JP') + '円';
+  function draw() {
+    W = svg.clientWidth || svg.parentNode.clientWidth;
+    if (W < 300) { pad.r = 12; }
+    else { pad.r = 76; }
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.setAttribute('height', H);
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    const iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
+    xs = i => pad.l + (i / (n - 1)) * iw;
+    ys = v => pad.t + (1 - (v - vmin) / (top - vmin)) * ih;
+    for (let v = 0; v <= top; v += 5000) {
+      el('line', {x1: pad.l, x2: W - pad.r, y1: ys(v), y2: ys(v), class: v === 0 ? 'zero' : 'gr'});
+      const t = el('text', {x: pad.l - 8, y: ys(v) + 4, 'text-anchor': 'end', class: 'axt'}); t.textContent = v === 0 ? '0' : (v / 1000) + '千';
+    }
+    const i0 = D.d.indexOf(D.dd[0]), i1 = D.d.indexOf(D.dd[1]);
+    if (i0 >= 0 && i1 > i0) {
+      el('rect', {x: xs(i0), y: pad.t, width: Math.max(2, xs(i1) - xs(i0)), height: ih, class: 'ddb'});
+      const t = el('text', {x: xs(i0) - 6, y: pad.t + 12, 'text-anchor': 'end', class: 'ddt'}); t.textContent = '一番大きい落ち込み';
+    }
+    let yr = null;
+    D.d.forEach((d, i) => {
+      const y = d.slice(0, 4);
+      if (y !== yr && d.slice(5, 7) === '01') { yr = y; const t = el('text', {x: xs(i), y: H - 6, 'text-anchor': 'middle', class: 'axt'}); t.textContent = y; }
+    });
+    let path = '';
+    const step = Math.max(1, Math.floor(n / (iw * 1.5)));
+    for (let i = 0; i < n; i += step) path += (i ? 'L' : 'M') + xs(i).toFixed(1) + ',' + ys(D.v[i]).toFixed(1);
+    path += 'L' + xs(n - 1).toFixed(1) + ',' + ys(D.v[n - 1]).toFixed(1);
+    el('path', {d: path, class: 'ln'});
+    if (pad.r > 20) { const t = el('text', {x: xs(n - 1) + 8, y: ys(D.v[n - 1]) + 4, class: 'endl'}); t.textContent = fmt(D.v[n - 1]); }
+    cx = el('line', {y1: pad.t, y2: pad.t + ih, class: 'cx', visibility: 'hidden'});
+    pt = el('circle', {r: 4.5, class: 'pt', visibility: 'hidden'});
+  }
+  function show(i, ev) {
+    idx = Math.max(0, Math.min(n - 1, i));
+    const x = xs(idx), y = ys(D.v[idx]);
+    cx.setAttribute('x1', x); cx.setAttribute('x2', x); cx.setAttribute('visibility', 'visible');
+    pt.setAttribute('cx', x); pt.setAttribute('cy', y); pt.setAttribute('visibility', 'visible');
+    const d = D.d[idx];
+    tip.innerHTML = `<strong>${d.slice(0, 4)}年${+d.slice(5, 7)}月${+d.slice(8, 10)}日まで</strong>積み上げ ${fmt(D.v[idx])}`;
+    tip.style.display = 'block';
+    const r = svg.getBoundingClientRect();
+    const px = ev && ev.clientX != null ? ev.clientX : r.left + x;
+    const py = r.top + y;
+    const tw = tip.offsetWidth, th = tip.offsetHeight;
+    let L = px + 14; if (L + tw > window.innerWidth - 8) L = px - tw - 14;
+    tip.style.left = Math.max(8, L) + 'px';
+    tip.style.top = Math.max(8, Math.min(window.innerHeight - th - 8, py - th - 10)) + 'px';
+  }
+  function hide() { tip.style.display = 'none'; if (cx) { cx.setAttribute('visibility', 'hidden'); pt.setAttribute('visibility', 'hidden'); } }
+  svg.addEventListener('pointermove', ev => {
+    const r = svg.getBoundingClientRect();
+    const iw = W - pad.l - pad.r;
+    show(Math.round(((ev.clientX - r.left - pad.l) / iw) * (n - 1)), ev);
+  });
+  svg.addEventListener('pointerleave', hide);
+  svg.addEventListener('blur', hide);
+  svg.addEventListener('keydown', ev => {
+    const s = ev.shiftKey ? 30 : 7;
+    if (ev.key === 'ArrowRight') { show(idx + s); ev.preventDefault(); }
+    else if (ev.key === 'ArrowLeft') { show(idx - s); ev.preventDefault(); }
+    else if (ev.key === 'Escape') hide();
+  });
+  svg.addEventListener('focus', () => show(idx));
+  draw();
+  let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(draw, 120); });
+})();
+</script>

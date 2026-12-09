@@ -661,8 +661,10 @@ def run(slot, now, mk, rows, fx, fx_src, stale_note):
         lines.append("■ きょうの昼・夜（条件は朝に決まる。向きと値段はその時刻に送る）")
         lines += plan
     if any(o["kind"] == 1 for o in os_):
-        lines.append("逆指値は上下を別々に置く。もう値段が抜けていたら成行で入る（損切り・利確の値段はそのまま）。")
-    lines.append("決済はあすの朝8:15。" + ("" if slot == "morning" else "約定しなかった逆指値は期限で取り消す。"))
+        both = any(o["kind"] == 1 and "one" not in next(q for q in PICKS if q["no"] == o["no"]) for o in os_)
+        lines.append(("逆指値は上下を別々に置く。" if both else "") + "もう値段が抜けていたら成行で入る（損切り・利確の値段はそのまま）。"
+                     "約定しなかった逆指値は期限で取り消す。")
+    lines.append("決済はあすの朝8:15。")
     if stale_note:
         lines.append(stale_note)
     lines.append(f"ATR：ETH {mk.U['ETH']['atr'][b // 288]:,.1f}・SOL {mk.U['SOL']['atr'][b // 288]:,.2f}ドル／値段はBinance（Vantageとは少しずれます）")
