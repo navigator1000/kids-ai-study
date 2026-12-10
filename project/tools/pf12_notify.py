@@ -7,6 +7,8 @@
   ・量は1つにつき0.01ロット。同じ注文が重なったら（2・5・6番）足す。
   ・決済は翌朝8:15。逆指値は置いてから4時間（22:30だけ3時間15分）で取り消す。
   ・損切り・利確は入った値段から ATR×倍（ATR は UTC の日足の14日平均。検証と同じ）。損切りを先に見る。利確は次の足から。
+  ・通知が時刻より15分以上遅れた時（作業環境の使用量の上限などで）は、成行と、もう値段が抜けた・期限の過ぎた逆指値を
+    見送る（記録の状態も「見送り」）。まだ値段が届いていない逆指値は、そのまま置けば検証と同じになるので出す。
 データ:
   ・値段・出来高は Binance の現物の5分足（ETHUSDT・SOLUSDT・BTCUSDT、data-api.binance.vision）。検証と同じ。
   ・DVOL は Deribit（www.deribit.com）。
@@ -48,6 +50,7 @@ SH = 280                                   # 日本時間8時20分＝UTC23時20�
 EXIT, EXIT0 = 279, 240                     # 決済は8時15分。逆指値を置いておく長さは元の決済（5時）で決まる
 SLOTS = {"morning": 280, "noon": 42, "night": 162}
 SLOT_JP = {"morning": "朝8:20", "noon": "昼12:30", "night": "夜22:30"}
+LATE = pd.Timedelta(minutes=15)            # 通知がこれより遅れたら、成行と、もう値段が抜けた逆指値は見送る
 COINS = ("ETH", "SOL")
 COST = {"ETH": 0.0005, "SOL": 0.001}
 SWAP = {"ETH": 0.35 / 360, "SOL": 0.116667 / 360}
@@ -608,6 +611,37 @@ def order_text(grp, now_px):
     return [f"{nos} {o['coin']} {sjp(sd)}の逆指値 {px(e)} {lot}{mark}", f"　損切り {px(e - sd * slw)}{tp}"]
 
 
+def late_split(mk, os_, now):
+    """通知が遅れた時に、まだ出せる注文（値段が届いていない逆指値）と、見送る注文（成行・もう値段が抜けた逆指値・期限の過ぎた逆指値）に分ける。
+    値段が抜けたかは、時刻の足から now の足まで（逆指値を置いておく間だけ）の高値・安値で見る（simulate の約定と同じ見方）。"""
+    keep, drop = [], []
+    nb = int((now - mk.d0) // B5)
+    for o in os_:
+        if o["kind"] == 0:
+            drop.append((o, "成行の時刻を過ぎた"))
+            continue
+        if now >= mk.bar_time(o["b"] + o["watch"]):
+            drop.append((o, "逆指値の期限を過ぎた"))
+            continue
+        F = mk.F[o["coin"]]
+        e = min(nb, mk.real[o["coin"]], o["b"] + o["watch"] - 1, o["last"] - 2)
+        seg = slice(o["b"], e + 1)
+        hit = e >= o["b"] and (np.max(F["H"][seg]) >= o["level"] if o["side"] > 0 else np.min(F["L"][seg]) <= o["level"])
+        if hit:
+            drop.append((o, "もう値段が抜けた"))
+        else:
+            keep.append(o)
+    return keep, drop
+
+
+def order_row(mk, o, day, slot, now, fx):
+    x = mk.bar_time(o["b"] + o["watch"]) if o["kind"] == 1 else mk.bar_time(o["b"] + 1)
+    return {"注文ID": f"{day} {o['no']}番 {sjp(o['side'])}", "日": day, "時刻": SLOT_JP[slot][1:], "番号": o["no"], "銘柄": o["coin"],
+            "注文": "成行" if o["kind"] == 0 else "逆指値", "向き": sjp(o["side"]), "逆指値": f"{o['level']:.4f}" if o["kind"] == 1 else "",
+            "ATR": f"{o['A']:.4f}", "損切りATR倍": f"{o['slk']:g}", "利確ATR倍": f"{o['tpk']:g}", "ロット": "0.01", "通知（日本時間）": jst(now),
+            "受付の終わり（日本時間）": jst(x), "決済の時刻（日本時間）": jst(mk.bar_time(o["last"])), "状態": "待ち", "ドル円": f"{fx:.2f}"}
+
+
 def run(slot, now, mk, rows, fx, fx_src, stale_note):
     T = slot_time(now, slot)
     b = int(round((T - mk.d0) / B5))
@@ -616,10 +650,16 @@ def run(slot, now, mk, rows, fx, fx_src, stale_note):
     if any(r["日"] == day and r["時刻"] == {"morning": "8:20", "noon": "12:30", "night": "22:30"}[slot] for r in rows):
         return "dup", rows
     os_, skip = mk.orders(c, slot)
+    late, late_m = now - T >= LATE, int((now - T).total_seconds() // 60)
+    drop = []
+    if late:
+        os_, drop = late_split(mk, os_, now)
     now_px = {a: float(mk.F[a]["C"][mk.real[a]]) for a in COINS}
     tj = T + JST
     head = f"【12個の注文 {tj.month}/{tj.day}({WD[tj.dayofweek]}) {SLOT_JP[slot]}】"
     lines = [head]
+    if late:
+        lines.append(f"※ この通知は{late_m}分遅れました。成行と、通知までに値段が抜けた逆指値・期限の過ぎた逆指値は見送る（記録も見送り）。")
     if slot == "morning":
         lines.append("8:15の決済がまだなら今決済し、残っている予約注文を取り消す。")
     grps = group_orders(os_)
@@ -636,6 +676,8 @@ def run(slot, now, mk, rows, fx, fx_src, stale_note):
         lines.append(f"■ {SLOT_JP[slot][1:]}の注文はなし")
     if skip:
         lines.append("なし：" + "・".join(f"{n}番（{w}）" for n, w in skip))
+    if drop:
+        lines.append("見送り：" + "・".join(f"{o['no']}番 {o['coin']} {sjp(o['side'])}（{w}）" for o, w in drop))
     if slot == "morning":
         plan = []
         for s2 in ("noon", "night"):
@@ -661,8 +703,12 @@ def run(slot, now, mk, rows, fx, fx_src, stale_note):
         lines.append("■ きょうの昼・夜（条件は朝に決まる。向きと値段はその時刻に送る）")
         lines += plan
     if any(o["kind"] == 1 for o in os_):
-        both = any(o["kind"] == 1 and "one" not in next(q for q in PICKS if q["no"] == o["no"]) for o in os_)
-        lines.append(("逆指値は上下を別々に置く。" if both else "") + "もう値段が抜けていたら成行で入る（損切り・利確の値段はそのまま）。"
+        sides = {}
+        for o in os_:
+            if o["kind"] == 1:
+                sides.setdefault(o["no"], set()).add(o["side"])
+        both = any(len(v) == 2 for v in sides.values())      # 上下の両方が残っている番号があるか
+        lines.append(("逆指値は上下を別々に置く。" if both else "") + ("置く前に" if late else "もう") + "値段が抜けていたら成行で入る（損切り・利確の値段はそのまま）。"
                      "約定しなかった逆指値は期限で取り消す。")
     lines.append("決済はあすの朝8:15。")
     if stale_note:
@@ -678,12 +724,9 @@ def run(slot, now, mk, rows, fx, fx_src, stale_note):
                  if st else "記録：これから（0.01ロットで数える）")
     text = "\n".join(lines)
     for o in os_:
-        x = mk.bar_time(o["b"] + o["watch"]) if o["kind"] == 1 else mk.bar_time(o["b"] + 1)
-        rows.append({"注文ID": f"{day} {o['no']}番 {sjp(o['side'])}", "日": day, "時刻": SLOT_JP[slot][1:], "番号": o["no"], "銘柄": o["coin"],
-                     "注文": "成行" if o["kind"] == 0 else "逆指値", "向き": sjp(o["side"]), "逆指値": f"{o['level']:.4f}" if o["kind"] == 1 else "",
-                     "ATR": f"{o['A']:.4f}", "損切りATR倍": f"{o['slk']:g}", "利確ATR倍": f"{o['tpk']:g}", "ロット": "0.01", "通知（日本時間）": jst(now),
-                     "受付の終わり（日本時間）": jst(x), "決済の時刻（日本時間）": jst(mk.bar_time(o["last"])), "状態": "待ち", "ドル円": f"{fx:.2f}",
-                     "メモ": stale_note if (o["no"] in (1, 4, 7, 8) and stale_note) else ""})
+        rows.append({**order_row(mk, o, day, slot, now, fx), "メモ": stale_note if (o["no"] in (1, 4, 7, 8) and stale_note) else ""})
+    for o, w in drop:
+        rows.append({**order_row(mk, o, day, slot, now, fx), "ロット": "0", "状態": "見送り", "メモ": f"通知が{late_m}分遅れたので見送り（{w}）"})
     for n, w in skip:
         p = next(q for q in PICKS if q["no"] == n)
         rows.append({"注文ID": f"{day} {n}番", "日": day, "時刻": SLOT_JP[slot][1:], "番号": n, "銘柄": p["coin"], "ロット": "0",
