@@ -16,6 +16,7 @@
 import os
 import sys
 import time
+import zlib
 
 import numpy as np
 import pandas as pd
@@ -312,7 +313,7 @@ def grid(K=4):
             t0 = time.time()
             d = prep(sym, tf)
             n = len(d["o"])
-            rng = np.random.default_rng(abs(hash((sym, tf))) % 2 ** 32)
+            rng = np.random.default_rng(zlib.crc32(f"{sym}{tf}".encode()))
             shifts = [0] + [int(rng.integers(int(0.1 * n), int(0.9 * n))) for _ in range(K)]
             rows = []
             for N in range(1, 5):
