@@ -28,7 +28,7 @@ import rank_lab as RK  # noqa: E402
 
 RES = os.path.join(HERE, "..", "research")
 OUT = os.path.join(RES, "s1_honest")
-COSTS = {"見た値": VB.COSTS["見た値"], "想定": VB.COSTS["想定"]}
+COSTS = {"見た値": RK.COST["見た値"], "想定": RK.COST["想定"]}   # 見た値は research/spread_obs.csv の平均
 SETS = {"ETHだけ": ("ETH",), "BTCとETH": ("BTC", "ETH")}
 KS = (1, 3, 5, 10)
 NNULL = 200
@@ -253,7 +253,8 @@ def record(cache):
     from registry import metrics_row, record as rec
     with open(os.path.join(RK.tmp(cache), "s1_daily.pkl"), "rb") as f:
         daily = pickle.load(f)
-    ctxt = {"想定": "往復 BTC・ETH 0.05%", "見た値": "往復 BTC・ETH 0.169%（ETH は本人がアプリで見た値、BTC は ETH と同じ割合と仮定）"}
+    c = RK.COST["見た値"]
+    ctxt = {"想定": "往復 BTC・ETH 0.05%", "見た値": f"往復 BTC {100 * c['BTC']:.3f}%・ETH {100 * c['ETH']:.3f}%（本人がアプリで見た買値と売値の差の平均）"}
     for cn, sn, K in (("想定", "ETHだけ", 3), ("見た値", "ETHだけ", 3), ("想定", "BTCとETH", 10), ("見た値", "BTCとETH", 10)):
         dl, tpy, r = daily[(cn, sn, K)]
         memo = (f"値幅ブレイク（毎日9時に始値±k×前の日の値幅へ逆指値、翌朝9時に決済）の設定に、前の候補の工夫（向きを BTC の平均で見る・"

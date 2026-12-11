@@ -18,6 +18,11 @@
 .rk-seg button{font:inherit;font-size:var(--cds-font-size-caption);padding:8px 12px;min-height:40px;border:0;background:transparent;color:var(--color-fg-muted);cursor:pointer}
 .rk-seg button[aria-pressed=true]{background:var(--color-panel);color:var(--color-fg);font-weight:var(--cds-font-weight-medium)}
 .rk-seg button+button{border-left:1px solid var(--color-border-line)}
+.rk-budget{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.rk-seglabel{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.rk-seg button{white-space:nowrap}
+@media (max-width:480px){.rk-budget .rk-seg button{padding:8px 9px}}
+.rk-empty{color:var(--color-fg-muted);text-align:center;padding:16px}
 .rk-costnote{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);margin:0}
 .rk-card{background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:var(--cds-pad-lg)}
 .rk-wrap{overflow-x:auto;min-height:200px}
@@ -56,13 +61,23 @@
 <div class="rk">
   <header id="rk-head">
     <h1>手法ランキング</h1>
-    <p class="rk-lede" id="rk-finding">いまの1位は <b data-draw="lede-top">—</b>（安定度 <b data-draw="lede-stab">—</b>）。★（優秀）は <b data-draw="lede-star">—</b> 個。12個の作り方は <b data-draw="lede-pf12">—</b> 位で、今の12個（参考）は安定度 <b data-draw="lede-ref">—</b> です。</p>
+    <p class="rk-lede" id="rk-finding">いまの1位は <b data-draw="lede-top">—</b>（安定度 <b data-draw="lede-stab">—</b>）。★（優秀）は <b data-draw="lede-star">—</b> 個。12個の作り方は <b data-draw="lede-pf12">—</b> 位で、今の12個（参考）は安定度 <b data-draw="lede-ref">—</b> です。<span data-draw="lede-budget"></span></p>
   </header>
 
   <div class="rk-controls" id="rk-controls">
     <div class="rk-seg" role="group" aria-label="コスト">
       <button type="button" data-cost="見た値" aria-pressed="true">実際のスプレッド（見た値）</button>
       <button type="button" data-cost="想定" aria-pressed="false">想定のコスト</button>
+    </div>
+    <div class="rk-budget">
+      <span class="rk-seglabel" id="rk-budget-label">始める資金（この金額まで）</span>
+      <div class="rk-seg" role="group" aria-labelledby="rk-budget-label">
+        <button type="button" data-budget="" aria-pressed="true">すべて</button>
+        <button type="button" data-budget="100" aria-pressed="false">100万円</button>
+        <button type="button" data-budget="50" aria-pressed="false">50万円</button>
+        <button type="button" data-budget="30" aria-pressed="false">30万円</button>
+        <button type="button" data-budget="10" aria-pressed="false">10万円</button>
+      </div>
     </div>
     <select class="dash-select" id="rk-sort" aria-label="並べ方">
       <option value="rank">安定度の順（順位）</option>
@@ -73,8 +88,7 @@
       <option value="few">取引の少ない順</option>
     </select>
   </div>
-  <p class="rk-costnote" data-costnote="見た値">コストは Vantage のアプリで見た買値と売値の差：ETH 0.169%、SOL 0.929%、BTC は ETH と同じ割合と仮定（どれも往復）。</p>
-  <p class="rk-costnote" data-costnote="想定" hidden>コストは前から使っている想定：BTC・ETH 0.05%、SOL 0.10%（往復）。</p>
+  <p class="rk-costnote">コスト：<span data-draw="costnote">—</span>。始める資金は、選んだ設定をそれぞれ0.01ロットで回した時に、1回の値動きの目安（ATR1本分）が資金の0.5%になる金額（選ぶ数が多いほど大きい）。</p>
 
   <section class="rk-card" id="rk-table" data-embeddable>
     <h2>2023年6月〜2026年11月の成績で並べた順位</h2>
@@ -141,7 +155,8 @@
 </div>
 
 <script>
-window.rk = window.rk || {cost: '見た値', sort: 'rank', all: false};
+window.rk = window.rk || {cost: '見た値', sort: 'rank', all: false, budget: 0};
+window.rk.inBudget = (r) => !window.rk.budget || (r['資金の目安'] != null && r['資金の目安'] <= window.rk.budget);
 dash.calc('star_count', {
   inputs: ['ranking'],
   title: '★の数',
@@ -185,6 +200,21 @@ dash.calc('star_count', {
   dash.draw('lede-ref', (el) => {
     const r = rowOf((x) => x.id === 'REF-PF12');
     el.replaceChildren(r ? span('ranking', '安定度', 'key=' + enc(r.key), r['安定度'].toFixed(2)) : '—');
+  });
+  dash.draw('lede-budget', (el) => {
+    const B = window.rk.budget, R = dash.data('ranking');
+    if (!B || R.status !== 'ok') { el.replaceChildren(); return; }
+    const r = R.data.filter((x) => x['コスト'] === window.rk.cost && x['順位'] !== '参考' && window.rk.inBudget(x))
+      .sort((a, b) => Number(a['順位']) - Number(b['順位']))[0];
+    if (!r) { el.replaceChildren(B + '万円までで始められる手法はありません。'); return; }
+    const k = 'key=' + enc(r.key);
+    el.replaceChildren(B + '万円までで始められる中の1位は「', span('ranking', '名前', k, r['名前']), '・', span('ranking', '銘柄', k, r['銘柄']),
+      '」（', span('ranking', '判定', k, r['判定']), '、安定度 ', span('ranking', '安定度', k, r['安定度'].toFixed(2)),
+      '、始める資金 ', span('ranking', '資金の目安', k, String(r['資金の目安'])), '万円）。');
+  });
+  dash.draw('costnote', (el) => {
+    const r = rowOf(() => true);
+    el.replaceChildren(r ? span('ranking', 'コストの中身', 'key=' + enc(r.key), r['コストの中身']) : '—');
   });
 }
 </script>
@@ -235,7 +265,11 @@ dash.calc('star_count', {
       return;
     }
     const byKey = d3.group(M.status === 'ok' ? M.data : [], (m) => m.key);
-    const rows = R.data.filter((r) => r['コスト'] === window.rk.cost).sort(SORT[window.rk.sort] || SORT.rank);
+    const rows = R.data.filter((r) => r['コスト'] === window.rk.cost && window.rk.inBudget(r)).sort(SORT[window.rk.sort] || SORT.rank);
+    if (!rows.length) {
+      const c = tb.insertRow().insertCell(); c.colSpan = tb.closest('table').tHead.rows[0].cells.length;
+      c.className = 'rk-empty'; c.textContent = 'この資金で始められる手法はありません';
+    }
     let shown = 0;
     for (const r of rows) {
       const isRef = r['順位'] === '参考';
@@ -287,7 +321,7 @@ dash.calc('star_count', {
     }
     el.replaceChildren();
     const rows = R.data.filter((r) => r['コスト'] === window.rk.cost);
-    const hon = rows.filter((r) => r['順位'] !== '参考').sort((a, b) => Number(a['順位']) - Number(b['順位']));
+    const hon = rows.filter((r) => r['順位'] !== '参考' && window.rk.inBudget(r)).sort((a, b) => Number(a['順位']) - Number(b['順位']));
     const pick = hon.slice(0, 2);
     for (const id of ['PF12-WF', 'REF-PF12']) { const r = rows.find((x) => x.id === id); if (r && !pick.includes(r)) pick.push(r); }
     for (const r of hon) { if (pick.length >= 4) break; if (!pick.includes(r)) pick.splice(pick.length - 2, 0, r); }
@@ -349,13 +383,24 @@ dash.calc('star_count', {
 
 <script>
 {
-  const redraw = () => ['rk-rows', 'rk-chart', 'lede-top', 'lede-stab', 'lede-star', 'lede-pf12', 'lede-ref'].forEach((n) => dash.draw(n));
+  const redraw = () => ['rk-rows', 'rk-chart', 'lede-top', 'lede-stab', 'lede-star', 'lede-pf12', 'lede-ref', 'lede-budget', 'costnote'].forEach((n) => dash.draw(n));
+  const syncMore = () => {
+    const R = dash.data('ranking');
+    const n = R.status === 'ok' ? R.data.filter((r) => r['コスト'] === window.rk.cost && r['順位'] !== '参考' && window.rk.inBudget(r)).length : 0;
+    document.querySelectorAll('#rk-more').forEach((b) => { b.hidden = n <= 20; });
+  };
+  document.querySelectorAll('.rk-seg button[data-budget]').forEach((b) => {
+    b.addEventListener('click', () => {
+      window.rk.budget = Number(b.dataset.budget) || 0;
+      document.querySelectorAll('.rk-seg button[data-budget]').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
+      syncMore(); redraw();
+    });
+  });
   document.querySelectorAll('.rk-seg button[data-cost]').forEach((b) => {
     b.addEventListener('click', () => {
       window.rk.cost = b.dataset.cost;
       document.querySelectorAll('.rk-seg button[data-cost]').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
-      document.querySelectorAll('[data-costnote]').forEach((p) => { p.hidden = p.dataset.costnote !== window.rk.cost; });
-      redraw();
+      syncMore(); redraw();
     });
   });
   document.querySelectorAll('#rk-sort').forEach((s) => s.addEventListener('change', () => { window.rk.sort = s.value; dash.draw('rk-rows'); }));
@@ -364,10 +409,6 @@ dash.calc('star_count', {
     b.querySelectorAll('[data-more]').forEach((s) => { s.hidden = (s.dataset.more === 'show') === window.rk.all; });
     dash.draw('rk-rows');
   }));
-  dash.onData(() => {
-    const R = dash.data('ranking');
-    const n = R.status === 'ok' ? R.data.filter((r) => r['コスト'] === window.rk.cost && r['順位'] !== '参考').length : 0;
-    document.querySelectorAll('#rk-more').forEach((b) => { b.hidden = n <= 20; });
-  });
+  dash.onData(syncMore);
 }
 </script>

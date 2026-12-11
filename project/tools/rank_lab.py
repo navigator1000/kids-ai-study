@@ -3,7 +3,7 @@
 みんな同じ決まりで比べる：
   ・比べる期間：2023年6月〜2026年11月（42か月）。12個の作り方を正直に確かめられるのがこの期間からなので、全部そろえる。
   ・選ぶのは、その時点より前のデータだけ（後から良かったものを選ばない）。後から選んだものは「参考」で、順位はつけない。
-  ・コスト（往復）：「見た値」＝Vantage のアプリで見た買値と売値の差（ETH 0.169%、SOL 0.929%、BTC は ETH と同じ割合と仮定）、
+  ・コスト（往復）：「見た値」＝Vantage のアプリで見た買値と売値の差の平均（research/spread_obs.csv、spread_obs.py）、
                     「想定」＝BTC・ETH 0.05%、SOL 0.10%。選ぶところから、そのコストで計算し直す。
   ・1R＝資金の0.5%（単利）。重み w の注文は 0.5%×w。
   ・順位は「比べる期間の安定度」（月ごとの損益の平均÷ばらつき×√12）の高い順。
@@ -37,7 +37,9 @@ MONTHS = pd.period_range(W0, W1, freq="M")
 LONG = pd.period_range("2019-01", W1, freq="M")
 YRS = len(MONTHS) / 12
 HALF = 19                     # 前半 2023-06〜2024-12、後半 2025-01〜2026-11
-COST = {"見た値": dict(BTC=0.00169, ETH=0.00169, SOL=0.00929), "想定": dict(BTC=0.0005, ETH=0.0005, SOL=0.0010)}
+import spread_obs as SO  # noqa: E402
+COST = {"見た値": SO.observed(), "想定": dict(BTC=0.0005, ETH=0.0005, SOL=0.0010)}   # 見た値は research/spread_obs.csv の平均
+COSTTXT = {"見た値": SO.describe(), "想定": "BTC・ETH 0.05%・SOL 0.10%（前から使っている想定、往復）"}
 LOT = dict(BTC=1.0, ETH=1.0, SOL=10.0)   # 1ロットの枚数（0.01ロット＝BTC 0.01枚、ETH 0.01枚、SOL 0.1枚）
 USDJPY = 154.1
 RISK = 0.005
@@ -131,12 +133,12 @@ def part_rb(cache):
     import wf_lab as WL
     F = {a: VB.feats(VB.load(cache, a)) for a in VB.COINS}
     ST = VB.settings()
-    VW = pd.read_csv(os.path.join(RES, "better12", "vb_wf.csv"))
+    VW = pd.DataFrame(VB.wf_rows(F, ST, COST)[0])     # ★の確かめの数字も、いまのコストで計算し直す
     yen = {a: yen_r(pd.Series(F[a]["atr"]).dropna().iloc[-1], a) for a in VB.COINS}
     nm = {"ETHだけ": ("ETH", "ETH"), "BTCとETH": ("BE", "BTC・ETH"), "3銘柄": ("3C", "BTC・ETH・SOL")}
     rows, months, keep = [], {}, {}
     for cn in COST:
-        cost = VB.COSTS[cn]
+        cost = COST[cn]
         Rm = {a: np.array([VB.one(F[a], st, cost[a])[0] for st in ST]) for a in VB.COINS}
         memo = {}
         for sn, coins in VB.SETS.items():
@@ -202,11 +204,26 @@ def chart_trades(CL, libs, key, sym, cost):
     return pd.DatetimeIndex(tt), np.asarray(RA, float)
 
 
+def obs_grid(CL, WL):
+    """見た値のコストでのチャートの形の総当たり（ずらしなし）。コストが変わると別の場所に作り直す（約20秒）。"""
+    c = COST["見た値"]
+    sub = os.path.join(WL.OUT, "spread_obs_" + "_".join(f"{c[a] * 1e6:.0f}" for a in ("BTC", "ETH", "SOL")))
+    base, old = WL.OUT, dict(CL.COST)
+    try:
+        WL.OUT = sub
+        CL.COST.update(c)
+        WL.grid("1", "0")
+    finally:
+        WL.OUT = base
+        CL.COST.update(old)
+    return sub
+
+
 def part_chart(cache):
     import chart_lab as CL
     import wf_lab as WL
     base, old = WL.OUT, dict(CL.COST)
-    scen = {"想定": base, "見た値": os.path.join(base, "spread2")}
+    scen = {"想定": base, "見た値": obs_grid(CL, WL)}
     sets = {"3銘柄": ("3C", ("BTC", "ETH", "SOL"), "BTC・ETH・SOL"), "BTCとETH": ("BE", ("BTC", "ETH"), "BTC・ETH"),
             "ETHだけ": ("ETH", ("ETH",), "ETH"), "BTCだけ": ("BTC", ("BTC",), "BTC")}
     SM = pd.read_csv(os.path.join(base, "wf_summary.csv"))
@@ -385,8 +402,7 @@ def build(cache=None):
     hist = pd.read_csv(os.path.join(OUT, "history.csv"))
     first = E["追加日"].min()
     data = dict(updated=str(hist["日付"].iloc[-1]), window=f"{W0.year}年{W0.month}月〜{W1.year}年{W1.month}月",
-                costs={"見た値": "ETH 0.169%・SOL 0.929%・BTC 0.169%（Vantage のアプリで見た買値と売値の差。BTC は ETH と同じ割合と仮定）",
-                       "想定": "BTC・ETH 0.05%・SOL 0.10%"}, history=hist.to_dict("records"))
+                costs=COSTTXT, history=hist.to_dict("records"))
     dash_files(R, M, E, hist)
     write_md(R, data)
     pd.set_option("display.width", 250)
@@ -409,7 +425,8 @@ def dash_files(R, M, E, hist):
                      "年の取引回数": r2(r["年の取引回数"], 0), "勝率": r2(r["勝率"], 0), "最大の落ち込み": r2(r["最大の落ち込み"], 1),
                      "年": r2(r["年"], 1), "プラスの月": r2(r["プラスの月"], 0), "コスト2倍": r2(r["コスト2倍"]), "2019年から": r2(r["2019年から"]),
                      "資金の目安": r2(r["必要な資金"] / 10000, 1 if r["必要な資金"] < 1e6 else 0), "★の確かめ": None if pd.isna(r["★の確かめ"]) else r["★の確かめ"],
-                     "メモ": r["メモ"], "追加日": r["追加日"], "新しい": bool(last > first and r["追加日"] == last)})
+                     "メモ": r["メモ"], "追加日": r["追加日"], "新しい": bool(last > first and r["追加日"] == last),
+                     "コストの中身": COSTTXT[r["コスト"]]})
     code = open(os.path.abspath(__file__), encoding="utf-8").read()
     meta = [{"label": "rank_lab.py", "value": code, "type": "code", "lang": "python"},
             {"label": "Input", "value": "値幅ブレイク：vb_lab.py（日足）、チャートの形：wf_lab.py・chart_lab.py（約6万通りの月の表）、"

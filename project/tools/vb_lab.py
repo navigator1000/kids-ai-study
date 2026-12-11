@@ -128,12 +128,10 @@ def walk_cnt(pk, N, K):
     return float(np.mean(tot))
 
 
-def run(cache):
-    os.makedirs(OUT, exist_ok=True)
-    F = {a: feats(load(cache, a)) for a in COINS}
-    ST = settings()
+def wf_rows(F, ST, costs):
+    """コストごとに、毎年選び直す形の成績と★の確かめの数字（ニセ200回・コスト2倍）を出す。rank_lab からも使う。"""
     rows, picks, months = [], [], {}
-    for cn, cost in COSTS.items():
+    for cn, cost in costs.items():
         real = {a: [one(F[a], st, cost[a]) for st in ST] for a in COINS}
         dbl = {a: np.array([one(F[a], st, 2 * cost[a])[0] for st in ST]) for a in COINS}
         nul = {a: null_arr(F[a], a, ST, cost[a]) for a in COINS}
@@ -172,6 +170,14 @@ def run(cache):
             if fx is not None:
                 rows.append(dict(コスト=cn, 銘柄=sn, 選ぶ数=-1, **WL._row(fx), 安定度_2023年6月から=stab(fx[W0 - 24:])))
         print(cn, "おわり", flush=True)
+    return rows, picks, months
+
+
+def run(cache):
+    os.makedirs(OUT, exist_ok=True)
+    F = {a: feats(load(cache, a)) for a in COINS}
+    ST = settings()
+    rows, picks, months = wf_rows(F, ST, COSTS)
     D = pd.DataFrame(rows)
     D["形"] = D["選ぶ数"].map(lambda k: "設定を全部同じ重み（選ばない）" if k == 0 else "A01そのまま（k0.8・5日平均・買い＋売り×0.5）" if k == -1 else f"毎年選び直す・上位{k}個")
     D.to_csv(os.path.join(OUT, "vb_wf.csv"), index=False)
