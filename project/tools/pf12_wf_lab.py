@@ -167,5 +167,87 @@ def compare(cache):
     print(pd.DataFrame(blk).round(2).to_string())
 
 
+def combo(cache):
+    """選び直す12個の作り方と、毎年選び直す形（上位10個）を揺れをそろえて半々にした形を、コスト2倍とニセでも見る。
+    重みはコスト1倍の月の揺れで決め、コスト2倍でも同じ重みを使う。ニセは、ニセの12個の作り方＋本物の毎年選び直す形。"""
+    import wf_lab as WL
+    with open(os.path.join(work(cache), "trades.pkl"), "rb") as f:
+        T = pickle.load(f)["trades"]
+    G, M = WL.load("grid")
+    g = WL.basket(G, M)
+    keys, z = g.index.get_level_values(0), g.index.get_level_values(1)
+    real = pd.DataFrame(g.values[z == 0], index=keys[z == 0])
+    G2, M2 = WL.load("grid_c2")
+    r2 = WL.basket(G2, M2)
+    R2 = pd.DataFrame(r2.values, index=r2.index.get_level_values(0)).reindex(real.index).values
+    x, pk = WL.walk(real.values, 10)
+    x2 = np.full(len(x), np.nan)
+    for b, top in pk.items():
+        e = min(b + 12, WL.M1)
+        x2[b - 24:e - 24] = R2[top, b:e].mean(axis=0) if len(top) else 0.0
+    idx = pd.period_range("2019-01", periods=len(x), freq="M")
+    w1, w2 = pd.Series(x, idx).reindex(months()), pd.Series(x2, idx).reindex(months())
+    W = pd.read_csv(os.path.join(RES, "walk_forward", "wf_months.csv"), index_col=0)
+    assert np.allclose(W["全部_上位10"].values[-len(months()):], w1.values, atol=1e-3), "wf_months と合わない"
+    m1, m2 = monthly(T[T.run == 0]), monthly(T[T.run == 0], "R2")
+    sa, sb = m1.std(ddof=1), w1.std(ddof=1)
+    c1, c2 = (m1 / sa + w1 / sb) / 2 * sb, (m2 / sa + w2 / sb) / 2 * sb
+    nl = []
+    for j in sorted(T.run.unique()):
+        if j:
+            mj = monthly(T[T.run == j])
+            nl.append(stab((mj / mj.std(ddof=1) + w1 / sb) / 2))
+    nl = np.array(nl)
+    rows = [dict(形="毎年選び直す形・上位10個（同じ月）", **summ(w1), コスト2倍=stab(w2)),
+            dict(形="選び直す12個の作り方（同じ月）", **{k: v for k, v in summ(m1, T[T.run == 0]).items() if k in ("安定度", "前半", "後半", "年", "落ち込み", "プラスの月", "コスト2倍")}),
+            dict(形="2つを揺れをそろえて半々", **summ(c1), コスト2倍=stab(c2)),
+            dict(形="ニセの12個の作り方＋毎年選び直す形（20回の中央値）", 安定度=float(np.median(nl))),
+            dict(形="ニセの12個の作り方＋毎年選び直す形（20回の95%点）", 安定度=float(np.quantile(nl, 0.95))),
+            dict(形="（ニセが本物以上だった回数）", 安定度=int((nl >= stab(c1)).sum())),
+            dict(形="（12個の作り方の部分の大きさ：1R＝資金の何%か）", 安定度=float(0.5 * sb / sa))]
+    C = pd.DataFrame(rows)
+    C.to_csv(os.path.join(OUT, "combo.csv"), index=False)
+    pd.set_option("display.width", 250)
+    print(C.round(2).to_string())
+
+
+def record_rows(cache):
+    """results.csv に2行（選び直す12個の作り方・毎年選び直す形と半々）。毎日の損益は決済の日で数える。"""
+    from registry import metrics_row, record
+    import wf_lab as WL
+    with open(os.path.join(work(cache), "trades.pkl"), "rb") as f:
+        T = pickle.load(f)["trades"]
+    t = T[T.run == 0]
+    t0, t1 = P1.span((TS[0],))[0], P1.span((TS[-1],))[1]
+    days = pd.date_range(t0.normalize(), (t1 - P1.DAY).normalize(), freq="D")
+    d12 = (t.assign(d=pd.to_datetime(t.tx).dt.normalize()).groupby("d").R.sum() * 0.5).reindex(days, fill_value=0.0)
+    tpy12 = len(t) / (len(days) / 365.25)
+    C = pd.read_csv(os.path.join(OUT, "compare.csv")).set_index("形")
+    X = pd.read_csv(os.path.join(OUT, "combo.csv")).set_index("形")
+    r, n50, n95 = C.iloc[0], C.iloc[1], C.iloc[2]
+    grp, pid = "12個の作り方の正直な確かめ", "PW"
+    cost = "Vantage CFD（往復 ETH 0.05%・SOL 0.10%、買いはスワップも引く）"
+    memo = (f"pf_search の基準3＋落ち込みの小さい12個を、期間を10に分けたブロックの t−1 番目までだけで選び、ブロック t（4〜9）で使う。"
+            f"2023年6月〜2026年11月の月の安定度{r['安定度']:.2f}（前半{r['前半']:.2f}・後半{r['後半']:.2f}）、PF{r['PF']:.2f}、年{r['年のR']:.1f}R、1日{r['一日の回数']:.2f}回。"
+            f"ニセの条件20回は中央値{n50['安定度']:.2f}・95%点{n95['安定度']:.2f}（本物以上は0回）。コスト2倍で{r['コスト2倍']:.2f}。"
+            f"同じ月で、毎年選び直す形（上位10個）は{C.loc['毎年選び直す形・上位10個（前回の★）', '安定度']:.2f}、固定した12個（後から選んだもの）は{C.loc['固定した12個（参考：6年分を見てから選んだもの）', '安定度']:.2f}。")
+    record(グループ=grp, 計画ID=pid, 名前="12個の作り方を、その時点までのデータで約7か月ごとに選び直す", 銘柄="ETH・SOL",
+           時間足="5分足（決まった時刻の注文・1時間足の出来事）", コストの前提=cost, **{"1回の量": "選んだ12個それぞれ、1R＝資金の0.5%"}, メモ=memo, **metrics_row(d12, tpy12))
+    dw, tpyw = WL.wf_daily(10, False)
+    dw = dw.reindex(days, fill_value=0.0)
+    k = float(X.loc["（12個の作り方の部分の大きさ：1R＝資金の何%か）", "安定度"]) / 0.5
+    dc = 0.5 * d12 * k + 0.5 * dw
+    c = X.loc["2つを揺れをそろえて半々"]
+    memo2 = (f"上の形と、毎年選び直す形（上位10個）を、月の揺れをそろえて半々（12個の作り方の側は1R＝資金の{0.5 * k / 2:.2f}%）。"
+             f"月の安定度{c['安定度']:.2f}（前半{c['前半']:.2f}・後半{c['後半']:.2f}）、コスト2倍で{c['コスト2倍']:.2f}（毎年選び直す形だけなら{X.iloc[0]['コスト2倍']:.2f}）。"
+             f"2つの月の相関+0.04。ニセの12個の作り方と足した20回は中央値{X.iloc[3]['安定度']:.2f}・95%点{X.iloc[4]['安定度']:.2f}。")
+    record(グループ=grp, 計画ID=pid, 名前="選び直す12個の作り方＋毎年選び直す形（揺れをそろえて半々）", 銘柄="BTC・ETH・SOL",
+           時間足="5分足・1時間足・4時間足・日足", コストの前提=cost + "、BTC 0.05%", **{"1回の量": "半々（揺れをそろえる）"}, メモ=memo2,
+           **metrics_row(dc, tpy12 + tpyw))
+    for nm, d_ in (("選び直す12個", d12), ("半々", dc)):
+        m = metrics_row(d_, 0)
+        print(nm, {k_: m[k_] for k_ in ("年平均%", "最大の落ち込み%", "安定度", "マイナスの年")}, flush=True)
+
+
 if __name__ == "__main__":
-    {"run": run, "compare": compare}[sys.argv[2]](sys.argv[1])
+    {"run": run, "compare": compare, "combo": combo, "record_rows": record_rows}[sys.argv[2]](sys.argv[1])
