@@ -48,6 +48,7 @@
 .rk details{font-size:var(--cds-font-size-body);line-height:1.6}
 .rk details summary{cursor:pointer;font-weight:var(--cds-font-weight-medium)}
 .rk details ul{margin:var(--cds-gap-sm) 0 0;padding-left:1.2em}
+.rk-more{font:inherit;font-size:var(--cds-font-size-caption);margin-top:var(--cds-gap-md);padding:8px 14px;min-height:40px;border:1px solid var(--color-border-line);border-radius:var(--cds-radius);background:var(--color-bg);color:var(--color-fg);cursor:pointer}
 .rk-foot{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);margin:0}
 @media (max-width:600px){.rk .rk-name{min-width:132px}.rk td,.rk th{padding:6px 5px}}
 </style>
@@ -99,6 +100,7 @@
         <tbody data-draw="rk-rows"></tbody>
       </table>
     </div>
+    <button type="button" class="rk-more" id="rk-more" hidden><span data-more="show">21位から下も見る</span><span data-more="hide" hidden>上位20だけにする</span></button>
     <div class="rk-keys">
       <span><span class="rk-badge rk-ok">★ 優秀</span> 前から決めた4つの確かめを全部通った</span>
       <span><span class="rk-badge rk-warn">△ まずまず</span> 安定度0.5以上で、コスト2倍でもマイナスにならない</span>
@@ -139,7 +141,7 @@
 </div>
 
 <script>
-window.rk = window.rk || {cost: '見た値', sort: 'rank'};
+window.rk = window.rk || {cost: '見た値', sort: 'rank', all: false};
 dash.calc('star_count', {
   inputs: ['ranking'],
   title: '★の数',
@@ -234,7 +236,11 @@ dash.calc('star_count', {
     }
     const byKey = d3.group(M.status === 'ok' ? M.data : [], (m) => m.key);
     const rows = R.data.filter((r) => r['コスト'] === window.rk.cost).sort(SORT[window.rk.sort] || SORT.rank);
+    let shown = 0;
     for (const r of rows) {
+      const isRef = r['順位'] === '参考';
+      if (!window.rk.all && shown >= 20) continue;
+      if (!isRef) shown += 1;
       const tr = tb.insertRow(); tr.dataset.key = r.key;
       if (r['順位'] === '参考') tr.className = 'rk-isref';
       td(tr, r['順位'] === '参考' ? '—' : r['順位'], 'rk-rank');
@@ -353,5 +359,15 @@ dash.calc('star_count', {
     });
   });
   document.querySelectorAll('#rk-sort').forEach((s) => s.addEventListener('change', () => { window.rk.sort = s.value; dash.draw('rk-rows'); }));
+  document.querySelectorAll('#rk-more').forEach((b) => b.addEventListener('click', () => {
+    window.rk.all = !window.rk.all;
+    b.querySelectorAll('[data-more]').forEach((s) => { s.hidden = (s.dataset.more === 'show') === window.rk.all; });
+    dash.draw('rk-rows');
+  }));
+  dash.onData(() => {
+    const R = dash.data('ranking');
+    const n = R.status === 'ok' ? R.data.filter((r) => r['コスト'] === window.rk.cost && r['順位'] !== '参考').length : 0;
+    document.querySelectorAll('#rk-more').forEach((b) => { b.hidden = n <= 20; });
+  });
 }
 </script>
