@@ -54,6 +54,10 @@ def load(cache):
     for f in F.values():
         rv = np.log(pd.Series(f["c"])).diff().rolling(10).std().shift(1)
         f["rv"], f["rvmed"] = rv.to_numpy(), rv.rolling(365, min_periods=200).median().to_numpy()
+    # BTC の10日の実現ボラを各銘柄の日付にそろえたもの（eth_lab の「静かB10」で使う）
+    b = {x: pd.Series(F["BTC"][x], F["BTC"]["idx"]) for x in ("rv", "rvmed")}
+    for f in F.values():
+        f["brv"], f["brvmed"] = (b[x].reindex(f["idx"]).to_numpy() for x in ("rv", "rvmed"))
     return F
 
 
@@ -82,6 +86,8 @@ def base(F, a, st, cost, DR, shift=0):
             ok &= f["rv"] < f["rvmed"]
         elif v == "荒い10":
             ok &= f["rv"] >= f["rvmed"]
+        elif v == "静かB10":
+            ok &= f["brv"] < f["brvmed"]
         trig = o + s * k * rng
         hit = ok & ((h >= trig) if s > 0 else (l <= trig))
         e = trig
