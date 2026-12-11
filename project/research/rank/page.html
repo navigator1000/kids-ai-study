@@ -1,0 +1,357 @@
+<meta name="dash-one-writer">
+<meta name="dash-form" content="freeform">
+<style>
+/* VOICE work: a leaderboard read by one person deciding what to trade
+   IDEA a sports league table: rank, name, verdict, then the numbers in ruled columns
+   PICTURE the ranking table itself, each row with a small running-total line; one comparison chart below
+   COLOUR dashboard tokens; status colours only for the verdict badges
+   TYPE serif title and big figures, sans for the table
+   LAYOUT title, one-line finding, controls, table full width; chart and notes below; phone scrolls the table sideways */
+.rk{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--cds-gap-lg);color:var(--color-fg);font-family:var(--font-anthropic-sans)}
+.rk>*{min-width:0}
+.rk h1{font-family:var(--font-anthropic-serif);font-weight:400;font-size:var(--cds-font-size-title);line-height:1.1;margin:0}
+.rk h2{font-size:var(--cds-font-size-heading);font-weight:var(--cds-font-weight-medium);margin:0 0 var(--cds-gap-sm)}
+.rk-lede{font-size:var(--cds-font-size-body);margin:var(--cds-gap-sm) 0 0;max-width:62em;line-height:1.6}
+.rk-lede b{font-weight:var(--cds-font-weight-medium)}
+.rk-controls{display:flex;flex-wrap:wrap;gap:var(--cds-gap-md);align-items:center}
+.rk-seg{display:inline-flex;border:1px solid var(--color-border-line);border-radius:var(--cds-radius);overflow:hidden}
+.rk-seg button{font:inherit;font-size:var(--cds-font-size-caption);padding:8px 12px;min-height:40px;border:0;background:transparent;color:var(--color-fg-muted);cursor:pointer}
+.rk-seg button[aria-pressed=true]{background:var(--color-panel);color:var(--color-fg);font-weight:var(--cds-font-weight-medium)}
+.rk-seg button+button{border-left:1px solid var(--color-border-line)}
+.rk-costnote{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);margin:0}
+.rk-card{background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:var(--cds-pad-lg)}
+.rk-wrap{overflow-x:auto;min-height:200px}
+.rk table{border-collapse:collapse;width:100%;font-size:var(--cds-font-size-caption);font-variant-numeric:tabular-nums}
+.rk th{font-weight:var(--cds-font-weight-medium);color:var(--color-fg-muted);text-align:right;padding:6px 8px;border-bottom:1px solid var(--color-border-line);vertical-align:bottom;white-space:nowrap}
+.rk td{text-align:right;padding:8px;border-bottom:1px solid var(--color-border-line);white-space:nowrap;vertical-align:middle}
+.rk th.rk-l,.rk td.rk-l{text-align:left}
+.rk .rk-rank{position:sticky;left:0;background:var(--color-panel);z-index:1;width:44px;min-width:44px;text-align:center;font-family:var(--font-anthropic-serif);font-size:var(--cds-font-size-heading)}
+.rk .rk-name{position:sticky;left:44px;background:var(--color-panel);z-index:1;white-space:normal;min-width:250px;max-width:300px}
+.rk-sub{display:block;color:var(--color-fg-muted);font-size:12px;margin-top:2px}
+.rk-tag{display:inline-block;font-size:11px;padding:0 6px;border-radius:999px;border:1px solid var(--color-border-line);margin-left:6px;color:var(--color-fg-muted);vertical-align:1px}
+.rk-badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:var(--cds-font-weight-medium)}
+.rk-ok{background:color-mix(in srgb,var(--color-ok) 18%,transparent);color:var(--color-fg)}
+.rk-warn{background:color-mix(in srgb,var(--color-warn) 16%,transparent);color:var(--color-fg)}
+.rk-bad{background:color-mix(in srgb,var(--color-bad) 12%,transparent);color:var(--color-fg-muted)}
+.rk-ref{border:1px dashed var(--color-border-line);color:var(--color-fg-muted)}
+.rk tr.rk-isref td{color:var(--color-fg-muted)}
+.rk td.rk-big{font-weight:var(--cds-font-weight-medium);font-size:var(--cds-font-size-body)}
+.rk-spark{position:relative;width:96px;height:28px;margin-left:auto}
+.rk-spark svg{display:block;width:96px;height:28px}
+.rk-tip{position:absolute;pointer-events:none;background:var(--cds-surface-popover);border:1px solid var(--cds-border);box-shadow:var(--cds-shadow-popover);border-radius:var(--cds-radius);padding:6px 8px;font-size:12px;color:var(--color-fg);white-space:nowrap;z-index:5}
+.rk-keys{display:flex;flex-wrap:wrap;gap:var(--cds-gap-md);font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);margin-top:var(--cds-gap-md)}
+.rk-chart{position:relative;min-height:340px}
+.rk-legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:var(--cds-font-size-caption);margin-bottom:8px}
+.rk-legend span{display:inline-flex;align-items:center;gap:6px}
+.rk-legend i{display:inline-block;width:18px;height:0;border-top:2px solid}
+.rk-chart svg text{fill:var(--cds-text-secondary);font-size:12px}
+.rk details{font-size:var(--cds-font-size-body);line-height:1.6}
+.rk details summary{cursor:pointer;font-weight:var(--cds-font-weight-medium)}
+.rk details ul{margin:var(--cds-gap-sm) 0 0;padding-left:1.2em}
+.rk-foot{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);margin:0}
+@media (max-width:600px){.rk .rk-name{min-width:132px}.rk td,.rk th{padding:6px 5px}}
+</style>
+
+<div class="rk">
+  <header id="rk-head">
+    <h1>手法ランキング</h1>
+    <p class="rk-lede" id="rk-finding">いまの1位は <b data-draw="lede-top">—</b>（安定度 <b data-draw="lede-stab">—</b>）。★（優秀）は <b data-draw="lede-star">—</b> 個。12個の作り方は <b data-draw="lede-pf12">—</b> 位で、今の12個（参考）は安定度 <b data-draw="lede-ref">—</b> です。</p>
+  </header>
+
+  <div class="rk-controls" id="rk-controls">
+    <div class="rk-seg" role="group" aria-label="コスト">
+      <button type="button" data-cost="見た値" aria-pressed="true">実際のスプレッド（見た値）</button>
+      <button type="button" data-cost="想定" aria-pressed="false">想定のコスト</button>
+    </div>
+    <select class="dash-select" id="rk-sort" aria-label="並べ方">
+      <option value="rank">安定度の順（順位）</option>
+      <option value="pf">PFの大きい順</option>
+      <option value="year">1年の増え方の大きい順</option>
+      <option value="dd">落ち込みの小さい順</option>
+      <option value="cap">始める資金の少ない順</option>
+      <option value="few">取引の少ない順</option>
+    </select>
+  </div>
+  <p class="rk-costnote" data-costnote="見た値">コストは Vantage のアプリで見た買値と売値の差：ETH 0.169%、SOL 0.929%、BTC は ETH と同じ割合と仮定（どれも往復）。</p>
+  <p class="rk-costnote" data-costnote="想定" hidden>コストは前から使っている想定：BTC・ETH 0.05%、SOL 0.10%（往復）。</p>
+
+  <section class="rk-card" id="rk-table" data-embeddable>
+    <h2>2023年6月〜2026年11月の成績で並べた順位</h2>
+    <div class="rk-wrap dash-skeleton">
+      <table data-source="ranking" data-row-key="key">
+        <thead>
+          <tr>
+            <th class="rk-rank" data-field="順位">順位</th>
+            <th class="rk-l rk-name" data-field="名前">手法</th>
+            <th data-field="安定度">安定度</th>
+            <th class="rk-l" data-field="判定">判定</th>
+            <th data-field="PF">PF</th>
+            <th data-field="年の取引回数">年の取引回数</th>
+            <th data-field="最大の落ち込み">最大の落ち込み（%）</th>
+            <th data-field="年">1年の増え方（%）</th>
+            <th data-field="勝率">勝率（%）</th>
+            <th data-field="コスト2倍">コスト2倍の安定度</th>
+            <th data-field="2019年から">2019年からの安定度</th>
+            <th data-field="資金の目安">始める資金（万円）</th>
+            <th>動き</th>
+          </tr>
+        </thead>
+        <tbody data-draw="rk-rows"></tbody>
+      </table>
+    </div>
+    <div class="rk-keys">
+      <span><span class="rk-badge rk-ok">★ 優秀</span> 前から決めた4つの確かめを全部通った</span>
+      <span><span class="rk-badge rk-warn">△ まずまず</span> 安定度0.5以上で、コスト2倍でもマイナスにならない</span>
+      <span><span class="rk-badge rk-bad">× 弱い</span> それ以外</span>
+      <span><span class="rk-badge rk-ref">参考</span> 後から全部の期間を見て選んだので順位なし</span>
+    </div>
+  </section>
+
+  <section class="rk-card" id="rk-chart-card" data-embeddable data-source="ranking months">
+    <h2>上位と12個の、損益の積み上がり（資金に対する％）</h2>
+    <div class="rk-chart" data-draw="rk-chart">—</div>
+  </section>
+
+  <details id="rk-notes">
+    <summary>列の見方と、比べ方の決まり</summary>
+    <ul>
+      <li>どの手法も、その時点より前のデータだけで設定を選んでいます。後から良かったものを選ぶと成績が良く見えるので、そういうものは「参考」にしています。</li>
+      <li>安定度：月ごとの損益の平均を、ばらつきで割って√12を掛けたもの。1.0以上ならかなり良い形です。比べる期間が3年半なので、0.2〜0.3くらいの差は入れ替わることがあります。</li>
+      <li>PF：勝った分の合計÷負けた分の合計。1より大きければプラスです。</li>
+      <li>年の取引回数：1年に出す注文の数。設定や銘柄ごとに数えた合計です。</li>
+      <li>最大の落ち込みと1年の増え方：1R（損切りの幅の目安）を資金の0.5%にした時の、資金に対する％（単利）。賭ける量を2倍にすれば、どちらも2倍になります。</li>
+      <li>コスト2倍の安定度：コストが2倍だったとしたら、の安定度。0.5以上なら、コストが少し違っても崩れにくい形です。</li>
+      <li>始める資金：いちばん小さい注文（0.01ロット）で、1R＝資金の0.5%にするのに要る資金の目安。設定が10個なら1個あたり0.05%にするので、10倍の資金が要ります。最近の値動きの大きさとドル円154円で計算しています。</li>
+      <li>★の4つの確かめ：2019〜2026年の安定度が1.0以上、でたらめな入りの95%点より上、2021〜23年と2024〜26年がどちらも0.5以上、コスト2倍でも0.5以上。</li>
+    </ul>
+  </details>
+
+  <section class="rk-card" id="rk-history">
+    <h2>更新の記録</h2>
+    <div class="rk-wrap" style="min-height:0">
+      <table data-source="history" data-row-key="番号">
+        <thead><tr><th class="rk-l" data-field="日付">日付</th><th class="rk-l" data-field="できごと">できごと</th></tr></thead>
+        <tbody data-draw="rk-hist"></tbody>
+      </table>
+    </div>
+  </section>
+  <p class="rk-foot">新しい手法が見つかったら、同じ決まりで計算してこの表に加えます。</p>
+</div>
+
+<script>
+window.rk = window.rk || {cost: '見た値', sort: 'rank'};
+dash.calc('star_count', {
+  inputs: ['ranking'],
+  title: '★の数',
+  description: 'コストごとに、★（優秀）と判定された手法の数',
+  fn: (ranking) => ['見た値', '想定'].map((c) => ({'コスト': c, '★の数': ranking.filter((r) => r['コスト'] === c && r['判定'] === '★').length})),
+});
+</script>
+
+<script>
+{
+  const enc = (v) => String(v).replace(/%/g, '%25').replace(/&/g, '%26').replace(/=/g, '%3D');
+  const span = (src, field, where, text) => {
+    const s = document.createElement('span');
+    s.dataset.source = src; s.dataset.field = field;
+    if (where) s.dataset.where = where;
+    s.textContent = text;
+    return s;
+  };
+  const rowOf = (pred) => {
+    const R = dash.data('ranking');
+    return R.status === 'ok' ? R.data.find((r) => r['コスト'] === window.rk.cost && pred(r)) : null;
+  };
+  dash.draw('lede-top', (el) => {
+    const r = rowOf((x) => x['順位'] === '1');
+    if (!r) { el.textContent = '—'; return; }
+    el.replaceChildren('「', span('ranking', '名前', 'key=' + enc(r.key), r['名前']), '・', span('ranking', '銘柄', 'key=' + enc(r.key), r['銘柄']), '」');
+  });
+  dash.draw('lede-stab', (el) => {
+    const r = rowOf((x) => x['順位'] === '1');
+    el.replaceChildren(r ? span('ranking', '安定度', 'key=' + enc(r.key), r['安定度'].toFixed(2)) : '—');
+  });
+  dash.draw('lede-star', (el) => {
+    const C = dash.data('star_count');
+    const r = C.status === 'ok' ? C.data.find((x) => x['コスト'] === window.rk.cost) : null;
+    el.replaceChildren(r ? span('star_count', '★の数', 'コスト=' + enc(r['コスト']), String(r['★の数'])) : '—');
+  });
+  dash.draw('lede-pf12', (el) => {
+    const r = rowOf((x) => x.id === 'PF12-WF');
+    el.replaceChildren(r ? span('ranking', '順位', 'key=' + enc(r.key), r['順位']) : '—');
+  });
+  dash.draw('lede-ref', (el) => {
+    const r = rowOf((x) => x.id === 'REF-PF12');
+    el.replaceChildren(r ? span('ranking', '安定度', 'key=' + enc(r.key), r['安定度'].toFixed(2)) : '—');
+  });
+}
+</script>
+
+<script>
+{
+  const f = (v, d) => (v === null || v === undefined ? '—' : Number(v).toFixed(d));
+  const sg = (v, d) => (v === null || v === undefined ? '—' : (v > 0 ? '+' : '') + Number(v).toFixed(d));
+  const ym = (s) => s.slice(0, 4) + '年' + Number(s.slice(5, 7)) + '月';
+  const badge = {'★': ['rk-ok', '★ 優秀'], '△': ['rk-warn', '△ まずまず'], '×': ['rk-bad', '× 弱い'], '参考': ['rk-ref', '参考']};
+  const SORT = {
+    rank: (a, b) => (b['安定度'] ?? -9) - (a['安定度'] ?? -9),
+    pf: (a, b) => (b.PF ?? -9) - (a.PF ?? -9),
+    year: (a, b) => (b['年'] ?? -99) - (a['年'] ?? -99),
+    dd: (a, b) => (a['最大の落ち込み'] ?? 99) - (b['最大の落ち込み'] ?? 99),
+    cap: (a, b) => (a['資金の目安'] ?? 1e9) - (b['資金の目安'] ?? 1e9),
+    few: (a, b) => (a['年の取引回数'] ?? 1e9) - (b['年の取引回数'] ?? 1e9),
+  };
+  const td = (tr, text, cls) => { const c = tr.insertCell(); c.textContent = text; if (cls) c.className = cls; return c; };
+  const spark = (cell, pts, muted) => {
+    const box = document.createElement('div'); box.className = 'rk-spark'; box.dataset.source = 'months';
+    cell.appendChild(box);
+    if (!pts.length) return;
+    const W = 96, H = 28, ys = pts.map((p) => p['累計']);
+    const y = d3.scaleLinear().domain([Math.min(0, ...ys), Math.max(0, ...ys)]).range([H - 3, 3]);
+    const x = d3.scaleLinear().domain([0, pts.length - 1]).range([2, W - 2]);
+    const svg = d3.select(box).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', '累計の損益の動き');
+    svg.append('line').attr('x1', 0).attr('x2', W).attr('y1', y(0)).attr('y2', y(0)).style('stroke', 'var(--cds-chart-grid)');
+    svg.append('path').attr('d', d3.line().x((p, i) => x(i)).y((p) => y(p['累計']))(pts)).style('fill', 'none').style('stroke-width', 1.6)
+      .style('stroke', muted ? 'var(--cds-chart-muted)' : dash.colors[0]);
+    const dot = svg.append('circle').attr('r', 2.5).style('fill', muted ? 'var(--cds-chart-muted)' : dash.colors[0]).attr('opacity', 0);
+    const tip = document.createElement('div'); tip.className = 'rk-tip'; tip.hidden = true; box.appendChild(tip);
+    svg.on('pointermove', (ev) => {
+      const [mx] = d3.pointer(ev);
+      const i = Math.max(0, Math.min(pts.length - 1, Math.round(x.invert(mx))));
+      dot.attr('cx', x(i)).attr('cy', y(pts[i]['累計'])).attr('opacity', 1);
+      tip.textContent = ym(pts[i]['月']) + 'まで ' + sg(pts[i]['累計'], 1) + '%';
+      tip.hidden = false; tip.style.right = '0px'; tip.style.bottom = '30px';
+    }).on('pointerleave', () => { tip.hidden = true; dot.attr('opacity', 0); });
+  };
+  dash.draw('rk-rows', (tb) => {
+    const R = dash.data('ranking'), M = dash.data('months');
+    const wrap = tb.closest('.rk-wrap');
+    if (R.status !== 'loading' && wrap) wrap.classList.remove('dash-skeleton');
+    tb.replaceChildren();
+    if (R.status !== 'ok') {
+      if (R.status === 'error') { const tr = tb.insertRow(); const c = td(tr, '成績の表を読み込めませんでした。', 'rk-l'); c.colSpan = 13; }
+      return;
+    }
+    const byKey = d3.group(M.status === 'ok' ? M.data : [], (m) => m.key);
+    const rows = R.data.filter((r) => r['コスト'] === window.rk.cost).sort(SORT[window.rk.sort] || SORT.rank);
+    for (const r of rows) {
+      const tr = tb.insertRow(); tr.dataset.key = r.key;
+      if (r['順位'] === '参考') tr.className = 'rk-isref';
+      td(tr, r['順位'] === '参考' ? '—' : r['順位'], 'rk-rank');
+      const nm = td(tr, r['名前'], 'rk-l rk-name');
+      if (r['なかま'] === '12個') { const t = document.createElement('span'); t.className = 'rk-tag'; t.textContent = '12個'; nm.appendChild(t); }
+      if (r['新しい']) { const t = document.createElement('span'); t.className = 'rk-tag'; t.textContent = 'NEW'; nm.appendChild(t); }
+      const sub = document.createElement('span'); sub.className = 'rk-sub'; sub.textContent = r['銘柄'] + '・' + r['時間足']; nm.appendChild(sub);
+      td(tr, f(r['安定度'], 2), 'rk-big');
+      const b = badge[r['判定']] || ['rk-bad', r['判定']];
+      const jc = tr.insertCell(); jc.className = 'rk-l';
+      const bs = document.createElement('span'); bs.className = 'rk-badge ' + b[0]; bs.textContent = b[1]; jc.appendChild(bs);
+      td(tr, f(r.PF, 2));
+      td(tr, f(r['年の取引回数'], 0));
+      td(tr, f(r['最大の落ち込み'], 1));
+      td(tr, sg(r['年'], 1));
+      td(tr, f(r['勝率'], 0));
+      td(tr, f(r['コスト2倍'], 2));
+      td(tr, f(r['2019年から'], 2));
+      td(tr, r['資金の目安'] === null ? '—' : (r['資金の目安'] < 100 ? r['資金の目安'].toFixed(1) : r['資金の目安'].toFixed(0)));
+      spark(tr.insertCell(), byKey.get(r.key) || [], r['順位'] === '参考');
+    }
+  });
+  dash.draw('rk-hist', (tb) => {
+    const H = dash.data('history');
+    tb.replaceChildren();
+    if (H.status !== 'ok') return;
+    for (const h of H.data.slice().reverse()) {
+      const tr = tb.insertRow(); tr.dataset.key = String(h['番号']);
+      td(tr, h['日付'], 'rk-l'); const c = td(tr, h['できごと'], 'rk-l'); c.style.whiteSpace = 'normal';
+    }
+  });
+}
+</script>
+
+<script>
+{
+  const sg = (v) => (v > 0 ? '+' : '') + v.toFixed(1) + '%';
+  const ym = (s) => s.slice(0, 4) + '年' + Number(s.slice(5, 7)) + '月';
+  dash.draw('rk-chart', (el) => {
+    const R = dash.data('ranking'), M = dash.data('months');
+    if (R.status !== 'ok' || M.status !== 'ok') {
+      el.textContent = R.status === 'error' || M.status === 'error' ? 'グラフのデータを読み込めませんでした。' : '—';
+      return;
+    }
+    el.replaceChildren();
+    const rows = R.data.filter((r) => r['コスト'] === window.rk.cost);
+    const hon = rows.filter((r) => r['順位'] !== '参考').sort((a, b) => Number(a['順位']) - Number(b['順位']));
+    const pick = hon.slice(0, 2);
+    for (const id of ['PF12-WF', 'REF-PF12']) { const r = rows.find((x) => x.id === id); if (r && !pick.includes(r)) pick.push(r); }
+    for (const r of hon) { if (pick.length >= 4) break; if (!pick.includes(r)) pick.splice(pick.length - 2, 0, r); }
+    const byKey = d3.group(M.data, (m) => m.key);
+    const S = pick.map((r, i) => ({r, pts: byKey.get(r.key) || [], color: dash.colors[i % dash.colors.length], ref: r['順位'] === '参考'}));
+    const leg = document.createElement('div'); leg.className = 'rk-legend';
+    for (const s of S) {
+      const it = document.createElement('span'); const sw = document.createElement('i');
+      sw.style.borderTopColor = s.color; if (s.ref) sw.style.borderTopStyle = 'dashed';
+      it.append(sw, (s.ref ? '' : s.r['順位'] + '位 ') + s.r['名前'] + '・' + s.r['銘柄'] + (s.ref ? '（参考）' : ''));
+      leg.appendChild(it);
+    }
+    el.appendChild(leg);
+    const W = el.clientWidth, H = 300, m = {l: 48, r: 12, t: 8, b: 26};
+    const n = S[0] ? S[0].pts.length : 0;
+    const all = S.flatMap((s) => s.pts.map((p) => p['累計'])).concat([0]);
+    const x = d3.scaleLinear().domain([0, Math.max(1, n - 1)]).range([m.l, W - m.r]);
+    const y = d3.scaleLinear().domain(d3.extent(all)).nice().range([H - m.b, m.t]);
+    const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img')
+      .attr('aria-label', '上位の手法と12個の、2023年6月からの損益の積み上がり');
+    svg.append('g').selectAll('line').data(y.ticks(5)).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y).attr('y2', y)
+      .style('stroke', (d) => (d === 0 ? 'var(--cds-chart-axis)' : 'var(--cds-chart-grid)'));
+    svg.append('g').selectAll('text').data(y.ticks(5)).join('text').attr('x', m.l - 6).attr('y', (d) => y(d) + 4).attr('text-anchor', 'end')
+      .text((d) => (d > 0 ? '+' : '') + d + '%');
+    const months = S[0] ? S[0].pts.map((p) => p['月']) : [];
+    const ticks = months.map((mo, i) => [mo, i]).filter(([mo, i]) => i === 0 || mo.endsWith('-01'));
+    svg.append('g').selectAll('text').data(ticks).join('text').attr('x', ([, i]) => x(i)).attr('y', H - 6)
+      .attr('text-anchor', ([, i]) => (i === 0 ? 'start' : 'middle')).text(([mo, i]) => (i === 0 ? ym(mo) : mo.slice(0, 4) + '年'));
+    for (const s of S) {
+      svg.append('path').attr('d', d3.line().x((p, i) => x(i)).y((p) => y(p['累計']))(s.pts)).style('fill', 'none').style('stroke', s.color)
+        .style('stroke-width', 2).style('stroke-dasharray', s.ref ? '5 4' : null);
+    }
+    const cross = svg.append('line').attr('y1', m.t).attr('y2', H - m.b).style('stroke', 'var(--cds-chart-reference)').attr('opacity', 0);
+    const dots = S.map((s) => svg.append('circle').attr('r', 4).style('fill', s.color).style('stroke', 'var(--color-panel)').style('stroke-width', 2).attr('opacity', 0));
+    const tip = document.createElement('div'); tip.className = 'rk-tip'; tip.hidden = true; el.appendChild(tip);
+    svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', Math.max(0, W - m.l - m.r)).attr('height', H - m.t - m.b).style('fill', 'transparent')
+      .on('pointermove', (ev) => {
+        const [mx] = d3.pointer(ev);
+        const i = Math.max(0, Math.min(n - 1, Math.round(x.invert(mx))));
+        cross.attr('x1', x(i)).attr('x2', x(i)).attr('opacity', 1);
+        S.forEach((s, k) => { if (s.pts[i]) dots[k].attr('cx', x(i)).attr('cy', y(s.pts[i]['累計'])).attr('opacity', 1); });
+        tip.replaceChildren();
+        const hd = document.createElement('div'); hd.textContent = ym(months[i]) + 'まで'; tip.appendChild(hd);
+        for (const s of S) {
+          if (!s.pts[i]) continue;
+          const d = document.createElement('div'); const sw = document.createElement('i');
+          sw.style.cssText = 'display:inline-block;width:12px;height:0;border-top:2px solid;margin-right:6px;vertical-align:middle';
+          sw.style.borderTopColor = s.color; if (s.ref) sw.style.borderTopStyle = 'dashed';
+          d.append(sw, (s.ref ? '参考 ' : s.r['順位'] + '位 ') + sg(s.pts[i]['累計'])); tip.appendChild(d);
+        }
+        tip.hidden = false;
+        const left = x(i) + 12 + 150 > W ? x(i) - 160 : x(i) + 12;
+        tip.style.left = Math.max(0, left) + 'px'; tip.style.top = (leg.offsetHeight + m.t + 4) + 'px';
+      })
+      .on('pointerleave', () => { tip.hidden = true; cross.attr('opacity', 0); dots.forEach((d) => d.attr('opacity', 0)); });
+  });
+}
+</script>
+
+<script>
+{
+  const redraw = () => ['rk-rows', 'rk-chart', 'lede-top', 'lede-stab', 'lede-star', 'lede-pf12', 'lede-ref'].forEach((n) => dash.draw(n));
+  document.querySelectorAll('.rk-seg button[data-cost]').forEach((b) => {
+    b.addEventListener('click', () => {
+      window.rk.cost = b.dataset.cost;
+      document.querySelectorAll('.rk-seg button[data-cost]').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
+      document.querySelectorAll('[data-costnote]').forEach((p) => { p.hidden = p.dataset.costnote !== window.rk.cost; });
+      redraw();
+    });
+  });
+  document.querySelectorAll('#rk-sort').forEach((s) => s.addEventListener('change', () => { window.rk.sort = s.value; dash.draw('rk-rows'); }));
+}
+</script>
