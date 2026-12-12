@@ -406,7 +406,7 @@ def rank_rows(cache, add=False):
         print("ランキングに足した", len(rows))
 
 
-def record(cache, which="S1W＋続ける|ETHだけ|1,RB＋続ける|ETHだけ|1,S1W＋続ける|BTCとETH|3"):
+def record(cache, which="RB＋続ける|ETHだけ|1,RB＋続ける|BTCとETH|3"):
     """results.csv に書く（見た値）。which：組|銘柄|選ぶ数 をカンマでつないだもの。"""
     from registry import metrics_row, record as rec
     F, DR, cal, yen = prep(cache)
