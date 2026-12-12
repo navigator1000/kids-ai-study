@@ -350,4 +350,6 @@ def record(cache):
 
 
 if __name__ == "__main__":
-    {"run": run, "rank": rank_rows, "rank_add": lambda c: rank_rows(c, True), "record": record}[sys.argv[2]](sys.argv[1])
+    # 2026-12-12〜：ランキングの LS-* は、選び方を見直した ls2_lab.py の rank_add で載せる（ここの rank_add は使わない）
+    {"run": run, "rank": rank_rows, "rank_add": lambda c: print("LS-* は ls2_lab.py rank_add で載せる（ls_ratio2.md）"),
+     "record": record}[sys.argv[2]](sys.argv[1])
