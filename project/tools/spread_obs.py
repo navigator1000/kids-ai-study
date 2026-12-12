@@ -19,10 +19,10 @@ def table():
     return d
 
 
-def observed():
-    """銘柄ごとの往復コスト（割合。0.0017＝0.17%）。"""
+def observed(coins=COINS):
+    """銘柄ごとの往復コスト（割合。0.0017＝0.17%）。BNB など、ランキングに使わない銘柄は coins で指定する。"""
     g = table().groupby("銘柄")["往復コスト%"].mean()
-    return {a: float(g[a]) / 100 for a in COINS}
+    return {a: float(g[a]) / 100 for a in coins}
 
 
 def describe():
@@ -36,3 +36,6 @@ if __name__ == "__main__":
     pd.set_option("display.width", 200)
     print(table().round(4).to_string(index=False))
     print(describe())
+    d = table()
+    d["曜日"] = pd.to_datetime(d["日付"]).dt.dayofweek.map(lambda x: "土日" if x >= 5 else "平日")
+    print(d.groupby(["銘柄", "曜日"])[["差（ドル）", "往復コスト%"]].agg(["mean", "min", "max", "count"]).round(4).to_string())

@@ -27,6 +27,7 @@ import vb_lab as VB  # noqa: E402
 import wf_lab as WL  # noqa: E402
 import rank_lab as RK  # noqa: E402
 import s1_lab as L  # noqa: E402
+import spread_obs as SO  # noqa: E402
 
 OUT = os.path.join(HERE, "..", "research", "weekend_bnb")
 OBS = RK.COST["見た値"]
@@ -185,7 +186,7 @@ def bnb(cache):
     for fam in ("RB", "S1W"):
         for sn, coins in sets:
             ST = family(fam, len(coins))
-            for cb in (0.0005, 0.0010, 0.0015, 0.0020, 0.0030):
+            for cb in (0.0005, 0.0010, 0.0015, 0.0020, 0.0030, round(SO.observed(("BNB",))["BNB"], 6)):   # 最後は見た値
                 t = time.time()
                 cost = dict(OBS, BNB=cb)
                 for r in walk(F, DR, cal, coins, ST, cost):
@@ -196,7 +197,7 @@ def bnb(cache):
     D = pd.DataFrame(rows)
     D.to_csv(os.path.join(OUT, "bnb.csv"), index=False)
     pd.set_option("display.width", 250)
-    print("BNB の最近の ATR（ドル）", round(float(atr), 2), "終値", round(float(F["BNB"]["c"][-1]), 2))
+    print("BNB の最近の ATR（ドル）", round(float(atr), 2), "終値", round(float(F["BNB"]["c"][-1]), 2), "0.01ロットの1R（円）", round(RK.yen_r(atr, "BNB")))
     print(D[["形", "銘柄", "BNBの往復コスト", "選ぶ数", "安定度_2023年6月から", "安定度", "2021-2023", "2024-2026", "コスト2倍"]]
           .round(2).to_string(index=False))
 
