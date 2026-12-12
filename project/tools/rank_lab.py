@@ -365,7 +365,7 @@ def part_extra(cache):
         d = pd.to_datetime(T["決済の時刻（日本時間）"])
         tr = pd.DataFrame(dict(d=d, R=r, w=1.0, coin=T["銘柄"]))
         tr2 = pd.DataFrame(dict(d=d, R=r - c * unit, w=1.0, coin=T["銘柄"]))
-        meta = dict(id="REF-PF12", 名前="今の12個（固定・LINEで記録中）", なかま="12個", 銘柄="ETH・SOL",
+        meta = dict(id="REF-PF12", 名前="今の12個（固定・記録は2026-12-12夜で停止）", なかま="12個", 銘柄="ETH・SOL",
                     時間足="1日（翌朝に決済）", 選び方="2021〜2026年の全部を見てから選んだ12個", 種類="参考",
                     メモ="全部の期間を見て選んだので、過去の成績は良く見えやすい。2026年12月10日から記録を取っている")
         row, m = entry(meta, cn, tr, tr2, None, max(yen.values()) / RISK)
