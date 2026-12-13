@@ -120,6 +120,7 @@
       <span><span class="rk-badge rk-warn">△ まずまず</span> 安定度0.5以上で、コスト2倍でもマイナスにならない</span>
       <span><span class="rk-badge rk-bad">× 弱い</span> それ以外</span>
       <span><span class="rk-badge rk-ref">参考</span> 後から全部の期間を見て選んだので順位なし</span>
+      <span>★の下の「入れ替え○%」：学ぶ値段を取引所で入れ替えて200回選び直した時に、★の確かめを通った割合。低いほど運に助けられた★</span>
     </div>
   </section>
 
@@ -139,6 +140,7 @@
       <li>コスト2倍の安定度：コストが2倍だったとしたら、の安定度。0.5以上なら、コストが少し違っても崩れにくい形です。</li>
       <li>始める資金：いちばん小さい注文（0.01ロット）で、1R＝資金の0.5%にするのに要る資金の目安。設定が10個なら1個あたり0.05%にするので、10倍の資金が要ります。最近の値動きの大きさとドル円161円で計算しています。</li>
       <li>★の4つの確かめ：2019〜2026年の安定度が1.0以上、でたらめな入りの95%点より上、2021〜23年と2024〜26年がどちらも0.5以上、コスト2倍でも0.5以上。</li>
+      <li>入れ替え○%：★は Binance の値段で選んで確かめています。学ぶ時の値段を、月ごとに Binance とコインベースででたらめに入れ替えて200回選び直し、★の確かめ（でたらめな入りとの比べを除く3つ）を通った割合です。2つの取引所の値段は2018〜2019年に0.2〜0.3%ずれていて、選ぶ設定が入れ替わることがあります。50%より低い★は、値段の小さな違いで★でなくなることが多い形です。</li>
     </ul>
   </details>
 
@@ -210,7 +212,8 @@ dash.calc('star_count', {
     const k = 'key=' + enc(r.key);
     el.replaceChildren(B + '万円までで始められる中の1位は「', span('ranking', '名前', k, r['名前']), '・', span('ranking', '銘柄', k, r['銘柄']),
       '」（', span('ranking', '判定', k, r['判定']), '、安定度 ', span('ranking', '安定度', k, r['安定度'].toFixed(2)),
-      '、始める資金 ', span('ranking', '資金の目安', k, String(r['資金の目安'])), '万円）。');
+      '、始める資金 ', span('ranking', '資金の目安', k, String(r['資金の目安'])), '万円',
+      ...(r['判定'] === '★' && r['入れ替え'] != null ? ['、入れ替え ', span('ranking', '入れ替え', k, Math.round(r['入れ替え']) + '%')] : []), '）。');
   });
   dash.draw('costnote', (el) => {
     const r = rowOf(() => true);
@@ -286,6 +289,9 @@ dash.calc('star_count', {
       const b = badge[r['判定']] || ['rk-bad', r['判定']];
       const jc = tr.insertCell(); jc.className = 'rk-l';
       const bs = document.createElement('span'); bs.className = 'rk-badge ' + b[0]; bs.textContent = b[1]; jc.appendChild(bs);
+      if (r['判定'] === '★' && r['入れ替え'] != null) {
+        const q = document.createElement('span'); q.className = 'rk-sub'; q.textContent = '入れ替え' + Math.round(r['入れ替え']) + '%'; jc.appendChild(q);
+      }
       td(tr, f(r.PF, 2));
       td(tr, f(r['年の取引回数'], 0));
       td(tr, f(r['最大の落ち込み'], 1));

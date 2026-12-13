@@ -17,6 +17,8 @@
 使い方：python3 -I -W ignore project/tools/cb_lab.py <キャッシュ> fetch <保存先> | build <保存先> | check | run | detail | mix | why
   fetch はコインベースの6時間足を <保存先>（新しいフォルダ）に取る。build は「<キャッシュ>_cb」にコインベースの日足と6時間足を作る。
   detail は年ごとに選んだ設定、mix は月ごとに学ぶ値段をでたらめに入れ替えて200回選び直した広がり、why はその原因の年とコストの段階。
+  fetch1h <保存先> はコインベースの1時間足を取る（build1h で「<キャッシュ>_cb」に入れる）。rankmix はランキングの値幅ブレイクに添える
+  「入れ替え200回で★の条件を満たした割合」を research/rank/robust.csv に書く。
 """
 import json
 import os
@@ -62,20 +64,21 @@ def _json(url, tries=6):
             time.sleep(2 + 3 * k)
 
 
-def fetch(cache, dest):
+def fetch(cache, dest, hours=6):
+    """コインベースの hours 時間足（6 か 1）を、dest（新しいフォルダ）に {銘柄}_{hours}h.csv で保存する。"""
     os.makedirs(dest, exist_ok=True)
     for coin in ("BTC", "ETH"):
         rows, t = [], T0
         while t < T1:
-            t2 = min(t + pd.Timedelta(hours=6 * 300), T1)
-            rows += _json(f"https://api.exchange.coinbase.com/products/{coin}-USD/candles?granularity=21600"
+            t2 = min(t + pd.Timedelta(hours=hours * 300), T1)
+            rows += _json(f"https://api.exchange.coinbase.com/products/{coin}-USD/candles?granularity={3600 * hours}"
                           f"&start={t:%Y-%m-%dT%H:%M:%SZ}&end={t2:%Y-%m-%dT%H:%M:%SZ}")
             t = t2
             time.sleep(0.25)
         df = pd.DataFrame(rows, columns=["t", "low", "high", "open", "close", "volume"])
         df["t"] = pd.to_datetime(df["t"], unit="s")
         df = df.drop_duplicates("t").sort_values("t")
-        df[["t", "open", "high", "low", "close", "volume"]].to_csv(os.path.join(dest, f"{coin}_6h.csv"), index=False)
+        df[["t", "open", "high", "low", "close", "volume"]].to_csv(os.path.join(dest, f"{coin}_{hours}h.csv"), index=False)
         print(coin, len(df), df.t.iloc[0], df.t.iloc[-1], flush=True)
 
 
@@ -93,6 +96,18 @@ def build(cache, src):
         day = day[(day.index >= D0) & (day.index <= D1)]
         day[["open", "high", "low", "close"]].to_csv(os.path.join(out, f"{coin}.csv"), index_label="t")
         print(coin, "日足", len(day), "6時間足が4本そろわない日", int((day.n < 4).sum()), flush=True)
+
+
+def build1h(cache, src):
+    """コインベースの1時間足を「<キャッシュ>_cb」に入れる（9時の回の日足と同じ期間）。注文の有効期限の約定の時刻に使う。"""
+    out = cache.rstrip("/") + "_cb"
+    for coin in ("BTC", "ETH"):
+        d = pd.read_csv(os.path.join(src, f"{coin}_1h.csv"), index_col=0, parse_dates=True)
+        d = d[(d[["open", "high", "low", "close"]] > 0).all(axis=1)]
+        d = d[(d.index >= D0) & (d.index < D1 + pd.Timedelta(days=1))]
+        d.to_csv(os.path.join(out, f"{coin}_1h.csv"))
+        n = d.groupby(d.index.floor("D")).size().reindex(pd.date_range(D0, D1, freq="D"), fill_value=0)
+        print(coin, "1時間足", len(d), "日数", len(n), "24本そろわない日", int((n < 24).sum()), "23本未満の日", int((n < 23).sum()), flush=True)
 
 
 def bars_cb(cache, a, h, last):
@@ -359,7 +374,141 @@ def why(cache):
     print(D.round(2).to_string(index=False))
 
 
+def _mix(RB, RC, RB2, K, seed):
+    """RB・RC・RB2：回ごとの（設定×月）の並び（Binance・コインベース・Binance のコスト2倍）。学ぶ月の値段を半々のでたらめで
+    入れ替えて200回選び直し、Binance の値段で成績を出す。★の条件はニセを除く4つ。"""
+    rng = np.random.default_rng(zlib.crc32(seed.encode()))
+    nm = RB[0].shape[1]
+    res = []
+    for _ in range(L.NNULL):
+        u = rng.random(nm) < 0.5
+        xs = xs2 = 0
+        for b_, c_, b2 in zip(RB, RC, RB2):
+            pk = WL.walk(np.where(u[None, :], c_, b_), K)[1]
+            xs = xs + apply(pk, b_)
+            xs2 = xs2 + apply(pk, b2)
+        x, x2 = xs / len(RB), xs2 / len(RB)
+        r = WL._row(x)
+        res.append(dict(安定度=r["安定度"], 前=r["2021-2023"], 後=r["2024-2026"], 倍=WL._st(x2)))
+    R_ = pd.DataFrame(res)
+    star = (R_.安定度 >= 1.0) & (R_.前 >= 0.5) & (R_.後 >= 0.5) & (R_.倍 >= 0.5)
+    base = WL._row(sum(apply(WL.walk(b_, K)[1], b_) for b_ in RB) / len(RB))["安定度"]
+    return dict(Binanceだけ=base, 安定度_10点=float(R_.安定度.quantile(0.1)), 安定度_中央値=float(R_.安定度.median()),
+                安定度_90点=float(R_.安定度.quantile(0.9)), 入れ替えで星の割合=100 * float(star.mean()))
+
+
+def frames_1h(cache, coins, binance=False):
+    """1時間足。コインベースは取った1時間足、Binance（確かめ用）は15分足を1時間ごとにまとめたもの。"""
+    out = {}
+    for a in coins:
+        if binance:
+            d = pd.read_csv(os.path.join(cache, f"{a}_15m.csv"), index_col=0, parse_dates=True)
+            d = d[~d.index.duplicated()].sort_index()
+            g = d.resample("1h")
+            d = pd.DataFrame(dict(open=g["open"].first(), high=g["high"].max(), low=g["low"].min(), close=g["close"].last())).dropna()
+        else:
+            d = pd.read_csv(os.path.join(cache, f"{a}_1h.csv"), index_col=0, parse_dates=True)
+            d = d[~d.index.duplicated()].sort_index()
+        out[a] = d
+    return out
+
+
+def intra_1h(F, frames):
+    """1時間足から、k と向きごとに逆指値に届いた時刻を出して fill_lab.INTRA に入れる（15分の番号にそろえる：時×4）。
+    締め切り（21時・1時・5時＝0時から12・16・20時間）は1時間の区切りにそろうので、15分足と同じ判定になる。1日に23本以上ある日だけ使う。"""
+    import fill_lab as FX
+    for a, f in F.items():
+        d = frames[a]
+        day = d.index.floor("D")
+        hr = np.asarray((d.index - day) / pd.Timedelta(hours=1)).astype(int)
+        pos = pd.Index(f["idx"]).get_indexer(day)
+        ok = pos >= 0
+        n = len(f["idx"])
+        H, Lo = np.full((n, 24), np.nan), np.full((n, 24), np.nan)
+        H[pos[ok], hr[ok]] = d["high"].to_numpy()[ok]
+        Lo[pos[ok], hr[ok]] = d["low"].to_numpy()[ok]
+        full = np.isfinite(H).sum(axis=1) >= 23
+        cH, cL = np.fmax.accumulate(H, axis=1), np.fmin.accumulate(Lo, axis=1)
+        for k in VB.KS_:
+            for s in (1, -1):
+                trig = f["o"] + s * k * f["rng"]
+                with np.errstate(invalid="ignore"):
+                    reach = (cH >= trig[:, None]) if s > 0 else (cL <= trig[:, None])
+                has = reach.any(axis=1) & full & np.isfinite(trig)
+                FX.INTRA[(a, k, s)] = (np.where(has, 4 * reach.argmax(axis=1), -1), np.zeros(n, bool))
+        print(a, "1時間足がそろった日", int(full.sum()), "/", n, flush=True)
+
+
+def rank_mix(cache):
+    """ランキングの値幅ブレイクに添える「学ぶ値段を入れ替えた200回で★の条件を満たした割合」を research/rank/robust.csv に書く。
+    9時だけ・1日2回の値幅ブレイクと S1の工夫は mix の結果をそのまま使い、3銘柄・量の工夫・注文の有効期限はここで計算する。"""
+    cb = cache.rstrip("/") + "_cb"
+    rows = []
+    M = pd.read_csv(os.path.join(OUT, "mix.csv"))
+    for _, m in M.iterrows():
+        sid = {"ETHだけ": "ETH", "BTCとETH": "BE"}[m["銘柄"]]
+        rows.append(dict(id=f"{m['家族']}{'2' if m['形'] == '2回' else ''}-{sid}-{m['選ぶ数']}", コスト=m["コスト"],
+                         安定度_10点=m["安定度_10点"], 安定度_中央値=m["安定度_中央値"], 安定度_90点=m["安定度_90点"],
+                         入れ替えで星の割合=m["星の条件を満たす割合"], メモ=""))
+    # 3銘柄（RB-3C）：BTC と ETH を入れ替える。SOL はコインベースの値段が2021年6月からしかないので、どちらも Binance の値段
+    ST = VB.settings()
+    FB = {a: VB.feats(VB.load(cache, a)) for a in VB.COINS}
+    FC = dict(FB, **{a: VB.feats(VB.load(cb, a)) for a in ("BTC", "ETH")})
+    for cn, cost in TL.COSTS.items():
+        R = {src: sum(np.array([VB.one(F_[a], st, cost[a])[0] for st in ST]) for a in VB.COINS) for src, F_ in (("B", FB), ("C", FC))}
+        R2 = sum(np.array([VB.one(FB[a], st, 2 * cost[a])[0] for st in ST]) for a in VB.COINS)
+        for K in VB.KS:
+            rows.append(dict(id=f"RB-3C-{K}", コスト=cn, **_mix([R["B"]], [R["C"]], [R2], K, f"cbrankRB3C{cn}{K}"),
+                             メモ="SOL はどちらも Binance の値段"))
+        print(cn, "3銘柄おわり", flush=True)
+    # 量の工夫（EB-ETH）
+    import eth_lab as EL
+    L.base = P._base
+    ST = EL.settings()
+    F_ = {src: L.load(c_) for src, c_ in (("B", cache), ("C", cb))}
+    for cn, cost in TL.COSTS.items():
+        bk = {src: EL.Book(F_[src], L.dirs(F_[src]), cost) for src in F_}
+        R = {src: np.array([bk[src].monthly(st) for st in ST]) for src in bk}
+        R2 = np.array([bk["B"].monthly(st, 2.0) for st in ST])
+        for K in EL.KS:
+            rows.append(dict(id=f"EB-ETH-{K}", コスト=cn, **_mix([R["B"]], [R["C"]], [R2], K, f"cbrankEB{cn}{K}"), メモ=""))
+        print(cn, "量の工夫おわり", flush=True)
+    # 注文の有効期限（S1F）：約定の時刻を、Binance は15分足、コインベースは1時間足で出す
+    import fill_lab as FX
+    out = {}
+    for src, c_ in (("B", cache), ("C", cb), ("B1h", cache)):
+        F, DR, cal = P.setup(c_, ("BTC", "ETH"))
+        FX.INTRA.clear()
+        if src == "B":
+            FX.intra(c_, F)
+        else:
+            intra_1h(F, frames_1h(c_, ("BTC", "ETH"), binance=(src == "B1h")))
+        L.base = FX.base_fx
+        for cn, cost in TL.COSTS.items():
+            for sn, coins in FX.SETS.items():
+                ST = [st + (c, "なし") for st in P.family("S1W", len(coins)) for c in ("なし", "21時", "1時", "5時")]
+                out[(src, cn, sn)] = [np.array([L.monthly(F, L.setting_parts(F, coins, st, {a: m_ * v for a, v in cost.items()}, DR, cal))
+                                                for st in ST]) for m_ in ((1, 2) if src == "B" else (1,))]
+        print(src, "注文の有効期限おわり", flush=True)
+    L.base = P._base
+    for cn in TL.COSTS:
+        for sn, sid in (("ETHだけ", "ETH"), ("BTCとETH", "BE")):
+            RB_, RB2_ = out[("B", cn, sn)]
+            for K in FX.KS4:
+                b1h = WL._row(apply(WL.walk(out[("B1h", cn, sn)][0], K)[1], out[("B1h", cn, sn)][0]))["安定度"]
+                rows.append(dict(id=f"S1F-{sid}-{K}", コスト=cn, **_mix([RB_], [out[("C", cn, sn)][0]], [RB2_], K, f"cbrankS1F{cn}{sn}{K}"),
+                                 メモ=f"コインベースの約定の時刻は1時間足から（Binance を1時間足にした確かめ：{b1h:.3f}）"))
+    D = pd.DataFrame(rows)
+    D.to_csv(os.path.join(HERE, "..", "research", "rank", "robust.csv"), index=False)
+    E = pd.read_csv(os.path.join(HERE, "..", "research", "rank", "ranking.csv"))
+    J = D.merge(E[["id", "コスト", "判定", "2019年から"]], on=["id", "コスト"], how="left")
+    pd.set_option("display.width", 320)
+    pd.set_option("display.max_rows", 300)
+    print(J.round(3).to_string(index=False))
+
+
 if __name__ == "__main__":
     a = sys.argv
-    {"fetch": lambda: fetch(a[1], a[3]), "build": lambda: build(a[1], a[3]), "check": lambda: check(a[1]),
-     "run": lambda: run(a[1]), "detail": lambda: detail(a[1]), "mix": lambda: mix(a[1]), "why": lambda: why(a[1])}[a[2]]()
+    {"fetch": lambda: fetch(a[1], a[3]), "fetch1h": lambda: fetch(a[1], a[3], 1), "build": lambda: build(a[1], a[3]), "build1h": lambda: build1h(a[1], a[3]), "check": lambda: check(a[1]),
+     "run": lambda: run(a[1]), "detail": lambda: detail(a[1]), "mix": lambda: mix(a[1]), "why": lambda: why(a[1]),
+     "rankmix": lambda: rank_mix(a[1])}[a[2]]()
