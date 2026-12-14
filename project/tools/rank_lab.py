@@ -414,6 +414,33 @@ def build(cache=None):
             E.at[n_, "メモ"] = (f"{E.at[n_, 'メモ']}。費用を Vantage の仕様どおり（買いのスワップ BTC 年25%・ETH 年35%、360日割り・金曜3日分・土日0）にすると、"
                                f"2019年から{v['安定度｜仕様どおり']:.2f}・コスト2倍{v['コスト2倍｜仕様どおり']:.2f}で{head}"
                                f"（入れ替え{v['入れ替えで星の割合｜仕様どおり']:.1f}%）。{mk(v)}（vantage_cost.md）")
+    fl, fc = os.path.join(RES, "vantage_cost", "ls.csv"), os.path.join(RES, "vantage_cost", "combo.csv")
+    if os.path.exists(fl) and os.path.exists(fc):
+        # 第2部（vantage_cost.md）：ロング比率の逆張り（LS・LSH）と組み合わせ（MIX）は★がつかない形なので、順位も数字も前のまま、メモに書く
+        Cv = pd.read_csv(fc)
+        Cv = Cv[(Cv["ロング比率の選び方"] == "今の決まり") & Cv["id"].fillna("").str.startswith("MIX")]
+        V2 = {k_: g.set_index("費用の組") for D_ in (pd.read_csv(fl), Cv) for k_, g in D_.groupby(["id", "コスト"])}
+        names = {"すべり0.02%": "仕様どおり＋すべり0.02%", "すべり0.05%": "仕様どおり＋すべり0.05%", "土日にもスワップ": "土日にもつく場合"}
+        for n_, (i, c) in enumerate(zip(E["id"], E["コスト"])):
+            if (i, c) not in V2:
+                continue
+            g = V2[(i, c)]
+            o, w = g.loc["今の費用"], g.loc["仕様どおり"]
+            d = w["安定度_2023年6月から"] - o["安定度_2023年6月から"]
+            src = "組み合わせ" if i.startswith("MIX") else "ロング比率"
+            txt = (f"費用を Vantage の仕様どおり（銘柄別の買いのスワップ・金曜3日分・土日0）にすると、2023年6月からの安定度は{abs(d):.2f}"
+                   f"{'下がる' if d < 0 else '上がる'}（{src}の検証の数字で{o['安定度_2023年6月から']:.2f}→{w['安定度_2023年6月から']:.2f}、"
+                   f"コスト2倍{o['コスト2倍']:.2f}→{w['コスト2倍']:.2f}）")
+            if i.startswith("MIX"):
+                ok = str(w["判定"]).startswith("★")
+                keep = [k_ for k_, v_ in names.items() if str(g.loc[v_, "判定"]).startswith("★")]
+                txt += (f"。2023年から{w['安定度_2023年から']:.2f}で{'★相当（参考）のまま' if ok else '★相当の線に届かない'}。"
+                        + ("厳しめの3通り（逆指値のすべり片道0.02%・0.05%、土日にもスワップがつく場合）でも★相当のまま" if len(keep) == 3 else
+                           "厳しめの3通りでは、どれも★相当の線に届かない" if not keep else
+                           f"厳しめの3通り（逆指値のすべり片道0.02%・0.05%、土日にもスワップがつく場合）のうち、★相当が残るのは{'・'.join(keep)}だけ"))
+            else:
+                txt += f"。土日にもスワップがつく場合は{g.loc['土日にもつく場合', '安定度_2023年6月から']:.2f}"
+            E.at[n_, "メモ"] = f"{E.at[n_, 'メモ']}。{txt}（vantage_cost.md 第2部）"
     E["判定"] = E.apply(judge, axis=1)
     fr = os.path.join(OUT, "robust.csv")   # cb_lab.py rankmix：学ぶ値段を取引所で入れ替えた200回で★の条件を満たした割合
     if os.path.exists(fr):

@@ -11,7 +11,11 @@ Vantage の仕様：買いは BTC 年25.0%・ETH 年35.0%・SOL 年11.67%（360�
   （新しいスワップ − 今のスワップ）÷ATR を引く。量の工夫（2連敗で2倍など）はこのあとに掛かるので、スワップも同じ倍率になる。
 ニセと入れ替えの種は cb_lab.py と同じ。だから「今の費用」の数字は research/coinbase_check/wf.csv の A：Binance と同じになる（check）。
 
-使い方：python3 -I -W ignore project/tools/vs_lab.py <キャッシュ> unit | run [組の名前…] | check | summary
+第2部（combo）：ロング比率の逆張り（ls2_lab の今の決まり、LS・LSH）と、値幅ブレイクとの組み合わせ（combo_lab、MIX）も同じ費用の組で流す。
+  ls2_lab.path を包み、買いを持った9時の足ごとのスワップの単位に（新しい1晩分×曜日の倍率）÷（今の1晩分）を掛ける。
+  すべりは逆指値で入る値幅ブレイクの部分だけ（ロング比率は9時の成行で入る）。
+
+使い方：python3 -I -W ignore project/tools/vs_lab.py <キャッシュ> unit | run [組の名前…] | check | summary | combo [組の名前…] | combo_check | combo_summary
 """
 import os
 import sys
@@ -39,7 +43,7 @@ VARIANTS = {
 MAIN = "仕様どおり"
 CUR = dict(VARIANTS["今の費用"])
 OLD = VB.SWAP / 36500   # 今の検証の1晩分（入った値に対する割合）
-_prev = L.base          # prep_lab.base_wk（休む曜日がなければ s1_lab.base と同じ）
+_prev = L.base          # two_lab が入れた s1_lab.base（P._base）
 
 
 def base_vs(F, a, st, cost, DR, shift=0):
@@ -211,6 +215,152 @@ def summary():
     print(D.groupby(["組", "コスト"], sort=False).判定.apply(lambda v: int((v == "★").sum())).to_string())
 
 
+def ls_path(_path, swap):
+    """ls2_lab.path を包む：買いを持った9時の足ごとのスワップの単位に（新しい1晩分×曜日の倍率）÷（今の1晩分）を掛ける。"""
+    dows = {}
+
+    def path_vs(F, G, a, st, shift=0):
+        g, cu, su, ent, run_, fin = _path(F, G, a, st, shift)
+        if CUR["rate"] is not None:
+            if a not in dows:
+                dows[a] = pd.DatetimeIndex(F[a]["idx"]).dayofweek.to_numpy()
+            su = su * (CUR["rate"][a] / 36000 * np.asarray(CUR["sched"], float)[dows[a]]) / (swap / 36500)
+        return g, cu, su, ent, run_, fin
+    return path_vs
+
+
+def combo_unit(cache):
+    """ロング比率の逆張りのスワップの入れ替えを確かめる：持った足ごとのスワップを取り出し、曜日ごとに仕様どおりか見る。"""
+    import combo_lab as CO
+    L2 = CO.L2
+    pv = ls_path(L2.path, L2.SWAP)
+    F, G, ST, *_ = L2.prep(cache)
+    CUR.update(VARIANTS[MAIN])
+    for a in ("ETH", "SOL"):
+        dow = pd.DatetimeIndex(F[a]["idx"]).dayofweek.to_numpy()
+        got = {w: [] for w in range(7)}
+        worst = 0.0
+        for st in [t for t in ST if t[0] == "全体" and t[5] in L2.HOLD_K][:24]:
+            p0, p1 = L2.path(F, G, a, st), pv(F, G, a, st)
+            r0, r1 = L2.r_of(p0, 0.001), L2.r_of(p1, 0.001)
+            su = p0[2]
+            held = su > 0
+            per = (r0 - r1)[held] / su[held] + L2.SWAP / 36500        # その足の新しい1晩分（入った値に対する割合）
+            want = RATE[a] / 36000 * np.asarray(FRI3, float)[dow[held]]
+            worst = max(worst, float(np.abs(per - want).max()) if held.any() else 0.0)
+            for w in range(7):
+                got[w] += list(per[dow[held] == w])
+        print(a, "式との差の最大", worst, "曜日ごとの1晩分（%、月〜日）",
+              {w: round(float(np.median(v)) * 100, 4) if v else None for w, v in got.items()}, "買いを持った足の数", sum(len(v) for v in got.values()))
+
+
+def combo(cache, names=None):
+    """第2部：ロング比率の逆張り（LS・LSH、ls2_lab.evaluate）と組み合わせ（MIX、combo_lab.run と同じ計算）。"""
+    import combo_lab as CO   # two_lab は読み込み済みなので、L.base は base_vs のまま
+    L2 = CO.L2
+    assert L.base is base_vs
+    _path = L2.path
+    L2.path = ls_path(_path, L2.SWAP)
+    os.makedirs(OUT, exist_ok=True)
+    names = names or list(VARIANTS)
+    lpath, cpath = os.path.join(OUT, "ls.csv"), os.path.join(OUT, "combo.csv")
+    keep = lambda pth: [r for r in (pd.read_csv(pth).to_dict("records") if os.path.exists(pth) else []) if r["費用の組"] not in names]  # noqa: E731
+    lrows, crows = keep(lpath), keep(cpath)
+    base = {cn: dict(v) for cn, v in TL.COSTS.items()}
+    F, G, ST, yen, CS, top1, cheap = L2.prep(cache)
+    sid = {"全体（前の形）": "LS", "全体＋続ける": "LSH"}
+    for name in names:
+        t0 = time.time()
+        CUR.update(VARIANTS[name])
+        D = L2.collect(F, G, ST)   # ロング比率の逆張り。すべりは足さない（L2.COSTS はそのまま）
+        for gname in sid:
+            gi = np.array([i for i, st in enumerate(ST) if L2.GROUPS[gname](st)])
+            for cn in L2.COSTS:
+                for sn in L2.SETS:
+                    for K in L2.KS:
+                        row = L2.evaluate(D, ST, gname, gi, cn, sn, K, yen, CS, top1, cheap)[0]
+                        lrows.append(dict(費用の組=name, id=f"{sid[gname]}-{L2.SID[sn][0]}-{K}", **row))
+        # 組み合わせの LSH の部品（combo_lab.lsh_parts と同じ。上の D を使う）
+        gi = np.array([i for i, st in enumerate(ST) if L2.GROUPS["全体＋続ける"](st)])
+        LP = {}
+        for cn in L2.COSTS:
+            for rule, (walkfn, tag) in CO.RULES.items():
+                R, R2 = D["real"][cn]["ETH"][gi], D["dbl"][cn]["ETH"][gi]
+                NZ, VV = D["nul"][cn]["ETH"][:, gi], np.any([D["V"]["ETH"][gi]], axis=0)
+                rng = np.random.default_rng(zlib.crc32(f"{tag}全体＋続ける{cn}ETHだけ1".encode()))
+                x, pk = walkfn(R, VV, 1)
+                x2 = np.full(len(x), np.nan)
+                for b, top in pk.items():
+                    e = min(b + 12, L2.M1)
+                    x2[b - L2.T0:e - L2.T0] = R2[top, b:e].mean(axis=0) if len(top) else 0.0
+                nl = []
+                for _ in range(L2.NNULL):
+                    zc = rng.integers(0, 4, len(gi))
+                    nl.append(walkfn(NZ[zc, np.arange(len(gi))], VV, 1)[0])
+                LP[(cn, rule)] = dict(x=x, x2=x2, nl=np.array(nl))
+        for cn in base:
+            TL.COSTS[cn] = {a: v + CUR["slip"] for a, v in base[cn].items()}   # すべりは値幅ブレイクの部分だけ
+            try:
+                RP, _ = CO.rb_parts(cache, cn)
+            finally:
+                TL.COSTS[cn] = base[cn]
+            for rule in CO.RULES:
+                lp = LP[(cn, rule)]
+                part = {nm: dict(x=RP[nm]["x"][CO.N0:], x2=RP[nm]["x2"][CO.N0:], nl=RP[nm]["nl"][:, CO.N0:]) for nm in RP}
+                part["LSH"] = lp
+                for cb, (wts, capn) in CO.COMBOS.items():
+                    if rule == "前の決まり" and "LSH" not in wts:
+                        continue
+                    x = sum(w * part[p_]["x"] for p_, w in wts.items())
+                    x2 = sum(w * part[p_]["x2"] for p_, w in wts.items())
+                    nl = sum(w * part[p_]["nl"] for p_, w in wts.items())
+                    crows.append(dict(費用の組=name, コスト=cn, ロング比率の選び方=rule, 形=cb, id=CO.META.get(cb, {}).get("id", ""),
+                                      **CO.stats(x, x2, nl)))
+        pd.DataFrame(lrows).to_csv(lpath, index=False)
+        pd.DataFrame(crows).to_csv(cpath, index=False)
+        print(name, "おわり", f"{time.time() - t0:.0f}秒", flush=True)
+    L2.path = _path
+    combo_summary()
+
+
+def combo_check():
+    """「今の費用」が ls_ratio2/wf.csv・combo/summary.csv と同じか。"""
+    res = os.path.join(HERE, "..", "research")
+    Ls, W = pd.read_csv(os.path.join(OUT, "ls.csv")), pd.read_csv(os.path.join(res, "ls_ratio2", "wf.csv"))
+    k = ["組", "コスト", "銘柄", "選ぶ数"]
+    j = Ls[Ls.費用の組 == "今の費用"].merge(W, on=k, suffixes=("", "_前"))
+    print("ロング比率：行", len(j))
+    for c in ("安定度_2023年から", "安定度_2023年6月から", "コスト2倍", "ニセの95点", "2023-2024", "2025-2026"):
+        print(" ", c, "差の最大", float(np.nanmax(np.abs(j[c] - j[c + "_前"]))))
+    print("  判定が違う行", int((j["判定"] != j["判定_前"]).sum()))
+    C, S = pd.read_csv(os.path.join(OUT, "combo.csv")), pd.read_csv(os.path.join(res, "combo", "summary.csv"))
+    k = ["コスト", "ロング比率の選び方", "形"]
+    j = C[C.費用の組 == "今の費用"].merge(S, on=k, suffixes=("", "_前"))
+    print("組み合わせ：行", len(j), "／前", len(S))
+    for c in ("安定度_2023年から", "安定度_2023年6月から", "コスト2倍", "ニセの95点", "2023-2024", "2025-2026"):
+        print(" ", c, "差の最大", float(np.nanmax(np.abs(j[c] - j[c + "_前"]))))
+    print("  判定が違う行", int((j["判定"] != j["判定_前"]).sum()))
+
+
+def combo_summary():
+    pd.set_option("display.width", 400)
+    pd.set_option("display.max_rows", 300)
+    C = pd.read_csv(os.path.join(OUT, "combo.csv"))
+    c = C[C.ロング比率の選び方 == "今の決まり"]
+    for v in ("安定度_2023年6月から", "安定度_2023年から", "コスト2倍"):
+        print(v)
+        print(c.pivot_table(index=["コスト", "形"], columns="費用の組", values=v, sort=False)[[x for x in VARIANTS if x in set(c.費用の組)]]
+              .round(3).to_string())
+    print(c.pivot_table(index=["コスト", "形"], columns="費用の組", values="判定", aggfunc="first", sort=False).to_string())
+    Ls = pd.read_csv(os.path.join(OUT, "ls.csv"))
+    d = Ls[Ls.銘柄 == "ETHだけ"]
+    for v in ("安定度_2023年6月から", "安定度_2023年から", "コスト2倍"):
+        print("ロング比率（ETH だけ）", v)
+        print(d.pivot_table(index=["コスト", "id"], columns="費用の組", values=v, sort=False)[[x for x in VARIANTS if x in set(d.費用の組)]]
+              .round(3).to_string())
+
+
 if __name__ == "__main__":
     a = sys.argv[1:]
-    {"unit": lambda: unit(a[0]), "run": lambda: run(a[0], a[2:] or None), "check": check, "summary": summary}[a[1]]()
+    {"unit": lambda: unit(a[0]), "run": lambda: run(a[0], a[2:] or None), "check": check, "summary": summary,
+     "combo": lambda: combo(a[0], a[2:] or None), "combo_unit": lambda: combo_unit(a[0]), "combo_check": combo_check, "combo_summary": combo_summary}[a[1]]()
