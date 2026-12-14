@@ -7,7 +7,10 @@
 | ZIP | 中身 |
 |---|---|
 | `kids-ai-study_code_20261214.zip` | `project/tools/`（Python 114本）、`project/research/`（README・各回の報告・`results.csv` 2,825行・`plan.md`・ランキングの表）、この手引き（`AUDIT_GUIDE.md`）、`commit_log.txt`（git の日時と件名） |
-| `kids-ai-study_data_20261214.zip` | 値段などのデータ45ファイル（約216MB、ZIP で約78MB）。`cache/` と `cache_cb/` の2つのフォルダ |
+| `kids-ai-study_data1_20261214.zip`（約44MB） | 値段・資金調達率・コインベース・ドル円などと、SOL のロング比率（`SOL_metrics.csv`） |
+| `kids-ai-study_data2_20261214.zip`（約37MB） | BTC と ETH のロング比率など（`BTC_metrics.csv`・`ETH_metrics.csv`） |
+
+データは添付の上限（50MB）に合わせて2つの ZIP に分けた。どちらも中のフォルダ名が `kids-ai-study_data_20261214` なので、同じ所に展開すると `cache/` と `cache_cb/` が1つにまとまる（合わせて45ファイル、約216MB）。
 
 データの中身：
 
@@ -25,7 +28,7 @@
 ## 動かし方
 
 - Python 3.13、numpy 2.5.3、pandas 3.0.5、numba 0.68.1（numba は22本で使う）。
-- 2つの ZIP を同じフォルダに展開し、code の ZIP のフォルダの中で、データの `cache` フォルダを引数で渡す。
+- 3つの ZIP（code・data1・data2）を同じフォルダに展開し、code の ZIP のフォルダの中で、データの `cache` フォルダを引数で渡す。
   - 例：`python3 -I project/tools/vb_lab.py ../kids-ai-study_data_20261214/cache run`
 - 途中の結果は、`cache` の隣のフォルダ（`rank/` など）と `project/research/` の下に書かれる。コインベースのデータは「`<cache>_cb`」（＝`cache_cb`）から読む。
 - `chart_lab.py`・`candle2_lab.py`・`mkt_lab.py`・`xb_lab.py` の4本は、環境変数 `S`（作業フォルダ）の下の `cache` を読む。`S` にデータの ZIP を展開したフォルダを入れる。
