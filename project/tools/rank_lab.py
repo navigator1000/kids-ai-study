@@ -389,6 +389,31 @@ def judge(r):
 def build(cache=None):
     E = pd.read_csv(os.path.join(OUT, "entries.csv"))
     M = pd.read_csv(os.path.join(OUT, "months.csv"), index_col=0)
+    fv = os.path.join(RES, "vantage_cost", "summary.csv")   # vs_lab.py：費用を Vantage の仕様どおりにして計算し直した値幅ブレイクの★
+    if os.path.exists(fv):
+        # 決まり（vantage_cost.md、流す前に書いた）：★は「仕様どおり」の組で付け直す。数字は前のまま、メモに新しい数字を書く
+        V = pd.read_csv(fv).set_index(["id", "コスト"])
+        hard = {"すべり0.02%": "仕様どおり＋すべり0.02%", "すべり0.05%": "仕様どおり＋すべり0.05%", "土日にもスワップ": "土日にもつく場合"}
+        three = "厳しめの3通り（逆指値のすべり片道0.02%・0.05%、土日にもスワップがつく場合）"
+
+        def mk(v):
+            keep = [k for k, g in hard.items() if v[f"判定｜{g}"] == "★"]
+            if len(keep) == len(hard):
+                return f"{three}でも★のまま"
+            return f"{three}では、どれも★の条件に届かない" if not keep else f"{three}のうち、★が残るのは{'・'.join(keep)}だけ"
+
+        for n_, (i, c) in enumerate(zip(E["id"], E["コスト"])):
+            if (i, c) not in V.index:
+                continue
+            v, old = V.loc[(i, c)], bool(E.at[n_, "★"])
+            new = v["判定｜仕様どおり"] == "★"
+            if not (new or old):
+                continue
+            head = "★のまま" if new and old else ("★の条件に届かず、★を外した" if old else "★になった")
+            E.at[n_, "★"] = new
+            E.at[n_, "メモ"] = (f"{E.at[n_, 'メモ']}。費用を Vantage の仕様どおり（買いのスワップ BTC 年25%・ETH 年35%、360日割り・金曜3日分・土日0）にすると、"
+                               f"2019年から{v['安定度｜仕様どおり']:.2f}・コスト2倍{v['コスト2倍｜仕様どおり']:.2f}で{head}"
+                               f"（入れ替え{v['入れ替えで星の割合｜仕様どおり']:.1f}%）。{mk(v)}（vantage_cost.md）")
     E["判定"] = E.apply(judge, axis=1)
     fr = os.path.join(OUT, "robust.csv")   # cb_lab.py rankmix：学ぶ値段を取引所で入れ替えた200回で★の条件を満たした割合
     if os.path.exists(fr):
