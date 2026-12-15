@@ -389,7 +389,7 @@ def judge(r):
 def build(cache=None):
     E = pd.read_csv(os.path.join(OUT, "entries.csv"))
     M = pd.read_csv(os.path.join(OUT, "months.csv"), index_col=0)
-    fv = os.path.join(RES, "vantage_cost", "summary.csv")   # vs_lab.py：費用を Vantage の仕様どおりにして計算し直した値幅ブレイクの★
+    fv = os.path.join(RES, "vantage_cost", "summary.csv")   # vs_lab.py：費用を Vantage の仕様どおりにして計算し直した値幅ブレイクの★（第3部の S1F も）
     if os.path.exists(fv):
         # 決まり（vantage_cost.md、流す前に書いた）：★は「仕様どおり」の組で付け直す。数字は前のまま、メモに新しい数字を書く
         V = pd.read_csv(fv).set_index(["id", "コスト"])
@@ -402,6 +402,17 @@ def build(cache=None):
                 return f"{three}でも★のまま"
             return f"{three}では、どれも★の条件に届かない" if not keep else f"{three}のうち、★が残るのは{'・'.join(keep)}だけ"
 
+        def why(v):
+            g = "仕様どおり"
+            if f"2021-2023｜{g}" not in v.index:
+                return ""
+            out = [t for t, bad in ((f"2019年からが{v[f'安定度｜{g}']:.3f}で1.0に届かない", v[f"安定度｜{g}"] < 1.0),
+                                    ("ニセの95点を超えない", v[f"安定度｜{g}"] <= v[f"ニセの95点｜{g}"]),
+                                    (f"2021〜2023年が{v[f'2021-2023｜{g}']:.2f}で0.5に届かない", v[f"2021-2023｜{g}"] < 0.5),
+                                    (f"2024〜2026年が{v[f'2024-2026｜{g}']:.2f}で0.5に届かない", v[f"2024-2026｜{g}"] < 0.5),
+                                    ("コスト2倍が0.5に届かない", v[f"コスト2倍｜{g}"] < 0.5)) if bad]
+            return "・".join(out)
+
         for n_, (i, c) in enumerate(zip(E["id"], E["コスト"])):
             if (i, c) not in V.index:
                 continue
@@ -409,11 +420,12 @@ def build(cache=None):
             new = v["判定｜仕様どおり"] == "★"
             if not (new or old):
                 continue
-            head = "★のまま" if new and old else ("★の条件に届かず、★を外した" if old else "★になった")
+            head = "★のまま" if new and old else (f"★の条件に届かず{f'（{why(v)}）' if why(v) else ''}、★を外した" if old else "★になった")
             E.at[n_, "★"] = new
             E.at[n_, "メモ"] = (f"{E.at[n_, 'メモ']}。費用を Vantage の仕様どおり（買いのスワップ BTC 年25%・ETH 年35%、360日割り・金曜3日分・土日0）にすると、"
                                f"2019年から{v['安定度｜仕様どおり']:.2f}・コスト2倍{v['コスト2倍｜仕様どおり']:.2f}で{head}"
-                               f"（入れ替え{v['入れ替えで星の割合｜仕様どおり']:.1f}%）。{mk(v)}（vantage_cost.md）")
+                               f"（入れ替え{v['入れ替えで星の割合｜仕様どおり']:.1f}%）。{mk(v)}"
+                               f"（vantage_cost.md{' 第3部' if i.startswith('S1F') else ''}）")
     fl, fc = os.path.join(RES, "vantage_cost", "ls.csv"), os.path.join(RES, "vantage_cost", "combo.csv")
     if os.path.exists(fl) and os.path.exists(fc):
         # 第2部（vantage_cost.md）：ロング比率の逆張り（LS・LSH）と組み合わせ（MIX）は★がつかない形なので、順位も数字も前のまま、メモに書く
