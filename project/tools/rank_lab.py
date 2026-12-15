@@ -422,10 +422,13 @@ def build(cache=None):
                 continue
             head = "★のまま" if new and old else (f"★の条件に届かず{f'（{why(v)}）' if why(v) else ''}、★を外した" if old else "★になった")
             E.at[n_, "★"] = new
-            E.at[n_, "メモ"] = (f"{E.at[n_, 'メモ']}。費用を Vantage の仕様どおり（買いのスワップ BTC 年25%・ETH 年35%、360日割り・金曜3日分・土日0）にすると、"
+            mx = v["入れ替えで星の割合｜仕様どおり"]   # チャートの形（CH）は入れ替えを流していないので空
+            part = " 第3部" if i.startswith("S1F") else " 第4部" if i.startswith(("EB-", "RB-3C", "CH-")) else ""
+            E.at[n_, "メモ"] = (f"{E.at[n_, 'メモ']}。費用を Vantage の仕様どおり（買いのスワップ BTC 年25%・ETH 年35%"
+                               f"{'・SOL 年11.67%' if '3C' in i else ''}、360日割り・金曜3日分・土日0）にすると、"
                                f"2019年から{v['安定度｜仕様どおり']:.2f}・コスト2倍{v['コスト2倍｜仕様どおり']:.2f}で{head}"
-                               f"（入れ替え{v['入れ替えで星の割合｜仕様どおり']:.1f}%）。{mk(v)}"
-                               f"（vantage_cost.md{' 第3部' if i.startswith('S1F') else ''}）")
+                               f"{f'（入れ替え{mx:.1f}%）' if pd.notna(mx) else ''}。{mk(v)}"
+                               f"（vantage_cost.md{part}）")
     fl, fc = os.path.join(RES, "vantage_cost", "ls.csv"), os.path.join(RES, "vantage_cost", "combo.csv")
     if os.path.exists(fl) and os.path.exists(fc):
         # 第2部（vantage_cost.md）：ロング比率の逆張り（LS・LSH）と組み合わせ（MIX）は★がつかない形なので、順位も数字も前のまま、メモに書く

@@ -19,8 +19,12 @@ Vantage の仕様：買いは BTC 年25.0%・ETH 年35.0%・SOL 年11.67%（360�
   見送る）が呼ぶ fill_lab._orig を base_vs にして、見送る処理の手前でスワップを入れ替える。すべりは第1部と同じくコストに足す。
   入れ替え200回は本番と今の費用で流す（cb_lab.rank_mix と同じ種、コインベースの約定の時刻は1時間足から）。
 
+第4部（rest）：残りの★。量の工夫（EB-ETH、eth_lab.run と同じ計算、s1_lab.base に base_vs）、3銘柄の値幅ブレイク（RB-3C、
+  vb_lab.wf_rows と同じ計算、vb_lab.rday を包む）、チャートの形（CH-3C-10、wf_lab の総当たりと wf をやり直す。chart_lab.sim に
+  足の始まり・終わりの時点のスワップの累計を渡し、またいだサーバーの0時（ニューヨークの17時）ごとに曜日の倍率で払う）。
+
 使い方：python3 -I -W ignore project/tools/vs_lab.py <キャッシュ> unit | run [組の名前…] | check | summary | combo [組の名前…] | combo_check
-       | combo_summary | s1f [組の名前…] | s1f_unit | s1f_check | s1f_summary
+       | combo_summary | s1f [組の名前…] | s1f_unit | s1f_check | s1f_summary | rest [組の名前…] | rest_unit | rest_check | rest_summary
 """
 import os
 import sys
@@ -217,6 +221,8 @@ def summary():
         S = S.join(X.set_index(["コスト", "id"])["星の条件を満たす割合"].rename("入れ替えで星の割合｜前"), on=["コスト", "id"])
     if os.path.exists(os.path.join(OUT, "s1f.csv")):
         S = pd.concat([S, s1f_wide()], ignore_index=True)   # 第3部の S1F も同じ形で足す（rank_lab.build が★の付け直しに読む）
+    if os.path.exists(os.path.join(OUT, "rest.csv")):
+        S = pd.concat([S, part_wide("rest.csv", "rest_mix.csv")], ignore_index=True)   # 第4部
     S.to_csv(os.path.join(OUT, "summary.csv"), index=False)
     pd.set_option("display.width", 400)
     pd.set_option("display.max_rows", 200)
@@ -533,8 +539,12 @@ def s1f_check():
 
 
 def s1f_wide():
-    """s1f.csv を summary.csv と同じ横の形にする。入れ替えは本番を s1f_mix.csv から、前を research/rank/robust.csv から。"""
-    D = pd.read_csv(os.path.join(OUT, "s1f.csv"))
+    return part_wide("s1f.csv", "s1f_mix.csv")
+
+
+def part_wide(fname, mname):
+    """第3部・第4部の縦の表を summary.csv と同じ横の形にする。入れ替えは本番を mname から、前を research/rank/robust.csv から。"""
+    D = pd.read_csv(os.path.join(OUT, fname))
     names = [v for v in VARIANTS if v in set(D.組)]
     k = ["コスト", "家族", "銘柄", "形", "選ぶ数", "id"]
     S = D[D.組 == names[0]][k].copy()
@@ -542,10 +552,10 @@ def s1f_wide():
         d = D[D.組 == v].set_index(k)
         S = S.join(d[["安定度", "コスト2倍", "安定度_2023年6月から", "判定"]].rename(columns=lambda c: f"{c}｜{v}"), on=k)
     S = S.join(D[D.組 == MAIN].set_index(k)[WHY].rename(columns=lambda c: f"{c}｜{MAIN}"), on=k)
-    M = pd.read_csv(os.path.join(OUT, "s1f_mix.csv"))
+    M = pd.read_csv(os.path.join(OUT, mname))
     M = M[M.組 == MAIN].set_index(["コスト", "id"])["入れ替えで星の割合"].rename("入れ替えで星の割合｜" + MAIN)
     X = pd.read_csv(os.path.join(HERE, "..", "research", "rank", "robust.csv"))
-    X = X[X.id.str.startswith("S1F")].set_index(["コスト", "id"])["入れ替えで星の割合"].rename("入れ替えで星の割合｜前")
+    X = X[X.id.isin(set(D.id))].set_index(["コスト", "id"])["入れ替えで星の割合"].rename("入れ替えで星の割合｜前")
     return S.join(M, on=["コスト", "id"]).join(X, on=["コスト", "id"])
 
 
@@ -564,8 +574,341 @@ def s1f_summary():
     print(D.groupby(["組", "コスト"], sort=False).判定.apply(lambda v: int((v == "★").sum())).to_string())
 
 
+# ---- 第4部：量の工夫（EB-ETH）・3銘柄の値幅ブレイク（RB-3C）・チャートの形（CH-3C-10） ----
+_rday0 = VB.rday
+
+
+def rday_vs(F, st, cost, shift=0):
+    """vb_lab.rday の買いのスワップを CUR の決まりに入れ替える（F に coin＝銘柄 と dow＝足の日付の曜日 を足しておく）。"""
+    R, hit = _rday0(F, st, cost, shift)
+    if st[2] > 0 and CUR["rate"] is not None:
+        e = F["o"] if shift else F["o"] + st[0] * F["rng"]
+        new = CUR["rate"][F["coin"]] / 36000 * np.asarray(CUR["sched"], float)[F["dow"]]
+        with np.errstate(invalid="ignore", divide="ignore"):
+            adj = np.nan_to_num((new - OLD) * e / F["atr"])
+        R = np.where(hit, R - adj, R)
+    return R, hit
+
+
+def vb_feats(cache, coins=VB.COINS):
+    F = {}
+    for a in coins:
+        f = VB.feats(VB.load(cache, a))
+        f["coin"], f["dow"] = a, f["idx"].dayofweek.to_numpy()
+        F[a] = f
+    return F
+
+
+def eb_load(cache):
+    F = L.load(cache)
+    for f in F.values():
+        f["dow"] = f["idx"].dayofweek.to_numpy()
+    return F, L.dirs(F)
+
+
+def walk_row(R, R2, NZ, K, rng):
+    """毎年選び直した成績・コスト2倍・ニセ200回（eth_lab.run・fill_lab.run と同じ足し方と種の使い方）。"""
+    x, pk = WL.walk(R, K)
+    x2 = np.full(len(x), np.nan)
+    for b, top in pk.items():
+        e = min(b + 12, WL.M1)
+        x2[b - 24:e - 24] = R2[top, b:e].mean(axis=0) if len(top) else 0.0
+    nl = []
+    for _ in range(L.NNULL):
+        zc = rng.integers(0, 4, R.shape[0])
+        xn, _ = WL.walk(NZ[zc, np.arange(R.shape[0])], K)
+        nl.append(WL._st(xn))
+    nl = np.array(nl)
+    r = WL._row(x)
+    return dict(**r, 安定度_2023年6月から=VB.stab(x[L.W0 - 24:]), コスト2倍=WL._st(x2), ニセの平均=float(nl.mean()),
+                ニセの95点=float(np.quantile(nl, 0.95)), ニセが本物以上=int((nl >= r["安定度"]).sum()))
+
+
+def eb(cache, name, rows, mrows):
+    """量の工夫（EB-ETH）：eth_lab.run と同じ計算。本番と今の費用では入れ替え200回も（cb_lab.rank_mix と同じ）。"""
+    import eth_lab as EL
+    L.base = base_vs
+    FB, DB = eb_load(cache)
+    FC, DC = eb_load(cache.rstrip("/") + "_cb")
+    ST = EL.settings()
+    for cn, cost0 in EL.COSTS.items():
+        t0 = time.time()
+        cost = {a: v + CUR["slip"] for a, v in cost0.items()}
+        bk = EL.Book(FB, DB, cost)
+        R = np.array([bk.monthly(st) for st in ST])
+        R2 = np.array([bk.monthly(st, 2.0) for st in ST])
+        NZ = np.array([[bk.monthly(st, 1.0, z) for st in ST] for z in range(1, 5)])
+        rng = np.random.default_rng(zlib.crc32(f"eb{cn}".encode()))
+        for K in EL.KS:
+            row = dict(組=name, コスト=cn, 家族="EB", 銘柄="ETHだけ", 形="1回", 選ぶ数=K, id=f"EB-ETH-{K}", **walk_row(R, R2, NZ, K, rng))
+            row["判定"] = "★" if star(row) else "×"
+            rows.append(row)
+        if name in (MAIN, "今の費用"):
+            bc = EL.Book(FC, DC, cost)
+            RC = np.array([bc.monthly(st) for st in ST])
+            for K in EL.KS:
+                mrows.append(dict(組=name, コスト=cn, id=f"EB-ETH-{K}", **CB._mix([R], [RC], [R2], K, f"cbrankEB{cn}{K}")))
+        print(name, cn, "量の工夫おわり", f"{time.time() - t0:.0f}秒", flush=True)
+
+
+def rb3c(cache, name, rows, mrows):
+    """3銘柄の値幅ブレイク（RB-3C）：vb_lab.wf_rows（rank_lab.part_rb の★の確かめ）と同じ計算。入れ替えは cb_lab.rank_mix と同じ。"""
+    VB.rday = rday_vs
+    try:
+        FB = vb_feats(cache)
+        FC = dict(FB, **vb_feats(cache.rstrip("/") + "_cb", ("BTC", "ETH")))   # SOL はどちらも Binance の値段
+        ST = VB.settings()
+        costs = {cn: {a: v + CUR["slip"] for a, v in c.items()} for cn, c in RK.COST.items()}
+        W = pd.DataFrame(VB.wf_rows(FB, ST, costs)[0])
+        for r in W[(W.銘柄 == "3銘柄") & (W.選ぶ数 > 0)].to_dict("records"):
+            r.update(組=name, 家族="RB3C", 形="1回", id=f"RB-3C-{int(r['選ぶ数'])}")
+            r["判定"] = "★" if star(r) else "×"
+            rows.append(r)
+        if name in (MAIN, "今の費用"):
+            for cn, cost in costs.items():
+                R = {src: sum(np.array([VB.one(F_[a], st, cost[a])[0] for st in ST]) for a in VB.COINS) for src, F_ in (("B", FB), ("C", FC))}
+                R2 = sum(np.array([VB.one(FB[a], st, 2 * cost[a])[0] for st in ST]) for a in VB.COINS)
+                for K in VB.KS:
+                    mrows.append(dict(組=name, コスト=cn, id=f"RB-3C-{K}", **CB._mix([R["B"]], [R["C"]], [R2], K, f"cbrankRB3C{cn}{K}")))
+    finally:
+        VB.rday = _rday0
+    print(name, "3銘柄おわり", flush=True)
+
+
+CH_DIR = {"今の費用": "v0", "仕様どおり": "v1", "仕様どおり＋すべり0.02%": "v2", "仕様どおり＋すべり0.05%": "v3", "土日にもつく場合": "v4"}
+_prep0 = None
+
+
+def roll_cum(sym):
+    """サーバーの0時（ニューヨークの17時）の時刻（1970年からの日数、UTC）と、そこまでの買いのスワップの累計（入った値に対する割合）。
+    その0時で終わる日（ニューヨークの日付＝サーバーの日付）の曜日で倍率を決める。"""
+    days = pd.date_range("2016-12-01", "2027-01-31", freq="D")
+    t = (days + pd.Timedelta(hours=17)).tz_localize("America/New_York").tz_convert("UTC").tz_localize(None)
+    w = CUR["rate"][sym] / 36000 * np.asarray(CUR["sched"], float)[days.dayofweek]
+    return WL.CL._days(pd.DatetimeIndex(t)), np.cumsum(w)
+
+
+def swap_at(T, C, t):
+    i = np.searchsorted(T, t, side="right") - 1
+    return np.where(i >= 0, C[np.maximum(i, 0)], 0.0)
+
+
+def ch_prep(sym, tf, offset=None):
+    """chart_lab.prep に、足の始まり・終わりの時点のスワップの累計（sw）を足す。持った間のスワップ＝sw1[出た足]−sw0[入った足]。"""
+    d = _prep0(sym, tf, offset)
+    d.pop("sw", None)
+    if CUR["rate"] is not None:
+        T, C = roll_cum(sym)
+        d["sw"] = (swap_at(T, C, d["t0"]), swap_at(T, C, d["t1"]))
+    return d
+
+
+def ch(name, rows):
+    """チャートの形（CH-3C-10、想定のコスト）：wf_lab の総当たり（ずらし4本）・コスト2倍・wf（でたらめな入り200回）をやり直す。"""
+    global _prep0
+    CL = WL.CL
+    cost0, out0 = dict(CL.COST), WL.OUT
+    assert cost0 == RK.COST["想定"]
+    _prep0 = CL.prep
+    CL.prep = ch_prep
+    try:
+        WL.OUT = os.path.join(CL.S, "wf_vs", CH_DIR[name])
+        CL.COST.update({a: v + CUR["slip"] for a, v in cost0.items()})
+        t0 = time.time()
+        WL.grid("1", "4")
+        WL.grid("2", "0")
+        WL.wf("200")
+        S_ = pd.read_csv(os.path.join(WL.OUT, "wf_summary.csv"))
+        r = S_[(S_.候補 == "全部") & (S_.選ぶ数 == 10)].iloc[0]
+        x = pd.read_pickle(os.path.join(WL.OUT, "wf_months.pkl"))[("全部", 10)]
+        row = dict(組=name, コスト="想定", 家族="CH", 銘柄="3銘柄", 形="1回", 選ぶ数=10, id="CH-3C-10",
+                   **{c: float(r[c]) for c in ("安定度", "2019-2020", "2021-2023", "2024-2026", "年", "落ち込み")},
+                   安定度_2023年6月から=VB.stab(x[L.W0 - 24:]), コスト2倍=float(r["コスト2倍"]), ニセの平均=float(r["でたらめ平均"]),
+                   ニセの95点=float(r["でたらめ95%"]))
+        row["判定"] = "★" if star(row) else "×"
+        rows.append(row)
+        print(name, "チャートの形おわり", f"{time.time() - t0:.0f}秒", flush=True)
+    finally:
+        CL.prep, WL.OUT = _prep0, out0
+        CL.COST.update(cost0)
+
+
+def rest(cache, names=None):
+    """第4部：費用の組ごとに EB-ETH・RB-3C・CH-3C-10 を流す。出力は rest.csv・rest_mix.csv（組ごとに上書き）。"""
+    os.makedirs(OUT, exist_ok=True)
+    names = names or list(VARIANTS)
+    path, mpath = os.path.join(OUT, "rest.csv"), os.path.join(OUT, "rest_mix.csv")
+    rows = [r for r in (pd.read_csv(path).to_dict("records") if os.path.exists(path) else []) if r["組"] not in names]
+    mrows = [r for r in (pd.read_csv(mpath).to_dict("records") if os.path.exists(mpath) else []) if r["組"] not in names]
+    for name in names:
+        CUR.update(VARIANTS[name])
+        eb(cache, name, rows, mrows)
+        rb3c(cache, name, rows, mrows)
+        ch(name, rows)
+        pd.DataFrame(rows).to_csv(path, index=False)   # 組ごとに残す
+        pd.DataFrame(mrows).to_csv(mpath, index=False)
+    L.base = base_vs
+    rest_summary()
+
+
+def rest_unit(cache):
+    """第4部の差し込みの確かめ：EB と RB-3C は毎日の R と曜日ごとの1回のスワップ、チャートの形は取引ごとの R の差と、またいだ0時。"""
+    CUR.update(VARIANTS[MAIN])
+    # EB：s1_lab.load の足でも曜日が合っているか（買い・工夫なしの ETH）
+    L.base = base_vs
+    F, DR = eb_load(cache)
+    f = F["ETH"]
+    st = (0.3, 0, 1, "なし", "自分", "")
+    R1, hit = L.base(F, "ETH", st, {"ETH": 0.0005}, DR)
+    CUR.update(rate=None)
+    R0, _ = L.base(F, "ETH", st, {"ETH": 0.0005}, DR)
+    CUR.update(VARIANTS[MAIN])
+    e = f["o"] + st[0] * f["rng"]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        per = np.where(hit, (R0 - R1) * f["atr"] / e + OLD, np.nan)
+    print("EB（ETH）曜日ごとの1回のスワップ（%、月〜日）", {w: round(float(np.nanmedian(per[f["dow"] == w]) * 100), 4) for w in range(7)})
+    # RB-3C：vb_lab.rday を包んだものと、式から直接の R
+    VB.rday = rday_vs
+    try:
+        FB = vb_feats(cache)
+        ST = VB.settings()
+        worst, n = 0.0, 0
+        for a in VB.COINS:
+            f = FB[a]
+            for st in [ST[i] for i in (0, 41, 100, 150, 233, 287)]:
+                for shift in (0, 777):
+                    R, hit = VB.rday(f, st, 0.0005, shift)
+                    k, s = st[0], st[2]
+                    e = f["o"] if shift else f["o"] + s * k * f["rng"]
+                    sw = RATE[a] / 36000 * np.asarray(FRI3, float)[f["dow"]] * e if s > 0 else 0.0
+                    with np.errstate(invalid="ignore", divide="ignore"):
+                        Rd = np.nan_to_num(np.where(hit, (s * (f["c"] - e) - 0.0005 * e - sw) / f["atr"], 0.0))
+                    worst = max(worst, float(np.abs(R - Rd).max()))
+                    n += int(hit.sum())
+            st = (0.3, 0, 1, "なし")
+            R1, hit = VB.rday(f, st, 0.0005)
+            R0, _ = _rday0(f, st, 0.0005)
+            e = f["o"] + st[0] * f["rng"]
+            with np.errstate(invalid="ignore", divide="ignore"):
+                per = np.where(hit, (R0 - R1) * f["atr"] / e + OLD, np.nan)
+            print("RB-3C", a, "曜日ごとの1回のスワップ（%、月〜日）", {w: round(float(np.nanmedian(per[f["dow"] == w]) * 100), 4) for w in range(7)})
+        print("RB-3C 式から直接計算した R との差の最大", worst, "取引の数", n)
+    finally:
+        VB.rday = _rday0
+    # チャートの形：取引ごとの R の差＝（またいだ0時の分 − 年30%の日割り）×（入った値÷ATR）か
+    global _prep0
+    CL = WL.CL
+    _prep0 = CL.prep
+    worst, nl, ns, rolls = 0.0, 0, 0, []
+    for sym, tf in (("ETH", "1h"), ("BTC", "4h"), ("SOL", "1d"), ("ETH", "$4h")):
+        CUR.update(VARIANTS[MAIN])
+        d1 = ch_prep(sym, tf)
+        d0 = dict(d1)
+        d0.pop("sw")
+        T, C = roll_cum(sym)
+        lib = CL.both_sides(d1)
+        for side in (1, -1):
+            for fam in list(lib[side])[:6]:
+                fz = lib[side][fam]
+                sig = np.ascontiguousarray(fz["sig"] & d1["ok"])
+                for sname, stype in CL.STOPS:
+                    for xname, xt, xp in CL.EXITS[:4]:
+                        X0, RA0, HB0 = CL.run(d0, fz, side, sig, stype, xt, xp, 0.0005)
+                        X1, RA1, HB1 = CL.run(d1, fz, side, sig, stype, xt, xp, 0.0005)
+                        Xc, RAc, _ = CL.run(d0, fz, side, sig, stype, xt, xp, 0.0015)
+                        assert (X0 == X1).all() and (X0 == Xc).all() and (HB0 == HB1).all()
+                        if not len(X0):
+                            continue
+                        if side < 0:
+                            assert (RA0 == RA1).all()
+                            ns += len(X0)
+                            continue
+                        ratio = (RA0 - RAc) / 0.001
+                        e = X0 - HB0 + 1
+                        sw_new = swap_at(T, C, d1["t1"][X0]) - swap_at(T, C, d1["t0"][e])
+                        want = (sw_new - CL.SWAP / 365 * (d1["t1"][X0] - d1["t0"][e])) * ratio
+                        worst = max(worst, float(np.abs((RA0 - RA1) - want).max()))
+                        nl += len(X0)
+                        # またいだ0時を、日付の一覧から直接数えて比べる（はじめの20取引）
+                        for j in range(min(20, len(X0))):
+                            a0 = pd.Timestamp(round(d1["t0"][e[j]] * 86400), unit="s")
+                            a1 = pd.Timestamp(round(d1["t1"][X0[j]] * 86400), unit="s")
+                            days = pd.date_range(a0.normalize() - pd.Timedelta(days=1), a1.normalize() + pd.Timedelta(days=1), freq="D")
+                            ny = (days + pd.Timedelta(hours=17)).tz_localize("America/New_York").tz_convert("UTC").tz_localize(None)
+                            m = (ny > a0) & (ny <= a1)
+                            direct = float((RATE[sym] / 36000 * np.asarray(FRI3, float)[days.dayofweek[m]]).sum())
+                            assert abs(direct - sw_new[j]) < 1e-12, (sym, tf, j, direct, sw_new[j])
+                            rolls.append((tf, int(m.sum())))
+    print("チャートの形：取引ごとの R の差と式との差の最大", worst, "買いの取引", nl, "売りの取引（変わらないこと）", ns)
+    rl = pd.DataFrame(rolls, columns=["足", "またいだ0時の数"])
+    print(rl.groupby("足")["またいだ0時の数"].describe()[["count", "mean", "min", "max"]].to_string())
+    print("ニューヨーク17時の例（UTC）", [str(x) for x in (pd.DatetimeIndex(["2026-01-15 17:00", "2026-07-15 17:00"]).tz_localize("America/New_York")
+                                                         .tz_convert("UTC"))])
+
+
+def rest_check():
+    """「今の費用」が前の結果と同じか：EB は eth_boost/wf.csv、RB-3C は better12/vb_wf.csv（想定）、CH は前の wf_summary.csv。
+    3つともランキングの★の確かめ（小数2けた）と★。入れ替えは robust.csv。チャートの形は総当たりの月の表も前と同じか。"""
+    import re
+    res = os.path.join(HERE, "..", "research")
+    D = pd.read_csv(os.path.join(OUT, "rest.csv"))
+    D = D[D.組 == "今の費用"]
+    cols = ("安定度", "ニセの95点", "コスト2倍", "2021-2023", "2024-2026")
+    E = pd.read_csv(os.path.join(res, "eth_boost", "wf.csv"))
+    j = D[D.家族 == "EB"].merge(E, on=["コスト", "選ぶ数"], suffixes=("", "_前"))
+    print("EB：行", len(j), {c: float(np.abs(j[c] - j[c + "_前"]).max()) for c in cols + ("安定度_2023年6月から",)})
+    V = pd.read_csv(os.path.join(res, "better12", "vb_wf.csv"))
+    V = V[(V.銘柄 == "3銘柄") & (V.コスト == "想定") & (V.選ぶ数 > 0)]
+    j = D[(D.家族 == "RB3C") & (D.コスト == "想定")].merge(V, on=["コスト", "選ぶ数"], suffixes=("", "_前"))
+    print("RB-3C（想定）：行", len(j), {c: float(np.abs(j[c] - j[c + "_前"]).max()) for c in cols})
+    W = pd.read_csv(os.path.join(WL.CL.S, "wf", "wf_summary.csv"))
+    w = W[(W.候補 == "全部") & (W.選ぶ数 == 10)].iloc[0]
+    c = D[D.家族 == "CH"].iloc[0]
+    print("CH：", {k: float(abs(c[k] - w[k])) for k in ("安定度", "2021-2023", "2024-2026", "コスト2倍")},
+          "でたらめ95%", float(abs(c["ニセの95点"] - w["でたらめ95%"])))
+    R = pd.read_csv(os.path.join(res, "rank", "ranking.csv")).set_index(["id", "コスト"])
+    bad, nchk = 0, 0
+    for r in D.to_dict("records"):
+        txt = R.at[(r["id"], r["コスト"]), "★の確かめ"]
+        if bool(R.at[(r["id"], r["コスト"]), "★"]) != (r["判定"] == "★"):
+            bad += 1
+        if isinstance(txt, str):
+            v = [float(x) for x in re.findall(r"-?\d+\.\d+", txt)]
+            mine = [r["安定度"], r["ニセの95点"], r["2021-2023"], r["2024-2026"], r["コスト2倍"]]
+            nchk += 1
+            if any(abs(round(m, 2) - x) > 0.0051 for m, x in zip(mine, v)):
+                print("  ★の確かめと違う", r["id"], r["コスト"], txt, [round(m, 3) for m in mine])
+    print("ランキングの★と違う行", bad, "／ ★の確かめ（小数2けた）を比べた行", nchk)
+    M = pd.read_csv(os.path.join(OUT, "rest_mix.csv"))
+    X = pd.read_csv(os.path.join(res, "rank", "robust.csv"))
+    jm = M[M.組 == "今の費用"].merge(X, on=["id", "コスト"], suffixes=("", "_前"))
+    print("入れ替え：行", len(jm), {c: float(np.abs(jm[c] - jm[c + "_前"]).max()) for c in ("Binanceだけ", "安定度_中央値", "入れ替えで星の割合")})
+    old, new = os.path.join(WL.CL.S, "wf"), os.path.join(WL.CL.S, "wf_vs", "v0")
+    worst, nf = 0.0, 0
+    for sub in ("grid", "grid_c2"):
+        for fn in sorted(os.listdir(os.path.join(new, sub))):
+            if fn.endswith("_mon.npy"):
+                a0, a1 = np.load(os.path.join(old, sub, fn)), np.load(os.path.join(new, sub, fn))
+                worst = max(worst, float(np.abs(a0[:len(a1)] - a1).max()) if a0.shape == a1.shape else np.inf)
+                nf += 1
+    print("チャートの形の総当たり：月の表", nf, "個、前との差の最大", worst)
+
+
+def rest_summary():
+    pd.set_option("display.width", 400)
+    pd.set_option("display.max_rows", 200)
+    pd.set_option("display.max_columns", 60)
+    S = part_wide("rest.csv", "rest_mix.csv")
+    names = [v for v in VARIANTS if f"判定｜{v}" in S.columns]
+    for c in ("安定度", "コスト2倍", "判定"):
+        print(c)
+        print(S[["コスト", "id"] + [f"{c}｜{v}" for v in names]].rename(columns=lambda x: x.split("｜")[-1]).round(3).to_string(index=False))
+    print(S[["コスト", "id"] + [c for c in S.columns if c.startswith("入れ替え")]].round(1).to_string(index=False))
+
+
 if __name__ == "__main__":
     a = sys.argv[1:]
     {"unit": lambda: unit(a[0]), "run": lambda: run(a[0], a[2:] or None), "check": check, "summary": summary,
      "combo": lambda: combo(a[0], a[2:] or None), "combo_unit": lambda: combo_unit(a[0]), "combo_check": combo_check, "combo_summary": combo_summary,
-     "s1f": lambda: s1f(a[0], a[2:] or None), "s1f_unit": lambda: s1f_unit(a[0]), "s1f_check": s1f_check, "s1f_summary": s1f_summary}[a[1]]()
+     "s1f": lambda: s1f(a[0], a[2:] or None), "s1f_unit": lambda: s1f_unit(a[0]), "s1f_check": s1f_check, "s1f_summary": s1f_summary,
+     "rest": lambda: rest(a[0], a[2:] or None), "rest_unit": lambda: rest_unit(a[0]), "rest_check": rest_check, "rest_summary": rest_summary}[a[1]]()

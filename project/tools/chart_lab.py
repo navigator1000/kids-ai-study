@@ -469,7 +469,7 @@ def both_sides(d):
 # ---------------------------------------------------------------- 売買のまね（1度に1つ）
 @njit(cache=True)
 def sim(o, h, l, c, a, t0, t1, sig, lv, slv, xs, side, etype, valid, stype, xtype, xpar, cap, cost, swapd, i0,
-        X, RA, HB):
+        X, RA, HB, sw0, sw1):
     n = len(o)
     k = 0
     i = i0
@@ -551,7 +551,8 @@ def sim(o, h, l, c, a, t0, t1, sig, lv, slv, xs, side, etype, valid, stype, xtyp
             x = last - 1
             px = c[x]
         g = side * (px - ent)
-        cst = cost * ent + (swapd * (t1[x] - t0[e]) * ent if side > 0 else 0.0)
+        # 買いのスワップ：ふだんは持った時間で日割り。sw0・sw1（足の始まり・終わりの時点のスワップの累計、vs_lab.py が渡す）があれば、その差
+        cst = cost * ent + (((swapd * (t1[x] - t0[e])) if len(sw0) < 2 else (sw1[x] - sw0[e])) * ent if side > 0 else 0.0)
         X[k] = x
         RA[k] = (g - cst) / a[i]
         HB[k] = x - e + 1
@@ -560,12 +561,15 @@ def sim(o, h, l, c, a, t0, t1, sig, lv, slv, xs, side, etype, valid, stype, xtyp
     return k
 
 
+_NOSW = np.zeros(1)   # スワップの累計を渡さない時の印（今までどおり持った時間で日割り）
+
+
 def run(d, f, side, sig, stype, xtype, xpar, cost):
     n = len(d["o"])
     X, HB, RA = np.empty(n, np.int64), np.empty(n, np.int64), np.empty(n)
     xs = f["xs"] if f["xs"] is not None else np.zeros(n, bool)
     k = sim(d["o"], d["h"], d["l"], d["c"], d["a"], d["t0"], d["t1"], sig, f["lv"], f["slv"], xs, side, f["etype"],
-            f["valid"], stype, xtype, xpar, CAP, cost, SWAP / 365, d["i0"], X, RA, HB)
+            f["valid"], stype, xtype, xpar, CAP, cost, SWAP / 365, d["i0"], X, RA, HB, *d.get("sw", (_NOSW, _NOSW)))
     return X[:k], RA[:k], HB[:k]
 
 
