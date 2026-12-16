@@ -456,6 +456,34 @@ def build(cache=None):
             else:
                 txt += f"。土日にもスワップがつく場合は{g.loc['土日にもつく場合', '安定度_2023年6月から']:.2f}"
             E.at[n_, "メモ"] = f"{E.at[n_, 'メモ']}。{txt}（vantage_cost.md 第2部）"
+    fg, fm = os.path.join(RES, "cb_combo", "groups.csv"), os.path.join(RES, "cb_combo", "mix.csv")
+    if os.path.exists(fg) and os.path.exists(fm):
+        # 組み合わせのコインベース確かめ（cb_combo.md、流す前に書いた決まり）：★がつかない形なので、順位と数字は前のまま、
+        # メモに本番（仕様どおり）の3つの組の2023年からの安定度と、入れ替え200回で★相当の条件を満たした割合を書く
+        Gc, Mc = pd.read_csv(fg), pd.read_csv(fm)
+        Gc, Mc = Gc[Gc.費用の組 == "仕様どおり"], Mc[Mc.費用の組 == "仕様どおり"]
+        fid = {"MIX-ETH-RB2LSH": "RB2＋LSH", "MIX-ETH-RB1LSH": "RB1＋LSH", "LSH-ETH-1": "LSHだけ"}
+
+        def mark(r):
+            if str(r["判定"]).startswith("★"):
+                return "★相当"
+            bad = [t for t, x in (("ニセの95点以下", r["安定度_2023年から"] <= r["ニセの95点"]),
+                                  (f"2023〜24年が{r['2023-2024']:.2f}", r["2023-2024"] < 0.5),
+                                  (f"2025〜26年が{r['2025-2026']:.2f}", r["2025-2026"] < 0.5),
+                                  (f"コスト2倍が{r['コスト2倍']:.2f}", r["コスト2倍"] < 0.5)) if x]
+            return f"×、{'・'.join(bad)}" if bad else "×"
+
+        for n_, (i, c) in enumerate(zip(E["id"], E["コスト"])):
+            if i not in fid:
+                continue
+            g = Gc[(Gc.コスト == c) & (Gc.形 == fid[i])].set_index("組")
+            m = Mc[(Mc.コスト == c) & (Mc.形 == fid[i])].iloc[0]
+            a, b, cc = (g.loc[k] for k in ("A：Binance", "B：コインベース", "C：Binanceで選びコインベースで取引"))
+            txt = (f"コインベースの値段で確かめると（仕様どおりの費用、2023年1月から）、Binance で{a['安定度_2023年から']:.2f}（{mark(a)}）、"
+                   f"コインベースで選び直すと{b['安定度_2023年から']:.2f}（{mark(b)}）、Binance で選んでコインベースの値段で取引すると"
+                   f"{cc['安定度_2023年から']:.2f}（{mark(cc)}）。学ぶ値段を取引所で入れ替えた200回で★相当の条件を満たしたのは"
+                   f"{m['入れ替えで星相当の割合']:.1f}%")
+            E.at[n_, "メモ"] = f"{E.at[n_, 'メモ']}。{txt}（cb_combo.md）"
     E["判定"] = E.apply(judge, axis=1)
     fr = os.path.join(OUT, "robust.csv")   # cb_lab.py rankmix：学ぶ値段を取引所で入れ替えた200回で★の条件を満たした割合
     if os.path.exists(fr):
