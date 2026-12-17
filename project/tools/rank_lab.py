@@ -484,6 +484,21 @@ def build(cache=None):
                    f"{cc['安定度_2023年から']:.2f}（{mark(cc)}）。学ぶ値段を取引所で入れ替えた200回で★相当の条件を満たしたのは"
                    f"{m['入れ替えで星相当の割合']:.1f}%")
             E.at[n_, "メモ"] = f"{E.at[n_, 'メモ']}。{txt}（cb_combo.md）"
+    fp, ft = os.path.join(RES, "ls_other", "pool.csv"), os.path.join(RES, "ls_other", "transfer.csv")
+    if os.path.exists(fp) and os.path.exists(ft):
+        # ロング比率の逆張り（LSH）を、見つける時に見ていない10銘柄で確かめた結果（ls_other.md、流す前に書いた決まり）：
+        # 順位・数字・判定は変えず、LSH を使う3つの行のメモに1文で書く
+        Po = pd.read_csv(fp)
+        po = Po[(Po["コスト"] == "往復0.10%") & (Po["選ぶ数"] == 1)].iloc[0]
+        To = pd.read_csv(ft)
+        to = To[To["使い方"] == "確かめ"]["安定度_2023年から"]
+        txt = (f"見つける時に見ていない{int(po['銘柄の数'])}銘柄（XRP・BNB・DOGE など）で同じ選び方を確かめると（往復0.10%・上位1個）、"
+               f"2023年1月からの安定度の中央値は{po['中央値_2023年から']:.2f}でプラスは{int(po['プラスの銘柄'])}銘柄、"
+               f"平均（{po['平均の安定度_2023年から']:.2f}）はニセの95%点（{po['平均のニセの95点']:.2f}）より上で、答えは「{po['答え']}」"
+               f"（ETH で選ばれた設定をそのまま当てると中央値{to.median():.2f}・{int((to > 0).sum())}銘柄がプラス）")
+        for n_, i in enumerate(E["id"]):
+            if i in ("MIX-ETH-RB2LSH", "MIX-ETH-RB1LSH", "LSH-ETH-1"):
+                E.at[n_, "メモ"] = f"{E.at[n_, 'メモ']}。{txt}（ls_other.md）"
     E["判定"] = E.apply(judge, axis=1)
     fr = os.path.join(OUT, "robust.csv")   # cb_lab.py rankmix：学ぶ値段を取引所で入れ替えた200回で★の条件を満たした割合
     if os.path.exists(fr):
