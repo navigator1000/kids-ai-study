@@ -10,6 +10,7 @@
                                                                        ラボを読み込むと s1_lab.base が差し替わるため）
   python3 -I -W ignore project/tools/bw_lab.py <cache> sim            量を変えた複利の計算と★の判定
   python3 -I -W ignore project/tools/bw_lab.py <cache> gap            価格差を測る
+  python3 -I -W ignore project/tools/bw_lab.py - report               別枠のランキング（research/big_win/ranking.csv・dash_bigwin.json・ranking_table.md）
 """
 import os
 import sys
@@ -318,6 +319,56 @@ def gap(cache):
     print(D.round(4).to_string(index=False))
 
 
+# ---------------------------------------------------------------- 別枠のランキング（大勝ちランキング）
+REFS = [
+    dict(key="ref-zero", 名前="期待値ゼロの賭け（どんな量でも）",
+         メモ="10倍に届くのは多くて10回に1回（1万円を割ったらやめる決まりなら9.1%）。同じ量のニセ（コストあり・1年）では平均1.5〜2.7%"),
+    dict(key="ref-max", 名前="上限の500倍まで張る",
+         メモ="ETH の売り買いの差（往復0.171%）だけで資金の約85%が消える。1R（ETH の値段の約4.5%）逆に動けば一度でなくなる"),
+    dict(key="ref-mg", 名前="ナンピン・マーチンゲール（2026-11-20 の検証）",
+         メモ="1回の勝ちは資金の0.06〜0.08%、1回の負けは3.8〜8.5%。ETH の定番の形は年−11.4%で口座が1回飛んだ。小さく勝って大きく負ける形"),
+    dict(key="ref-arb", 名前="取引所の間の価格差（Binance とコインベース）",
+         メモ="2026年12月2〜16日の1分足で、差が0.2%を超えたのは BTC 6分・ETH 3分（2万160分のうち）。手数料を両側で払うだけで0.2%以上かかる"),
+]
+NUMS = ("量", "10倍", "なくなる", "3倍", "中央値", "コスト2倍_10倍", "コスト2倍_なくなる", "ニセの95点", "ニセの平均", "万円3_10倍", "万円3_なくなる", "前半_10倍")
+
+
+def report():
+    import json
+    D = pd.read_csv(os.path.join(OUT, "result.csv")).sort_values("後半_10倍", ascending=False, kind="stable").reset_index(drop=True)
+    E = pd.read_csv(os.path.join(RK.OUT, "entries.csv"))
+    E = E[E["コスト"] == "見た値"].set_index("id")
+    rows = []
+    for i, r in D.iterrows():
+        rows.append({"key": r.id, "順位": str(i + 1), "判定": r["判定"], "id": r.id, "名前": E.at[r.id, "名前"], "銘柄": E.at[r.id, "銘柄"],
+                     "量": r["選んだ量"], "10倍": r["後半_10倍"], "なくなる": r["後半_なくなる"], "3倍": r["後半_3倍"], "中央値": r["後半_中央値"] / 1e4,
+                     "コスト2倍_10倍": r["コスト2倍_10倍"], "コスト2倍_なくなる": r["コスト2倍_なくなる"], "ニセの95点": r["ニセの95点"],
+                     "ニセの平均": r["ニセの平均"], "本物": f"{r['後半_本物で10倍']}本・{r['後半_本物でなくなる']}本", "万円3_10倍": r["万円3から_10倍"],
+                     "万円3_なくなる": r["万円3から_なくなる"], "前半_10倍": r["前半_10倍"], "メモ": f"{r.id}・{E.at[r.id, '銘柄']}"})
+    for x in REFS:
+        rows.append({"順位": "参考", "判定": "参考", "id": x["key"], "銘柄": "", "本物": None, **{k: None for k in NUMS}, **x})
+    for x in rows:
+        for k in NUMS:
+            x[k] = None if x[k] is None or pd.isna(x[k]) else round(float(x[k]) + 1e-9, 1)   # 小数1けた（5は切り上げ）
+    pd.DataFrame(rows).to_csv(os.path.join(OUT, "ranking.csv"), index=False)
+    with open(os.path.join(OUT, "dash_bigwin.json"), "w") as f:
+        json.dump(rows, f, ensure_ascii=False)
+    f1 = lambda v: "—" if v is None else f"{v:.1f}"  # noqa: E731
+    out = ["| 順位 | 判定 | 手法 | 量 | 10倍に届く | なくなる | 3倍に届く | 1年後の中央値 | コスト2倍（10倍・なくなる） | ニセの95点 | 本物の1年36本（10倍・なくなる） | 3万円から（10倍・なくなる） |",
+           "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    for x in rows:
+        if x["順位"] == "参考":
+            out.append(f"| 参考 | — | {x['名前']} | — | — | — | — | — | — | — | — | {x['メモ']} |")
+            continue
+        q = x["量"]
+        out.append(f"| {x['順位']} | {x['判定']} | {x['名前']}（{x['id']}） | {q:g}% | {f1(x['10倍'])}% | {f1(x['なくなる'])}% | {f1(x['3倍'])}% | "
+                   f"{f1(x['中央値'])}万円 | {f1(x['コスト2倍_10倍'])}%・{f1(x['コスト2倍_なくなる'])}% | {f1(x['ニセの95点'])}% | {x['本物']} | "
+                   f"{f1(x['万円3_10倍'])}%・{f1(x['万円3_なくなる'])}% |")
+    with open(os.path.join(OUT, "ranking_table.md"), "w") as f:
+        f.write("\n".join(out) + "\n")
+    print("\n".join(out))
+
+
 if __name__ == "__main__":
     cache, cmd = sys.argv[1], sys.argv[2]
     if cmd == "fetch":
@@ -328,3 +379,5 @@ if __name__ == "__main__":
         sim(cache)
     elif cmd == "gap":
         gap(cache)
+    elif cmd == "report":
+        report()
