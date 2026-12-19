@@ -5,6 +5,8 @@
 9日以下なら買い0.5倍・売り1.5倍、10日なら1倍。
 
 使い方：python3 -I -W ignore project/tools/cs2v_lab.py <cache_bw> run
+       python3 -I -W ignore project/tools/cs2v_lab.py <cache_bw> precise   後から足した確かめ（判定は変えない）：「仕様どおり」の A と C で、
+         量を入れ替えたニセを2,000本に増やし、本物以上になった割合を数える（precise.csv）
   <cache_bw> は bw_lab.py fetch のフォルダ（日足と15分足）。コインベースの値段は「<cache_bw>_cb」
   （cb_lab.py fetch で新しいフォルダに6時間足を取り、cb_lab.py <cache_bw> build <そのフォルダ> で作る）。
 """
@@ -138,5 +140,43 @@ def run(cache):
              "コスト2倍_2019年から", "入れ替えたニセの95点", "大きくした取引の平均R", "小さくした取引の平均R", "判定"]].round(3).to_string(index=False))
 
 
+def precise(cache, nnull=2000):
+    cb = cache.rstrip("/") + "_cb"
+    n_bn, n_cb = updays(cache), updays(cb)
+    coins = TL.SETS["BTCとETH"]
+    VS.CUR.update(VS.VARIANTS["仕様どおり"])
+    cost = dict(COST)
+    rows = []
+    for cand, fam in CANDS.items():
+        ST = P.family(fam, len(coins))
+        SB = {h: TL.Session(cache, coins, h, ST, cost) for h in (0, 12)}
+        SC = {h: TL.Session(cb, coins, h, ST, cost) for h in (0, 12)}
+        for gname, S_sel, S_tr, n in (("A：Binance", SB, SB, n_bn), ("C：Binanceで選びコインベースで取引", SB, SC, n_cb)):
+            T = trades(fam, S_sel, S_tr, cost)
+            sz, _ = p5_size(T, n)
+            mi = ((T.d.dt.year - 2019) * 12 + T.d.dt.month - 1).to_numpy()
+            rw = (T.R * T.w * 0.5).to_numpy()
+            bc = lambda x: np.bincount(mi, weights=x, minlength=C2.NM)[:C2.NM]  # noqa: E731
+            real, base = RK.stab(bc(rw * sz)), RK.stab(bc(rw))
+            g = T.groupby(["d", "coin", "s", "h"], sort=False).ngroup().to_numpy()
+            gs = pd.Series(sz).groupby(g).first().to_numpy()
+            gcoin = pd.Series(T.coin.to_numpy()).groupby(g).first().to_numpy()
+            gyr = pd.Series(T.d.dt.year.to_numpy()).groupby(g).first().to_numpy()
+            blocks = [np.flatnonzero((gcoin == a) & (gyr == Y)) for a in COINS for Y in range(2019, 2027)]
+            rng = np.random.default_rng(zlib.crc32(f"cs2vprecise{cand}{gname}".encode()))
+            ns = []
+            for _ in range(nnull):
+                q = gs.copy()
+                for bl in blocks:
+                    q[bl] = gs[rng.permutation(bl)]
+                ns.append(RK.stab(bc(rw * q[g])))
+            ns = np.array(ns)
+            rows.append(dict(候補=f"{cand}×P5", 値段=gname, 費用="仕様どおり", 本物=real, もとの手法=base, ニセの本数=nnull,
+                             ニセの平均=float(ns.mean()), ニセの95点=float(np.quantile(ns, 0.95)), ニセが本物以上の割合=100 * float((ns >= real).mean()),
+                             ニセがもとの手法以上の割合=100 * float((ns >= base).mean())))
+            print(rows[-1], flush=True)
+    pd.DataFrame(rows).round(4).to_csv(os.path.join(OUT, "precise.csv"), index=False)
+
+
 if __name__ == "__main__":
-    {"run": run}[sys.argv[2]](sys.argv[1])
+    {"run": run, "precise": precise}[sys.argv[2]](sys.argv[1])
