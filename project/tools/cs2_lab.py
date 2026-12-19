@@ -9,6 +9,9 @@
         向き（s：買い1・売り−1）と回（h：9時0・21時12）を足す。<cache_bw> は bw_lab.py fetch のフォルダ
   python3 -I -W ignore project/tools/cs2_lab.py <cache_cs> run         量を変える形・ニセ・ランキング（research/conf_size2/）。
         <cache_cs> は cs_lab.py fetch のフォルダ。scikit-learn が要る
+  python3 -I -W ignore project/tools/cs2_lab.py <cache_cs> pooled      後から足した確かめ（判定は変えない）：第1部の予想を日にちごとずらしたニセ200本を
+        12個の手法に同時にかけ、12個の平均の安定度（2019年から）を本物と比べる。年ごとの上乗せも数える（pooled.csv・by_year.csv）
+  python3 -I -W ignore project/tools/cs2_lab.py - report               ランキングの表（ranking_table.md、全部）とページ用の表（dash_confsize2.json、★と△）
 """
 import os
 import sys
@@ -265,9 +268,75 @@ def run(cache):
              "コスト2倍_2019年から", "入れ替えたニセの95点", "大きくした取引の勝率", "小さくした取引の勝率"]].round(2).head(30).to_string(index=False))
 
 
+def pooled(cache):
+    D, P, PN = part1(cache)
+    key = pd.Series(np.arange(len(D)), index=pd.MultiIndex.from_arrays([D.date, D.coin]))
+    late = (D.date >= "2019-01-01").to_numpy()
+    rows_c = [np.flatnonzero(late & (D.coin == a).to_numpy()) for a in COINS]
+    n = len(rows_c[0])
+    assert all(len(r) == n for r in rows_c)
+    M = []
+    for mid in IDS:
+        T = pd.read_csv(os.path.join(OUT, f"trades_{mid}.csv"), parse_dates=["d"])
+        T = T[(T.d >= "2019-01-01") & (T.d < "2026-12-01")].reset_index(drop=True)
+        ri = key.reindex(pd.MultiIndex.from_arrays([T.d, T.coin])).to_numpy().astype(int)
+        M.append((mid, ri, T.s.to_numpy().astype(float), ((T.d.dt.year - 2019) * 12 + T.d.dt.month - 1).to_numpy(),
+                  (T.R * T.w * 0.5).to_numpy(), T.d.dt.year.to_numpy()))
+
+    def avg(p, k):
+        return float(np.mean([RK.stab(np.bincount(mi, weights=rw * size_of(np.nan_to_num(s * (p[ri] - 0.5) / k[ri])), minlength=NM)[:NM])
+                              for _, ri, s, mi, rw, _ in M]))
+    out, yrs = [], []
+    base = float(np.mean([RK.stab(np.bincount(mi, weights=rw, minlength=NM)[:NM]) for _, ri, s, mi, rw, _ in M]))
+    for m, (p, k) in P.items():
+        real = avg(p, k)
+        rng = np.random.default_rng(zlib.crc32(f"cs2pool{m}".encode()))
+        ns = []
+        for _ in range(NNULL):
+            z = int(rng.integers(int(0.1 * n), int(0.9 * n)))
+            q = p.copy()
+            for r in rows_c:
+                q[r] = np.roll(p[r], z)
+            ns.append(avg(q, k))
+        out.append(dict(予想=f"{m} {PN[m]}", 本物の平均=real, もとの手法の平均=base, ずらしたニセの平均=float(np.mean(ns)),
+                        ずらしたニセの95点=float(np.quantile(ns, 0.95)), ニセが本物以上の割合=100 * float(np.mean(np.array(ns) >= real))))
+        for mid, ri, s, mi, rw, yr in M:
+            sz = size_of(np.nan_to_num(s * (p[ri] - 0.5) / k[ri]))
+            for Y in range(2019, 2027):
+                i = yr == Y
+                yrs.append(dict(予想=m, 手法=mid, 年=Y, もと=float(rw[i].sum()), 量を変えた形=float((rw * sz)[i].sum())))
+        print(out[-1], flush=True)
+    pd.DataFrame(out).round(4).to_csv(os.path.join(OUT, "pooled.csv"), index=False)
+    Y = pd.DataFrame(yrs)
+    Y["上乗せ"] = Y["量を変えた形"] - Y["もと"]
+    W = Y.groupby(["予想", "年"]).上乗せ.mean().unstack()
+    W.round(3).to_csv(os.path.join(OUT, "by_year.csv"))
+    print("年ごとの上乗せ（12個の平均、資金の%）")
+    print(W.round(2).to_string())
+
+
+def report(cache=None):
+    import json
+    R = pd.read_csv(os.path.join(OUT, "ranking.csv"))
+    h = lambda x, d=2: "—" if pd.isna(x) else f"{round(float(x) + 1e-9, d):.{d}f}"  # noqa: E731
+    cols = [("安定度", "安定度（2023年6月から）"), ("もとの安定度", "もとの手法"), ("安定度_2019年から", "2019年から"), ("もとの2019年から", "もとの手法"),
+            ("上乗せ_2019年から", "上乗せ"), ("2021-2023", "2021〜23年"), ("2024-2026", "2024〜26年"), ("コスト2倍_2019年から", "コスト2倍（2019年から）"),
+            ("入れ替えたニセの95点", "入れ替えたニセの95点"), ("大きくした取引の平均R", "1.5倍の取引の平均R"), ("小さくした取引の平均R", "0.5倍の取引の平均R")]
+    md = ["| 順位 | 判定 | もとの手法 | 確率の出し方 | " + " | ".join(b for _, b in cols) + " |", "|" + "---|" * (4 + len(cols))]
+    js = []
+    for _, r in R.iterrows():
+        md.append(f"| {r['順位']} | {r['判定']} | {r['もとの手法']} | {r['確率の出し方']} | " + " | ".join(h(r[a], 3 if a.endswith("平均R") else 2) for a, _ in cols) + " |")
+        if r["判定"] in ("★", "△"):
+            js.append(dict(key=r["id"], 順位=int(r["順位"]), もとの手法=r["もとの手法"], 確率の出し方=r["確率の出し方"], 判定=r["判定"],
+                           **{a: float(h(r[a], 3 if a.endswith("平均R") else 2)) for a, _ in cols}))
+    open(os.path.join(OUT, "ranking_table.md"), "w").write("\n".join(md) + "\n")
+    json.dump(js, open(os.path.join(OUT, "dash_confsize2.json"), "w"), ensure_ascii=False, indent=1)
+    print("\n".join(md[:8]), "\n…", len(md) - 2, "行・ページ用", len(js), "行")
+
+
 if __name__ == "__main__":
     cmd = sys.argv[2]
     if cmd == "trades":
         {"RB": tr_rb, "TWO": tr_two, "S1W": lambda c: tr_s1(c, False), "S1F": lambda c: tr_s1(c, True)}[sys.argv[3]](sys.argv[1])
     else:
-        {"run": run}[cmd](sys.argv[1])
+        {"run": run, "pooled": pooled, "report": report}[cmd](sys.argv[1])
