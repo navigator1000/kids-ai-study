@@ -315,6 +315,10 @@ def pooled(cache):
     print(W.round(2).to_string())
 
 
+NOTES = {"RB2-BE-1×P5": "使う候補", "S1W2-BE-1×P5": "使う候補",
+         "RB2-ETH-3×P4": "量を変えた取引の成績に差がなく、たまたまの疑いが強い。使う候補にしない"}   # 結果を見た後の読み（conf_size2.md）
+
+
 def report(cache=None):
     import json
     R = pd.read_csv(os.path.join(OUT, "ranking.csv"))
@@ -328,6 +332,7 @@ def report(cache=None):
         md.append(f"| {r['順位']} | {r['判定']} | {r['もとの手法']} | {r['確率の出し方']} | " + " | ".join(h(r[a], 3 if a.endswith("平均R") else 2) for a, _ in cols) + " |")
         if r["判定"] in ("★", "△"):
             js.append(dict(key=r["id"], 順位=int(r["順位"]), もとの手法=r["もとの手法"], 確率の出し方=r["確率の出し方"], 判定=r["判定"],
+                           メモ=NOTES.get(r["id"], ""),
                            **{a: float(h(r[a], 3 if a.endswith("平均R") else 2)) for a, _ in cols}))
     open(os.path.join(OUT, "ranking_table.md"), "w").write("\n".join(md) + "\n")
     json.dump(js, open(os.path.join(OUT, "dash_confsize2.json"), "w"), ensure_ascii=False, indent=1)
