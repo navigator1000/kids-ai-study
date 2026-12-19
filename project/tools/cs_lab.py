@@ -5,6 +5,8 @@ p が50%から離れている日ほど量を大きくして翌朝9時まで持�
 
 使い方：python3 -I -W ignore project/tools/cs_lab.py <cache> fetch   日足（出来高・成行の買いの量つき）を新しいフォルダ <cache> に取る
        python3 -I -W ignore project/tools/cs_lab.py <cache> run     予想・量・ニセ・ランキング（research/conf_size/）。scikit-learn が要る
+       python3 -I -W ignore project/tools/cs_lab.py <cache> report  ランキングの表（ranking_table.md）とページ用の表（dash_confsize.json）を作る
+       python3 -I -W ignore project/tools/cs_lab.py <cache> diag    後から見た内訳：損益を値動き・売り買いの差・スワップに分け、自信が高い日の値動きを見る（diag.csv）
 """
 import os
 import sys
@@ -261,5 +263,60 @@ def run(cache):
              "ずらしたニセの95点", "入れ替えたニセの95点", "当たった割合", "自信が高い日の当たり", "年"]].round(2).to_string(index=False))
 
 
+def report(cache=None):
+    import json
+    R = pd.read_csv(os.path.join(OUT, "ranking.csv"))
+    h = lambda x, d=2: f"{round(float(x) + 1e-9, d):.{d}f}"  # noqa: E731
+    cols = [("安定度", "安定度（2023年6月から）"), ("安定度_2019年から", "2019年から"), ("量は同じ形の2019年から", "量は同じ形（2019年から）"),
+            ("2021-2023", "2021〜23年"), ("2024-2026", "2024〜26年"), ("コスト2倍_2019年から", "コスト2倍（2019年から）"),
+            ("ずらしたニセの95点", "ずらしたニセの95点"), ("入れ替えたニセの95点", "入れ替えたニセの95点")]
+    pct = [("当たった割合", "当たった割合（%）"), ("自信が高い日の当たり", "自信が高い日の当たり（%）"), ("年", "1年あたり（資金の%）")]
+    md = ["| 順位 | 判定 | 予想の出し方 | 銘柄 | " + " | ".join(b for _, b in cols + pct) + " |", "|" + "---|" * (4 + len(cols) + len(pct))]
+    js = []
+    for _, r in R.iterrows():
+        md.append(f"| {r['順位']} | {r['判定']} | {r['id'].split('-')[0]} {r['名前']} | {r['銘柄']} | "
+                  + " | ".join(h(r[a]) for a, _ in cols) + " | " + " | ".join(h(r[a], 1) for a, _ in pct) + " |")
+        js.append(dict(key=r["id"], 順位=int(r["順位"]), 名前=f"{r['id'].split('-')[0]} {r['名前']}", 銘柄=r["銘柄"], 判定=r["判定"],
+                       **{a: float(h(r[a])) for a, _ in cols}, **{a: float(h(r[a], 1)) for a, _ in pct}))
+    open(os.path.join(OUT, "ranking_table.md"), "w").write("\n".join(md) + "\n")
+    json.dump(js, open(os.path.join(OUT, "dash_confsize.json"), "w"), ensure_ascii=False, indent=1)
+    print("\n".join(md))
+    print(R[["id", "最大の落ち込み", "始める資金の目安", "自信が高い日の割合", "平均の量", "前半", "後半"]].round(2).to_string(index=False))
+
+
+def diag(cache):
+    """後から見たもの（判定は変えない）。2019-01〜2026-11、2つの銘柄まとめて（BE）。%は資金に対する1年あたり。"""
+    D = panel(cache)
+    T = D[D.date >= P0].copy()
+    yrs = len(RK.LONG) / 12
+    rows = []
+    for m in NAMES:
+        p, k, hi = walk(D, m)
+        T["p"], T["k"], T["hi"] = p[T.index], k[T.index], hi[T.index]
+        T["m1"], T["m0"] = sizes(T.p.to_numpy(), T.k.to_numpy())
+        S = T.sort_values(["coin", "date"]).reset_index(drop=True)
+        tot = dict(値動き=0.0, 売り買いの差=0.0, スワップ=0.0, 量は同じ形の値動き=0.0)
+        for a in COINS:
+            x = S[S.coin == a]
+            m1 = x.m1.to_numpy()
+            kk = x.o.to_numpy() / x.atr.to_numpy()
+            tot["値動き"] += float((m1 * x.g).sum())
+            tot["売り買いの差"] -= float((COST[a] / 2 * np.abs(np.diff(np.r_[0.0, m1])) * kk).sum())
+            tot["スワップ"] -= float(np.where(m1 > 0, m1 * RATE[a] / 36000 * NIGHTS[x.dow.to_numpy()] * kk, 0.0).sum())
+            tot["量は同じ形の値動き"] += float((x.m0 * x.g).sum())
+        d = np.sign(S.p - 0.5) * S.g
+        conf = np.abs(S.p - 0.5) > S.hi
+        up = S.p > 0.5
+        rows.append(dict(予想=m, 上がると予想した日の割合=100 * float(up.mean()), 平均の量=float(np.abs(S.m1).mean()),
+                         **{c: v * 0.5 / yrs for c, v in tot.items()}, 差し引き=sum(v for c, v in tot.items() if c != "量は同じ形の値動き") * 0.5 / yrs,
+                         自信が高い日の値動き=float(d[conf].mean()), ほかの日の値動き=float(d[~conf].mean()),
+                         上がると予想した日の値動き=float(S.g[up].mean()), 下がると予想した日の値動き=float(S.g[~up].mean())))
+    R = pd.DataFrame(rows)
+    R.round(4).to_csv(os.path.join(OUT, "diag.csv"), index=False)
+    pd.set_option("display.width", 250)
+    print(R.round(3).to_string(index=False))
+    print("全部の日の値動きの平均（R）", round(float(T.g.mean()), 4), "上がった日", round(float(T.g[T.y == 1].mean()), 3), "下がった日", round(float(T.g[T.y == 0].mean()), 3))
+
+
 if __name__ == "__main__":
-    {"fetch": fetch, "run": run}[sys.argv[2]](sys.argv[1])
+    {"fetch": fetch, "run": run, "report": report, "diag": diag}[sys.argv[2]](sys.argv[1])
