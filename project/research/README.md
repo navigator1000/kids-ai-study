@@ -1,6 +1,6 @@
 # 売買ロジック検証の記録（BTC・ETH中心）
 
-最終更新：2026-12-19（第2部の使う候補2つ（RB2-BE-1×P5・S1W2-BE-1×P5）を Vantage の仕様どおりの費用とコインベースの値段で確かめた。18通りすべてで量を変えた方が良く、本番の条件では2つとも★。コインベースの値段では△。詳しくは `conf_size2_check.md`）
+最終更新：2026-12-20（オススメの形 RB2-BE-1 と第2部の P5 の量を、第3の値段（Deribit の無期限先物）で確かめた。RB2-BE-1 は2020年から 1.26 で★相当のまま。P5 の上乗せは6つの条件すべてでプラス、判定は★3つ・△3つ。詳しくは `deribit_check.md`）
 
 検証した結果を蓄積していく場所です。数字の一覧は `results.csv`、考え方や結論はこのファイルにまとめます。新しく検証したら、両方を更新します。
 
@@ -252,6 +252,12 @@
 1. 新しい手法の取引の一覧（決済日・R・重み・銘柄）を作り、`rank_lab.entry()` で数字を出して `rank_lab.add_entries()` で `rank/entries.csv`・`rank/months.csv` に足す。今ある手法は `python3 -I -W ignore project/tools/rank_lab.py $S/cache collect rb pf12 chart extra` で計算し直せる（約1分半）。
 2. `rank/history.csv` に1行足してから `python3 -I -W ignore project/tools/rank_lab.py $S/cache build`。`ranking.md`・`rank/ranking.csv`・ページ用の `rank/dash_*.json` ができる。
 3. ページ（Data 型）に `rank/dash_ranking.json` などを上げ直し、データの置き場所（`datasets/ranking` などの url と更新時刻）を書き換える。ページの中身は `rank/page.html`（ストアの `files/index.html`）。
+
+## オススメの形と P5 の量を Deribit の値段で確かめる（2026-12-20、`deribit_check.md`・`dr_lab.py`）
+- Deribit の無期限先物（BTC-PERPETUAL・ETH-PERPETUAL）の1時間足から、9時と21時に始まる日足を作り、Binance で選んだ設定を Deribit の値段で取引した（D）。期間は2020年1月〜2026年11月。Binance との終値の差は99点で0.33〜0.34%、日々の動きの相関は0.999以上。
+- 形16個の★相当の数は、仕様どおりで A 15・D 15、すべり0.02%で A 15・D 14、すべり0.05%で A 11・D 10。D では安定度が平均0.05下がった。
+- **オススメの RB2-BE-1 は D でも★相当**（2020年から：仕様どおり1.26、すべり0.02% 1.20、すべり0.05% 1.09）。
+- P5 の量は D の6つの条件すべてで上乗せがプラス（+0.10〜+0.17）。判定は★3つ（S1W2-BE-1×P5 の仕様どおり・すべり0.05%、RB2-BE-1×P5 のすべり0.05%はぎりぎり）と△3つ（RB2-BE-1×P5 の仕様どおり・すべり0.02%、S1W2-BE-1×P5 のすべり0.02%）。RB2-BE-1×P5 の仕様どおりは、量を入れ替えたニセに9.5%で負けた。
 
 ## 第2部の使う候補を Vantage の費用とコインベースの値段で確かめる（2026-12-19、`conf_size2_check.md`・`cs2v_lab.py`）
 - RB2-BE-1×P5・S1W2-BE-1×P5 を、費用5つの組（今の費用・仕様どおり・すべり0.02%・0.05%・土日にもつく場合）と値段の組（A：Binance、B：コインベースで選んで取引、C：Binance で選びコインベースで取引）で流し直した。
@@ -1830,5 +1836,6 @@ S1・S4案・R03 は前に全部の期間を見て決めた形なので、ラン
 | `cs_lab.py` | 予想の確率で量を変える手法の検証（`conf_size.md`）：出来高と成行の買いの量つきの日足を新しいフォルダに取り（`fetch`）、6つの予想の出し方を毎年学び直して量を変える形・量は同じ形・コスト2倍・ずらしたニセ200本・量を入れ替えたニセ200本を数え（`run`）、別枠のランキング（`report`：`research/conf_size/ranking_table.md`・`dash_confsize.json`）と損益の内訳（`diag`：値動き・売り買いの差・スワップ、自信が高い日の値動き）を作る。scikit-learn が要る。結果の一覧には書いていない |
 | `cs2_lab.py` | 予想の確率で量を変える手法の第2部（`conf_size2.md`）：大勝ちの検証と同じ計算で★の手法12個の取引の一覧を作り直して向きと回を足し（`trades RB|TWO|S1W|S1F`、大勝ちの一覧と同じかを確かめる）、第1部の6つの予想と取引から学ぶ2つで取引ごとに量を1.5倍・1倍・0.5倍にして、量を入れ替えたニセ200本と比べる（`run`）。`pooled` は予想を日にちごとずらしたニセを12個に同時にかける後からの確かめと年ごとの上乗せ、`report` は別枠のランキングの表（`research/conf_size2/ranking_table.md`・`dash_confsize2.json`）。結果の一覧には書いていない |
 | `cs2v_lab.py` | 第2部の使う候補の確かめ（`conf_size2_check.md`）：vs_lab.py の費用の組と cb_lab.py の値段の組（A・B・C）で、RB2-BE-1・S1W2-BE-1 の選び直しと取引をやり直し、前の20日の上がった日の数で量を変えて、量を入れ替えたニセ200本と比べる（`run`）。`precise` は仕様どおりの A と C でニセを2,000本に増やす後からの確かめ。コインベースの値段は `cb_lab.py fetch`・`build` で作る。結果の一覧には書いていない |
+| `dr_lab.py` | オススメの形の Deribit の値段での確かめ（`deribit_check.md`）：`fetch` で Deribit の公開 API から1時間足を取り、`build` で「<キャッシュ>_deribit_cb」に9時の日足と6時間足を作って Binance との差を数え、`run` で形16個と RB2-BE-1×P5・S1W2-BE-1×P5 を A（Binance）と D（Binance で選び Deribit で取引）で比べる（2020年から） |
 | `prep_lab.py` | スクショの前の下準備：土日のスプレッドが平日の m 倍の時と土日を休む形（`weekend`）、曜日ごとの中身と「土日を休む」を選べる形（`dow`）、BNB の往復コストごとの成績（`bnb`） |
 | `mt5/SpreadStats.mq5` | MT5 で動かすスクリプト：業者のティックの記録から、過去N日のスプレッドを日本時間の1時間ごと・平日と土日に分けて集計（エキスパートのタブと MQL5/Files/spread_stats.csv） |
