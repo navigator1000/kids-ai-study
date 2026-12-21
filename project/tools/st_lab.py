@@ -8,7 +8,7 @@
        python3 -I -W ignore project/tools/st_lab.py <cache_bw> fine   後から足した確かめ（判定は変えない）：始まりを15分きざみで動かす（fine.csv）、
          前半に良い時刻が後半でも良いか（persist.csv）、時刻も毎年1月に選ぶ（pick_time.csv）
        python3 -I -W ignore project/tools/st_lab.py <cache_bw> brute   計算の確かめ：くじで選んだ日の R を15分足から素朴に計算し直して比べる（brute.csv）
-       python3 -I -W ignore project/tools/st_lab.py <cache_bw> risk   後から足した確かめ：1R の目安を時刻12組で数え直す（risk12.csv）
+       python3 -I -W ignore project/tools/st_lab.py <cache_bw> risk   後から足した確かめ：1R の目安を、時刻12組（RB2-BE-1）と24の時刻（RB-BE-1）で数え直す（risk12.csv）
 """
 import os
 import sys
@@ -434,7 +434,7 @@ def brute(cache, nday=6000):
 
 
 def risk(cache):
-    """後から足した確かめ：1R の目安（risk_size.md の○△×）を、時刻12組（1月の選び直し）のそれぞれで数え直す（複利・3年の道10,000本）。"""
+    """後から足した確かめ：1R の目安（risk_size.md の○△×）を、RB2-BE-1 は時刻12組、RB-BE-1 は24の時刻（どちらも1月の選び直し）で数え直す（複利・3年の道10,000本）。"""
     import rs_lab as RS
     t0 = time.time()
     coins = TL.SETS["BTCとETH"]
@@ -445,7 +445,7 @@ def risk(cache):
     S = {h: TL.Session(cache, coins, h, ST, cost) for h in range(24)}
     rows, idx = [], None
     days = pd.date_range(RS.D0, RS.D1, freq="D")
-    for hs in PAIRS:
+    for form, hs in [("RB2-BE-1", h) for h in PAIRS] + [("RB-BE-1", (h,)) for h in range(24)]:
         T = RS.trades(S, hs, cost)
         u = (T.R * T.w).to_numpy()
         daily = pd.Series(u).groupby(T.d.to_numpy()).sum().reindex(days, fill_value=0.0).to_numpy()
@@ -455,15 +455,18 @@ def risk(cache):
             dd = 100 * float((1 - E / np.maximum.accumulate(E)).max())
             z = RS.boot(daily, idx, r)["3年で落ち込み30%超の割合"]
             sn, sl, _ = RS.streaks(u, r)
-            rows.append(dict(時刻=f"{jst(hs[0])}時と{jst(hs[1])}時", 一R=f"{100 * r:g}%", 一年の増え方_複利=100 * (E[-1] ** (1 / RS.YRS) - 1), いちばん大きい落ち込み=dd,
+            rows.append(dict(形=form, 時刻="と".join(f"{jst(h)}時" for h in hs), 一R=f"{100 * r:g}%", 一年の増え方_複利=100 * (E[-1] ** (1 / RS.YRS) - 1), いちばん大きい落ち込み=dd,
                              三年で30パーセント超=z, 最長の連敗=sn, 連敗で減った割合=sl, 目安="○" if dd <= 15 and z < 1 else ("△" if dd <= 25 and z < 5 else "×")))
     Q = pd.DataFrame(rows)
     Q.round(3).to_csv(os.path.join(OUT, "risk12.csv"), index=False)
     pd.set_option("display.width", 320)
-    print(Q.pivot(index="時刻", columns="一R", values=["一年の増え方_複利", "いちばん大きい落ち込み", "目安"]).reindex([f"{jst(h)}時と{jst(k)}時" for h, k in PAIRS]).to_string(float_format=lambda v: f"{v:.1f}"))
-    G = Q.groupby("一R")
-    print(G[["一年の増え方_複利", "いちばん大きい落ち込み", "三年で30パーセント超", "最長の連敗"]].median().round(2).to_string())
-    print(G.目安.value_counts().unstack(fill_value=0).to_string())
+    for form, G0 in Q.groupby("形", sort=False):
+        o = list(dict.fromkeys(G0.時刻))
+        print(form)
+        print(G0.pivot(index="時刻", columns="一R", values=["一年の増え方_複利", "いちばん大きい落ち込み", "目安"]).reindex(o).to_string(float_format=lambda v: f"{v:.1f}"))
+        G = G0.groupby("一R")
+        print(G[["一年の増え方_複利", "いちばん大きい落ち込み", "三年で30パーセント超", "最長の連敗"]].median().round(2).to_string())
+        print(G.目安.value_counts().unstack(fill_value=0).to_string())
     print("おわり", f"{time.time() - t0:.0f}秒", flush=True)
 
 
