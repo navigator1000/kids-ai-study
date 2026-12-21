@@ -9,6 +9,7 @@
          前半に良い時刻が後半でも良いか（persist.csv）、時刻も毎年1月に選ぶ（pick_time.csv）
        python3 -I -W ignore project/tools/st_lab.py <cache_bw> brute   計算の確かめ：くじで選んだ日の R を15分足から素朴に計算し直して比べる（brute.csv）
        python3 -I -W ignore project/tools/st_lab.py <cache_bw> risk   後から足した確かめ：1R の目安を、時刻12組（RB2-BE-1）と24の時刻（RB-BE-1）で数え直す（risk12.csv）
+       python3 -I -W ignore project/tools/st_lab.py <cache_bw> shift   後から足した確かめ：前半と後半の順位の相関を、時刻の並びをずらした時と比べる（shift.csv）
 """
 import os
 import sys
@@ -470,5 +471,23 @@ def risk(cache):
     print("おわり", f"{time.time() - t0:.0f}秒", flush=True)
 
 
+def shift(cache):
+    """後から足した確かめ：前半と後半の順位の相関が、時刻の並びをずらしただけでどれくらい出るか（fine.csv だけを使う）。
+    隣の時刻は同じ値動きを分け合うので、ばらばらに並べ替えず、後半の並びを輪のまま1つずつ回して比べる。"""
+    Q = pd.read_csv(os.path.join(OUT, "fine.csv"))
+    rows = []
+    for K in (1, 10):
+        g = Q[Q.選ぶ数 == K].reset_index(drop=True)
+        for nm, s in (("1時間きざみの12組", g[g.index % 4 == 0]), ("15分きざみの48組", g)):
+            a, b = s.前半_2019から2022.rank().to_numpy(), s.後半_2023から.rank().to_numpy()
+            c = np.array([np.corrcoef(a, np.roll(b, j))[0, 1] for j in range(len(a))])
+            rows.append(dict(選ぶ数=K, 組=nm, 本物の相関=c[0], ずらした時の相関の真ん中=float(np.median(c[1:])), ずらした時の一番高い相関=c[1:].max(),
+                             本物以上になったずらし方=int((c[1:] >= c[0]).sum()), ずらし方の数=len(c) - 1, 割合=100 * float((c >= c[0]).mean())))
+    R = pd.DataFrame(rows)
+    R.round(4).to_csv(os.path.join(OUT, "shift.csv"), index=False)
+    pd.set_option("display.width", 320)
+    print(R.round(2).to_string(index=False))
+
+
 if __name__ == "__main__":
-    {"run": run, "fine": fine, "brute": brute, "risk": risk}[sys.argv[2]](sys.argv[1])
+    {"run": run, "fine": fine, "brute": brute, "risk": risk, "shift": shift}[sys.argv[2]](sys.argv[1])
