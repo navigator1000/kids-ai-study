@@ -5,6 +5,8 @@
 1日2回は12時間はなれた12組。費用は Vantage の仕様どおり、スワップは、入った時刻から決済までにまたぐサーバーの0時の数で数える。
 
 使い方：python3 -I -W ignore project/tools/st_lab.py <cache_bw> run
+       python3 -I -W ignore project/tools/st_lab.py <cache_bw> fine   後から足した確かめ（判定は変えない）：始まりを15分きざみで動かす（fine.csv）、
+         前半に良い時刻が後半でも良いか（persist.csv）、時刻も毎年1月に選ぶ（pick_time.csv）
 """
 import os
 import sys
@@ -274,5 +276,90 @@ def run(cache):
     print("おわり", f"{time.time() - t0:.0f}秒", flush=True)
 
 
+def hm(h):
+    j = (h + 9) % 24
+    return f"{int(j)}:{int(round(j % 1 * 60)):02d}"
+
+
+def fine(cache):
+    """後から足した確かめ（判定は変えない）。
+    (1) 始まりを15分きざみ（1日2回の48組）で動かし、9時と21時のまわりがなめらかかを見る。
+    (2) 前半（2019〜2022年）に良かった時刻が、後半（2023年〜）でも良いかを順位の相関で見る。
+    (3) 時刻も毎年1月に、その時までの成績で選ぶ（1時間きざみの12組から1組）。後から見た知識を使わない時の成績になる。"""
+    t0 = time.time()
+    coins = TL.SETS["BTCとETH"]
+    cost = dict(V.COST)
+    ST = P.family("RB", len(coins))
+    VS.CUR.update(VS.VARIANTS["仕様どおり"])
+    TL.bars, TL.load, L.base = bars_fast, load_hr, base_hr
+    X, X2, PK, RR, RR2 = {}, {}, {}, {}, {}
+    for i in range(96):
+        h = i / 4
+        Sh = TL.Session(cache, coins, h if i % 4 else i // 4, ST, cost)
+        for K in (1, 10):
+            pk = choose(Sh.R, K, anchors(1))
+            X[(h, K)], X2[(h, K)], PK[(h, K)] = series(Sh.R, pk), series(Sh.R2, pk), pk
+        if i % 4 == 0:
+            RR[h], RR2[h] = Sh.R, Sh.R2
+    print("96の時刻の準備", f"{time.time() - t0:.0f}秒", flush=True)
+    rows = []
+    for K in (1, 10):
+        for i in range(48):
+            h = i / 4
+            x, x2 = (X[(h, K)] + X[(h + 12, K)]) / 2, (X2[(h, K)] + X2[(h + 12, K)]) / 2
+            r = stats(x, x2)
+            rows.append(dict(選ぶ数=K, 始まり=f"{hm(h)}と{hm(h + 12)}", **r, 前半_2019から2022=RK.stab(x[:48]), 後半_2023から=RK.stab(x[48:]),
+                             年_前半=float(x[:48].mean() * 12), 年_後半=float(x[48:].mean() * 12)))
+    Q = pd.DataFrame(rows)
+    Q.round(4).to_csv(os.path.join(OUT, "fine.csv"), index=False)
+    rc = lambda u, v: float(pd.Series(u).rank().corr(pd.Series(v).rank()))  # noqa: E731
+    out = []
+    for K in (1, 10):
+        g = Q[Q.選ぶ数 == K].reset_index(drop=True)
+        for nm, s in (("1時間きざみの12組", g[g.index % 4 == 0]), ("15分きざみの48組", g)):
+            s = s.reset_index(drop=True)
+            b1 = int(s.前半_2019から2022.argmax())
+            me = s.始まり == "9:00と21:00"
+            out.append(dict(選ぶ数=K, 組=nm, 前半と後半の順位の相関=rc(s.前半_2019から2022, s.後半_2023から), 前半の真ん中=s.前半_2019から2022.median(), 後半の真ん中=s.後半_2023から.median(),
+                            オススメの前半=float(s.前半_2019から2022[me].iloc[0]), オススメの後半=float(s.後半_2023から[me].iloc[0]),
+                            オススメの後半の順位=int((s.後半_2023から > float(s.後半_2023から[me].iloc[0])).sum()) + 1,
+                            前半で一番の組=s.始まり[b1], その組の後半=s.後半_2023から[b1], その組の後半の順位=int((s.後半_2023から > s.後半_2023から[b1]).sum()) + 1,
+                            隣どうしの安定度の差の真ん中=float(np.median(np.abs(np.diff(np.r_[s["安定度_2019年から"], s["安定度_2019年から"].iloc[0]]))))))
+    H = pd.DataFrame(out)
+    H.round(4).to_csv(os.path.join(OUT, "persist.csv"), index=False)
+    # (3) 時刻も毎年1月に選ぶ
+    sel = []
+    for K in (1, 10):
+        x, x2, who = np.zeros(WL.M1 - 24), np.zeros(WL.M1 - 24), []
+        for j, b in enumerate(anchors(1)):
+            best = None
+            for h, _ in PAIRS:
+                ta, tb = PK[(float(h), K)][j][2], PK[(float(h + 12), K)][j][2]
+                if not (len(ta) and len(tb)):
+                    continue
+                past = (RR[float(h)][ta, WL.M0:b].mean(axis=0) + RR[float(h + 12)][tb, WL.M0:b].mean(axis=0)) / 2
+                sc = WL._st(past)
+                if best is None or sc > best[0]:
+                    best = (sc, h)
+            h = best[1]
+            e = min(b + 12, WL.M1)
+            x[b - 24:e - 24] = (X[(float(h), K)] + X[(float(h + 12), K)])[b - 24:e - 24] / 2
+            x2[b - 24:e - 24] = (X2[(float(h), K)] + X2[(float(h + 12), K)])[b - 24:e - 24] / 2
+            who.append(f"{2017 + b // 12}年 {jst(h)}時と{jst(h + 12)}時")
+        sel.append(dict(選ぶ数=K, 形="時刻も毎年1月に選ぶ", **stats(x, x2), 選んだ時刻="／".join(who)))
+    W = pd.DataFrame(sel)
+    W.round(4).to_csv(os.path.join(OUT, "pick_time.csv"), index=False)
+    pd.set_option("display.width", 320)
+    pd.set_option("display.max_rows", 300)
+    pd.set_option("display.max_columns", 40)
+    pd.set_option("display.max_colwidth", 300)
+    A = Q.pivot(index="始まり", columns="選ぶ数", values=["安定度_2019年から", "前半_2019から2022", "後半_2023から", "判定"])
+    A.columns = [f"{v}｜上位{k}" for v, k in A.columns]
+    print(A.reindex(Q[Q.選ぶ数 == 1].始まり).to_string(float_format=lambda v: f"{v:.2f}"))
+    print(H.round(2).T.to_string())
+    print(W.round(3).T.to_string())
+    print("おわり", f"{time.time() - t0:.0f}秒", flush=True)
+
+
 if __name__ == "__main__":
-    {"run": run}[sys.argv[2]](sys.argv[1])
+    {"run": run, "fine": fine}[sys.argv[2]](sys.argv[1])
