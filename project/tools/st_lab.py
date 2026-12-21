@@ -1,0 +1,278 @@
+#!/usr/bin/env python3
+"""始まりの時刻と選び直しの月を変えても、オススメの形が残るか（2026-12-21、計画書 research/start_time.md）。
+
+値幅ブレイク（工夫なし、BTC と ETH）を、日本時間の0〜23時の24通りの始まりで回し、毎年の選び直しを1〜12月の12通りで行う。
+1日2回は12時間はなれた12組。費用は Vantage の仕様どおり、スワップは、入った時刻から決済までにまたぐサーバーの0時の数で数える。
+
+使い方：python3 -I -W ignore project/tools/st_lab.py <cache_bw> run
+"""
+import os
+import sys
+import time
+
+import numpy as np
+import pandas as pd
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import sw_lab as SW  # noqa: E402  （読み込むと、L.base と TL.load が時刻で数えたスワップの形に替わる。下でさらに替える）
+
+V, VS, TL, L, P, RK, VB, WL = SW.V, SW.VS, SW.TL, SW.L, SW.P, SW.RK, SW.VB, SW.WL
+OUT = os.path.join(HERE, "..", "research", "start_time")
+COINS, KI = SW.COINS, SW.KI
+PAIRS = tuple((h, h + 12) for h in range(12))   # UTC の時。日本時間では9時と21時、10時と22時、…、20時と8時
+KS = (1, 3, 5, 10)
+REF = {"RB2-BE-1": 1.475, "RB-BE-1": 1.323}     # swap_time の「時刻で数えたスワップ」
+BAR = pd.Timedelta(minutes=15)
+STEPS = {"1か月ごと": 1, "3か月ごと": 3, "6か月ごと": 6, "12か月ごと": 12, "24か月ごと": 24, "選び直さない": 0}
+_D15, CHECK = {}, []
+
+
+def jst(h):
+    return (h + 9) % 24
+
+
+def d15(cache, a):
+    if (cache, a) not in _D15:
+        d = pd.read_csv(os.path.join(cache, f"{a}_15m.csv"), index_col=0, parse_dates=True)
+        _D15[(cache, a)] = d[~d.index.duplicated()].sort_index()
+    return _D15[(cache, a)]
+
+
+def bars_fast(cache, a, h, last):
+    """two_lab.bars と同じもの（15分足を読み直さないだけ）。"""
+    d = d15(cache, a).copy(deep=False)
+    d.index = d.index - pd.Timedelta(hours=h)
+    g = d.resample("1D")
+    df = pd.DataFrame(dict(open=g["open"].first(), high=g["high"].max(), low=g["low"].min(), close=g["close"].last())).dropna()
+    df = df[(df[["open", "high", "low", "close"]] > 0).all(axis=1)]
+    return df[(df.index >= "2017-01-01") & (df.index <= last)]
+
+
+def nights(cache, a, h, f):
+    """日ごと・k ごとに、買いが払うスワップの晩の数。入った15分足より後で、決済（24時間後）までに来るサーバーの0時を数える。
+    15分足が90本そろわない日と、15分足では線に届かない日は、始まりから持っていたとみなす（sw_lab と同じ）。"""
+    d = d15(cache, a)
+    t = d.index - pd.Timedelta(hours=h)
+    day = t.floor("D")
+    pos = ((t - day) // BAR).to_numpy().astype(int)
+    idx = pd.DatetimeIndex(f["idx"])
+    row = idx.get_indexer(day)
+    ok = row >= 0
+    H = np.full((len(idx), 96), -np.inf)
+    H[row[ok], pos[ok]] = d["high"].to_numpy()[ok]
+    full = np.bincount(row[ok], minlength=len(idx)) >= 90
+    cm = np.maximum.accumulate(H, axis=1)
+    sched = np.asarray(VS.FRI3, float)
+    zero = []
+    for j in (0, 1):   # その日と次の日のサーバーの0時（ニューヨークの17時）
+        dd = idx + pd.Timedelta(days=j)
+        roll = (dd + pd.Timedelta(hours=17)).tz_localize("America/New_York").tz_convert("UTC").tz_localize(None)
+        rp = ((roll - (idx + pd.Timedelta(hours=h))) // BAR).to_numpy().astype(int)
+        zero.append((rp, (rp > 0) & (rp <= 96), sched[dd.dayofweek]))
+    out = np.zeros((len(idx), len(VB.KS_)))
+    with np.errstate(invalid="ignore"):
+        for k, i in KI.items():
+            hitm = cm >= (f["o"] + k * f["rng"])[:, None]
+            ep = np.where(hitm.any(axis=1) & full, hitm.argmax(axis=1), -1)
+            for rp, val, nt in zero:
+                out[:, i] += np.where(val & (ep < rp), nt, 0.0)
+    CHECK.append(dict(始まり=f"{jst(h)}時", 銘柄=a, 日=len(idx), 十五分足が90本未満の日=int((~full).sum()),
+                      サーバーの0時をまたがない日=int((~zero[0][1] & ~zero[1][1]).sum()), 二つまたぐ日=int((zero[0][1] & zero[1][1]).sum())))
+    return out
+
+
+def load_hr(cache, coins, h):
+    F = SW._load(cache, coins, h)
+    for a, f in F.items():
+        f["nights"] = nights(cache, a, h, f)
+    return F
+
+
+def base_hr(F, a, st, cost, DR, shift=0):
+    """s1_lab.base の買いのスワップを、入った時刻から決済までの晩の数に替えたもの（ずらしたニセは使わない）。"""
+    assert not shift
+    R, hit = VS._prev(F, a, st, cost, DR, 0)
+    if st[2] > 0:
+        f = F[a]
+        e = f["o"] + st[0] * f["rng"]
+        with np.errstate(invalid="ignore", divide="ignore"):
+            adj = np.nan_to_num((VS.RATE[a] / 36000 * f["nights"][:, KI[st[0]]] - VS.OLD) * e / f["atr"])
+        R = np.where(hit, R - adj, R)
+    return R, hit
+
+
+def choose(R, K, bs):
+    """WL.walk と同じ選び方を、好きな月（bs：選ぶ月の番号の並び）で行う。[(始め, 終わり, 選んだ行)]"""
+    out = []
+    for i, b in enumerate(bs):
+        tr = R[:, WL.M0:b]
+        sc = WL.stab_rows(tr)
+        sc[((tr != 0).mean(axis=1) < 0.6) | (tr.mean(axis=1) <= 0)] = -np.inf
+        top = np.argsort(-sc)[:K]
+        out.append((b, bs[i + 1] if i + 1 < len(bs) else WL.M1, top[np.isfinite(sc[top])]))
+    return out
+
+
+def series(R, picks):
+    x = np.zeros(WL.M1 - 24)
+    for b, e, top in picks:
+        x[b - 24:e - 24] = R[top, b:e].mean(axis=0) if len(top) else 0.0
+    return x
+
+
+def anchors(m):
+    """2019年1月（24）に選び、そのあと毎年 m 月に選び直す。"""
+    return [24] + [b for b in range(24 + m - 1, WL.M1, 12) if b > 24]
+
+
+def steps(n):
+    return list(range(24, WL.M1, n)) if n else [24]
+
+
+def star(r):
+    return "★" if (r["安定度_2019年から"] >= 1.0 and r["2021-2023"] >= 0.5 and r["2024-2026"] >= 0.5 and r["コスト2倍"] >= 0.5) else "×"
+
+
+def stats(x, x2):
+    r = SW.fam_stats(x, x2)
+    w = WL._row(x)
+    r["いちばん大きい落ち込み"], r["プラスの年"] = w["落ち込み"], w["プラスの年"]
+    r["判定"] = star(r)
+    return r
+
+
+def tval(x, x0):
+    d = x - x0
+    sd = d.std(ddof=1)
+    return float(d.mean() / (sd / np.sqrt(len(d)))) if sd > 1e-12 else np.nan
+
+
+def run(cache):
+    os.makedirs(OUT, exist_ok=True)
+    t0 = time.time()
+    coins = TL.SETS["BTCとETH"]
+    cost = dict(V.COST)
+    ST = P.family("RB", len(coins))
+    VS.CUR.update(VS.VARIANTS["仕様どおり"])
+    SW.PRECISE["on"] = True
+    old = {h: TL.Session(cache, coins, h, ST, cost) for h in (0, 12)}   # 今までの計算（sw_lab のまま）
+    TL.bars, TL.load, L.base = bars_fast, load_hr, base_hr
+    S, N = {}, {}
+    for h in range(24):
+        S[h] = TL.Session(cache, coins, h, ST, cost)
+        F = S[h].F
+        N[h] = np.array([sum(np.bincount(F[a]["mi"], weights=hit.astype(float), minlength=L.NM)[:L.NM]
+                             for a, lst in L.setting_parts(F, coins, st, cost, S[h].DR, S[h].cal).items() for _, hit, _ in lst) for st in ST])
+    for h in (0, 12):
+        assert np.abs(S[h].R - old[h].R).max() < 1e-9 and np.abs(S[h].R2 - old[h].R2).max() < 1e-9, "今までの計算と違う"
+        for K in KS:
+            pk = WL.walk(S[h].R, K)[1]
+            assert all(list(pk[b]) == list(top) for b, _, top in choose(S[h].R, K, anchors(1))), "選び方が WL.walk と違う"
+    print("24の時刻の準備", f"{time.time() - t0:.0f}秒", flush=True)
+
+    # 時刻 × 月 × 上位K個 の、1つの回の月の損益
+    X, X2, PK = {}, {}, {}
+    for h in range(24):
+        for K in KS:
+            for m in range(1, 13):
+                pk = choose(S[h].R, K, anchors(m))
+                PK[(h, K, m)] = pk
+                X[(h, K, m)], X2[(h, K, m)] = series(S[h].R, pk), series(S[h].R2, pk)
+    pair = lambda D, h, K, m: (D[(h, K, m)] + D[(h + 12, K, m)]) / 2  # noqa: E731
+    cnt = lambda h, K, m: float(series(N[h], PK[(h, K, m)]).sum() / (WL.M1 - 24) * 12)  # noqa: E731
+
+    # 1. 時刻（1月の選び直し）
+    rows, mons = [], {}
+    for K in KS:
+        for h, _ in PAIRS:
+            x, x2 = pair(X, h, K, 1), pair(X2, h, K, 1)
+            rows.append(dict(形=f"RB2-BE-{K}", 時刻=f"{jst(h)}時と{jst(h + 12)}時", 選ぶ数=K, **stats(x, x2), オススメの時刻との差のt値=tval(x, pair(X, 0, K, 1)),
+                             年の取引回数=cnt(h, K, 1) + cnt(h + 12, K, 1)))
+            if K == 1:
+                mons[f"RB2-BE-1｜{jst(h)}時と{jst(h + 12)}時"] = x
+        for h in range(24):
+            x, x2 = X[(h, K, 1)], X2[(h, K, 1)]
+            rows.append(dict(形=f"RB-BE-{K}", 時刻=f"{jst(h)}時", 選ぶ数=K, **stats(x, x2), オススメの時刻との差のt値=tval(x, X[(0, K, 1)]), 年の取引回数=cnt(h, K, 1)))
+            if K == 1:
+                mons[f"RB-BE-1｜{jst(h)}時"] = x
+        xa, xa2 = (sum(D[(h, K, 1)] for h in range(24)) / 24 for D in (X, X2))
+        rows.append(dict(形=f"24の回をならす・上位{K}個", 時刻="0〜23時", 選ぶ数=K, **stats(xa, xa2), オススメの時刻との差のt値=tval(xa, pair(X, 0, K, 1)),
+                         年の取引回数=sum(cnt(h, K, 1) for h in range(24))))
+        if K == 1:
+            mons["24の回をならす・上位1個"] = xa
+    T = pd.DataFrame(rows)
+    for form, v in REF.items():
+        g = T[(T.形 == form) & (T.時刻 == ("9時と21時" if form == "RB2-BE-1" else "9時"))].iloc[0]
+        assert abs(g["安定度_2019年から"] - v) < 1e-3, (form, g["安定度_2019年から"])
+
+    # 2. 選び直しの月と間隔
+    rows = []
+    for form in REF:
+        get = (lambda D, m: pair(D, 0, 1, m)) if form == "RB2-BE-1" else (lambda D, m: D[(0, 1, m)])
+        for m in range(1, 13):
+            x, x2 = get(X, m), get(X2, m)
+            rows.append(dict(形=form, 変えたもの="月", 選び直し=f"毎年{m}月", **stats(x, x2), 毎年1月との差のt値=tval(x, get(X, 1))))
+    for nm, n in STEPS.items():
+        pk = {h: choose(S[h].R, 1, steps(n)) for h in range(24)}
+        sx = {h: (series(S[h].R, pk[h]), series(S[h].R2, pk[h])) for h in range(24)}
+        for form, hs in (("RB2-BE-1", (0, 12)), ("RB-BE-1", (0,))):
+            x, x2 = (sum(sx[h][i] for h in hs) / len(hs) for i in (0, 1))
+            r = dict(形=form, 変えたもの="間隔", 選び直し=nm, **stats(x, x2), 毎年1月との差のt値=tval(x, pair(X, 0, 1, 1) if len(hs) == 2 else X[(0, 1, 1)]))
+            al = [stats(*((sx[h][i] + sx[h + 12][i]) / 2 for i in (0, 1))) for h, _ in PAIRS] if len(hs) == 2 else [stats(*sx[h]) for h in range(24)]
+            r["どの時刻でも：安定度の真ん中"] = float(np.median([q["安定度_2019年から"] for q in al]))
+            r["どの時刻でも：★の割合"] = 100 * float(np.mean([q["判定"] == "★" for q in al]))
+            rows.append(r)
+    M = pd.DataFrame(rows)
+
+    # 3. 時刻 × 月（上位1個）
+    G = pd.DataFrame([dict(時刻=f"{jst(h)}時と{jst(h + 12)}時", 月=m, **stats(pair(X, h, 1, m), pair(X2, h, 1, m))) for h, _ in PAIRS for m in range(1, 13)])
+    G1 = pd.DataFrame([dict(時刻=f"{jst(h)}時", 月=m, **stats(X[(h, 1, m)], X2[(h, 1, m)])) for h in range(24) for m in range(1, 13)])
+    summ = []
+    for form, g, tm in (("RB2-BE-1", G, "9時と21時"), ("RB-BE-1", G1, "9時")):
+        me = g[(g.時刻 == tm) & (g.月 == 1)].iloc[0]
+        for col in ("安定度_2019年から", "2021-2023", "2024-2026", "安定度_2023年6月から", "コスト2倍", "年", "いちばん大きい落ち込み"):
+            v = g[col].to_numpy()
+            better = (v < me[col]).sum() if col == "いちばん大きい落ち込み" else (v > me[col]).sum()
+            summ.append(dict(形=form, 数字=col, 組み合わせの数=len(v), 一番低い=v.min(), 下から5パーセント=np.quantile(v, 0.05), 下から25パーセント=np.quantile(v, 0.25),
+                             真ん中=np.median(v), 上から25パーセント=np.quantile(v, 0.75), 上から5パーセント=np.quantile(v, 0.95), 一番高い=v.max(),
+                             オススメの組み合わせ=me[col], オススメの順位=int(better) + 1, 星の割合=100 * float((g.判定 == "★").mean())))
+    Q = pd.DataFrame(summ)
+
+    # 最後の日に始まって24時間ぶんの値がない取引
+    cut = []
+    for h in range(1, 24):
+        for K in (1,):
+            for t in PK[(h, K, 1)][-1][2]:
+                for a in COINS:
+                    hit = L.base(S[h].F, a, ST[t], cost, S[h].DR)[1]
+                    if hit[-1]:
+                        cut.append(f"{jst(h)}時{a}")
+    C = pd.DataFrame(CHECK)
+    C["最後の日の取引"] = [f"{r.始まり}{r.銘柄}" in cut for r in C.itertuples()]
+
+    T.round(4).to_csv(os.path.join(OUT, "times.csv"), index=False)
+    M.round(4).to_csv(os.path.join(OUT, "reselect.csv"), index=False)
+    G.round(4).to_csv(os.path.join(OUT, "grid.csv"), index=False)
+    G1.round(4).to_csv(os.path.join(OUT, "grid1.csv"), index=False)
+    Q.round(4).to_csv(os.path.join(OUT, "summary.csv"), index=False)
+    C.to_csv(os.path.join(OUT, "check.csv"), index=False)
+    pd.DataFrame(mons, index=RK.LONG.astype(str)).rename_axis("月").round(4).to_csv(os.path.join(OUT, "months.csv"))
+    pd.DataFrame([dict(始まり=f"{jst(h)}時", 選んだ年=2017 + b // 12, 設定=L.key(ST[t])) for h in range(24) for b, _, top in PK[(h, 1, 1)] for t in top]
+                 ).to_csv(os.path.join(OUT, "picks.csv"), index=False)
+
+    pd.set_option("display.width", 320)
+    pd.set_option("display.max_rows", 300)
+    pd.set_option("display.max_columns", 40)
+    print(C.to_string(index=False))
+    print(T[T.選ぶ数 == 1].drop(columns=["選ぶ数"]).round(3).to_string(index=False))
+    print(T[(T.選ぶ数 > 1) & ~T.形.str.startswith("RB-")].drop(columns=["選ぶ数"]).round(3).to_string(index=False))
+    print(M.round(3).to_string(index=False))
+    print(G.pivot(index="時刻", columns="月", values="安定度_2019年から").reindex([f"{jst(h)}時と{jst(h + 12)}時" for h, _ in PAIRS]).round(2).to_string())
+    print(G.pivot(index="時刻", columns="月", values="判定").reindex([f"{jst(h)}時と{jst(h + 12)}時" for h, _ in PAIRS]).to_string())
+    print(Q.round(3).to_string(index=False))
+    print("おわり", f"{time.time() - t0:.0f}秒", flush=True)
+
+
+if __name__ == "__main__":
+    {"run": run}[sys.argv[2]](sys.argv[1])
