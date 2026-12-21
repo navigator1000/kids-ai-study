@@ -7,6 +7,8 @@
 使い方：python3 -I -W ignore project/tools/st_lab.py <cache_bw> run
        python3 -I -W ignore project/tools/st_lab.py <cache_bw> fine   後から足した確かめ（判定は変えない）：始まりを15分きざみで動かす（fine.csv）、
          前半に良い時刻が後半でも良いか（persist.csv）、時刻も毎年1月に選ぶ（pick_time.csv）
+       python3 -I -W ignore project/tools/st_lab.py <cache_bw> brute   計算の確かめ：くじで選んだ日の R を15分足から素朴に計算し直して比べる（brute.csv）
+       python3 -I -W ignore project/tools/st_lab.py <cache_bw> risk   後から足した確かめ：1R の目安を時刻12組で数え直す（risk12.csv）
 """
 import os
 import sys
@@ -361,5 +363,109 @@ def fine(cache):
     print("おわり", f"{time.time() - t0:.0f}秒", flush=True)
 
 
+def brute(cache, nday=6000):
+    """後から足した確かめ：くじで選んだ 時刻・銘柄・日・設定 の R を、日足の部品を使わず15分足から1日ずつ計算し直して、base_hr と比べる。
+    （ボラの条件つきの設定は、過去365日の中央値が要るので省く。15日ぶんの15分足がそろう日だけ）"""
+    from datetime import datetime, timedelta, timezone
+    from zoneinfo import ZoneInfo
+    ny = ZoneInfo("America/New_York")
+    coins = TL.SETS["BTCとETH"]
+    cost = dict(V.COST)
+    VS.CUR.update(VS.VARIANTS["仕様どおり"])
+    TL.bars, TL.load, L.base = bars_fast, load_hr, base_hr
+    D = {}
+    for a in COINS:
+        d = d15(cache, a)
+        D[a] = (d.index.to_numpy().astype("datetime64[m]").astype(np.int64), *(d[c].to_numpy(float) for c in ("open", "high", "low", "close")))
+    rate = {"BTC": 0.25, "ETH": 0.35}
+    night = {0: 1, 1: 1, 2: 1, 3: 1, 4: 3, 5: 0, 6: 0}
+    rng = np.random.default_rng(20261222)
+    F, memo = {}, {}
+    used = hits = bad = 0
+    worst, diffh, dr = 0.0, [], L.dirs
+    ST = [st for st in P.family("RB", len(coins)) if st[3] == "なし"]
+    for _ in range(nday):
+        h, a, st = int(rng.integers(24)), COINS[int(rng.integers(2))], ST[int(rng.integers(len(ST)))]
+        if h not in F:
+            f_ = load_hr(cache, coins, h)
+            F[h] = (f_, dr(f_))
+        f, DR = F[h]
+        i = int(rng.integers(500, len(f[a]["idx"]) - 1))
+        T, O, H, Lo, C = D[a]
+        s0 = int((f[a]["idx"][i] + pd.Timedelta(hours=h)).to_datetime64().astype("datetime64[m]").astype(np.int64))
+        need = max(15, st[1] + 1)
+        j0 = np.searchsorted(T, s0 - need * 1440)
+        j1 = np.searchsorted(T, s0 + 1440)
+        if j1 - j0 != (need + 1) * 96:
+            continue
+        used += 1
+        o_, h_, l_, c_ = (z[j0:j1].reshape(need + 1, 96) for z in (O, H, Lo, C))
+        op, prev = o_[-1, 0], h_[-2].max() - l_[-2].min()
+        tr = [max(h_[q].max(), c_[q - 1, -1]) - min(l_[q].min(), c_[q - 1, -1]) for q in range(need - 14, need)]
+        atr = sum(tr) / 14
+        k, n, side = st[0], st[1], st[2]
+        go = True if n == 0 else side * (op - np.mean([c_[need - q, -1] for q in range(1, n + 1)])) > 0
+        line = op + side * k * prev
+        bar = next((q for q in range(96) if (h_[-1, q] >= line if side > 0 else l_[-1, q] <= line)), None) if go else None
+        R = 0.0
+        if bar is not None:
+            nt = 0
+            if side > 0:
+                t0 = datetime(1970, 1, 1, tzinfo=timezone.utc) + timedelta(minutes=s0)
+                for q in range(-1, 3):
+                    dd = (t0 + timedelta(days=q)).date()
+                    z = datetime(dd.year, dd.month, dd.day, 17, tzinfo=ny).astimezone(timezone.utc)
+                    if t0 + timedelta(minutes=15 * bar) < z <= t0 + timedelta(days=1):
+                        nt += night[dd.weekday()]
+            R = (side * (c_[-1, -1] - line) - cost[a] * line - rate[a] / 360 * nt * line) / atr
+        key = (h, a, st)
+        if key not in memo:
+            memo[key] = base_hr(f, a, st, cost, DR)
+        Rb, hb = memo[key]
+        hits += bar is not None
+        if bool(hb[i]) != (bar is not None):
+            diffh.append((h, a, str(f[a]["idx"][i].date()), st))
+        elif bar is not None:
+            worst = max(worst, abs(R - Rb[i]))
+            bad += abs(R - Rb[i]) > 1e-6
+    r = dict(計算し直した日=used, 入った日=hits, 入ったかが食い違う日=len(diffh), Rの差が1e_6を超える日=bad, Rの差の一番大きい値=worst)
+    print(r, diffh[:5])
+    pd.DataFrame([r]).to_csv(os.path.join(OUT, "brute.csv"), index=False)
+
+
+def risk(cache):
+    """後から足した確かめ：1R の目安（risk_size.md の○△×）を、時刻12組（1月の選び直し）のそれぞれで数え直す（複利・3年の道10,000本）。"""
+    import rs_lab as RS
+    t0 = time.time()
+    coins = TL.SETS["BTCとETH"]
+    cost = dict(V.COST)
+    ST = P.family("RB", len(coins))
+    VS.CUR.update(VS.VARIANTS["仕様どおり"])
+    TL.bars, TL.load, L.base = bars_fast, load_hr, base_hr
+    S = {h: TL.Session(cache, coins, h, ST, cost) for h in range(24)}
+    rows, idx = [], None
+    days = pd.date_range(RS.D0, RS.D1, freq="D")
+    for hs in PAIRS:
+        T = RS.trades(S, hs, cost)
+        u = (T.R * T.w).to_numpy()
+        daily = pd.Series(u).groupby(T.d.to_numpy()).sum().reindex(days, fill_value=0.0).to_numpy()
+        idx = RS.boot_index(len(daily)) if idx is None else idx
+        for r in (0.005, 0.01, 0.02):
+            _, _, E = RS.equity(T, u, r)
+            dd = 100 * float((1 - E / np.maximum.accumulate(E)).max())
+            z = RS.boot(daily, idx, r)["3年で落ち込み30%超の割合"]
+            sn, sl, _ = RS.streaks(u, r)
+            rows.append(dict(時刻=f"{jst(hs[0])}時と{jst(hs[1])}時", 一R=f"{100 * r:g}%", 一年の増え方_複利=100 * (E[-1] ** (1 / RS.YRS) - 1), いちばん大きい落ち込み=dd,
+                             三年で30パーセント超=z, 最長の連敗=sn, 連敗で減った割合=sl, 目安="○" if dd <= 15 and z < 1 else ("△" if dd <= 25 and z < 5 else "×")))
+    Q = pd.DataFrame(rows)
+    Q.round(3).to_csv(os.path.join(OUT, "risk12.csv"), index=False)
+    pd.set_option("display.width", 320)
+    print(Q.pivot(index="時刻", columns="一R", values=["一年の増え方_複利", "いちばん大きい落ち込み", "目安"]).reindex([f"{jst(h)}時と{jst(k)}時" for h, k in PAIRS]).to_string(float_format=lambda v: f"{v:.1f}"))
+    G = Q.groupby("一R")
+    print(G[["一年の増え方_複利", "いちばん大きい落ち込み", "三年で30パーセント超", "最長の連敗"]].median().round(2).to_string())
+    print(G.目安.value_counts().unstack(fill_value=0).to_string())
+    print("おわり", f"{time.time() - t0:.0f}秒", flush=True)
+
+
 if __name__ == "__main__":
-    {"run": run, "fine": fine}[sys.argv[2]](sys.argv[1])
+    {"run": run, "fine": fine, "brute": brute, "risk": risk}[sys.argv[2]](sys.argv[1])
