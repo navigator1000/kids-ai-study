@@ -6,6 +6,8 @@
 1回の取引の量は今までと同じ割合（1日2回の形は1回あたり1R の半分）。Binance の値段、費用は Vantage の仕様どおり（vs_lab.py）。
 
 使い方：python3 -I -W ignore project/tools/rs_lab.py <cache_bw> run
+       python3 -I -W ignore project/tools/rs_lab.py <cache_bw> recent   後から足した確かめ（判定は変えない）：直近の比べる期間
+         （2023年6月〜2026年11月）の取引だけで複利の成績とブートストラップを出す（recent.csv）
 """
 import os
 import sys
@@ -144,7 +146,9 @@ def run(cache):
             a1 = atr[(atr.index > D1 - pd.DateOffset(years=1)) & (atr.index <= D1)]
             lots.append(dict(期間=f"{a1.index[0].date()}〜{a1.index[-1].date()}", ATRの最小=float(a1.min()), ATRの中央値=float(a1.median()),
                              ATRの最大=float(a1.max()), ATRの最後=float(a1.iloc[-1]), 最後に対する最小=float(a1.min() / a1.iloc[-1]),
-                             最後に対する最大=float(a1.max() / a1.iloc[-1]), BTC0_01ロットの円_最後=yen["BTC"], ETH0_01ロットの円_最後=yen["ETH"]))
+                             最後に対する最大=float(a1.max() / a1.iloc[-1]), 最後より高かった日の割合=100 * float((a1 > a1.iloc[-1]).mean()),
+                             最後の1_5倍より高かった日の割合=100 * float((a1 > 1.5 * a1.iloc[-1]).mean()),
+                             BTC0_01ロットの円_最後=yen["BTC"], ETH0_01ロットの円_最後=yen["ETH"]))
             print("BTC の ATR（直近1年）", {k: round(v, 3) if isinstance(v, float) else v for k, v in lots[-1].items()}, flush=True)
         for form, (hs, p5) in FORMS.items():
             T = trades(S, hs, cost)
@@ -204,5 +208,37 @@ def run(cache):
     print(R.round(2).to_string(index=False))
 
 
+def recent(cache):
+    """後から足した確かめ（判定は変えない）：直近の比べる期間（2023年6月〜2026年11月）の取引だけで、複利の成績と同じブートストラップを出す。
+    2019〜2020年の大きく勝った年を入れない、厳しめの見通し。"""
+    coins = TL.SETS["BTCとETH"]
+    n_bn = V.updays(cache)
+    VS.CUR.update(VS.VARIANTS["仕様どおり"])
+    cost = dict(V.COST)
+    S = {h: TL.Session(cache, coins, h, P.family("RB", len(coins)), cost) for h in (0, 12)}
+    r0 = pd.Timestamp("2023-06-01")
+    yrs = ((D1 + pd.Timedelta(days=1)) - r0).days / 365.25
+    rows, idx = [], None
+    for form, (hs, p5) in FORMS.items():
+        T = trades(S, hs, cost)
+        size = V.p5_size(T, n_bn)[0] if p5 else np.ones(len(T))
+        u = (T.R * T.w).to_numpy() * size
+        m = (T.d >= r0).to_numpy()
+        Tm, um = T[m].reset_index(drop=True), u[m]
+        daily = pd.Series(um).groupby(Tm.d.to_numpy()).sum().reindex(pd.date_range(r0, D1, freq="D"), fill_value=0.0).to_numpy()
+        if idx is None:
+            idx = boot_index(len(daily))
+        for r in RISKS:
+            _, _, E = equity(Tm, um, r)
+            row = dict(期間="2023年6月〜2026年11月", 形=form, 一R=f"{100 * r:g}%", 一年の増え方_複利=100 * (E[-1] ** (1 / yrs) - 1),
+                       いちばん大きい落ち込み=100 * float((1 - E / np.maximum.accumulate(E)).max()), **boot(daily, idx, r))
+            rows.append(row)
+    R = pd.DataFrame(rows)
+    R.round(4).to_csv(os.path.join(OUT, "recent.csv"), index=False)
+    pd.set_option("display.width", 320)
+    pd.set_option("display.max_columns", 40)
+    print(R.round(2).to_string(index=False))
+
+
 if __name__ == "__main__":
-    {"run": run}[sys.argv[2]](sys.argv[1])
+    {"run": run, "recent": recent}[sys.argv[2]](sys.argv[1])
