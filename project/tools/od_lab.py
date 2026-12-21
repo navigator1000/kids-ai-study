@@ -7,6 +7,7 @@ A：見送る／B：成行で入る／C：線の値段に指値を置いて戻�
 遅れなしの損益は今までの日足の損益。遅れの分の差は15分足どうしで出して足し、15分足が欠ける日は差を0にする。
 
 使い方：python3 -I -W ignore project/tools/od_lab.py <cache_bw> run
+       python3 -I -W ignore project/tools/od_lab.py <cache_bw> noise   後から足した確かめ（判定は変えない）：遅れなしとの月の差の t値（noise.csv）
 """
 import os
 import sys
@@ -237,5 +238,32 @@ def run(cache):
     print(Mz.round(3).to_string(index=False))
 
 
+def noise(cache):
+    """後から足した確かめ（判定は変えない）：遅れなしとの月の損益の差（95か月）の平均・ばらつき・t値。
+    t値の大きさが2に届かなければ、遅れの差はゆらぎの範囲と見る（同じ月の BTC・ETH・2つの回のつながりは月にまとめて吸収する）。"""
+    coins = TL.SETS["BTCとETH"]
+    VS.CUR.update(VS.VARIANTS["仕様どおり"])
+    SW.PRECISE["on"] = True
+    cost = dict(V.COST)
+    ST = P.family("RB", len(coins))
+    S = {h: TL.Session(cache, coins, h, ST, cost) for h in (0, 12)}
+    rows = []
+    for form, hs in FORMS.items():
+        x0 = None
+        for scen in scenarios():
+            x = months(form_rows(S, cache, hs, cost, scen), "R")
+            if x0 is None:
+                x0 = x
+                continue
+            dx = x - x0
+            sd = float(dx.std(ddof=1))
+            rows.append(dict(形=form, 遅れ=scen[0], 月の差の平均_資金のパーセント=float(dx.mean()), 月の差のばらつき=sd,
+                             t値=float(dx.mean() / (sd / np.sqrt(NM))) if sd > 0 else np.nan, 差が出た月=int((np.abs(dx) > 1e-12).sum())))
+    Q = pd.DataFrame(rows)
+    Q.round(5).to_csv(os.path.join(OUT, "noise.csv"), index=False)
+    pd.set_option("display.width", 320)
+    print(Q.round(4).to_string(index=False))
+
+
 if __name__ == "__main__":
-    {"run": run}[sys.argv[2]](sys.argv[1])
+    {"run": run, "noise": noise}[sys.argv[2]](sys.argv[1])
