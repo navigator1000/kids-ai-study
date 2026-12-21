@@ -6,6 +6,8 @@
 15分足が90本そろわない日と、15分足では線に届かない日は、今までどおり払うとみなす。ニセ（始値で入る）は今までどおり払う。
 
 使い方：python3 -I -W ignore project/tools/sw_lab.py <cache_bw> run
+       python3 -I -W ignore project/tools/sw_lab.py <cache_bw> precise   後から足した確かめ（判定は変えない）：P5 の2つで
+         量を入れ替えたニセを2,000本に増やす（precise.csv）
 """
 import os
 import sys
@@ -205,5 +207,43 @@ def run(cache):
              "入れ替えたニセの95点", "判定"]].round(3).to_string(index=False))
 
 
+def precise(cache, nnull=2000):
+    """後から足した確かめ（判定は変えない）：P5 の2つで、量を入れ替えたニセを2,000本に増やし、本物以上になった割合を数える（cs2v_lab.precise と同じ）。"""
+    import zlib
+    coins = TL.SETS["BTCとETH"]
+    n_bn = V.updays(cache)
+    VS.CUR.update(VS.VARIANTS["仕様どおり"])
+    cost = dict(V.COST)
+    rows = []
+    for var, on in VARS.items():
+        PRECISE["on"] = on
+        for fam, cand in CANDS.items():
+            ST = P.family(fam, len(coins))
+            S = {h: TL.Session(cache, coins, h, ST, cost) for h in (0, 12)}
+            T = V.trades(fam, S, S, cost)
+            sz, _ = V.p5_size(T, n_bn)
+            mi = ((T.d.dt.year - 2019) * 12 + T.d.dt.month - 1).to_numpy()
+            rw = (T.R * T.w * 0.5).to_numpy()
+            bc = lambda x: np.bincount(mi, weights=x, minlength=C2.NM)[:C2.NM]  # noqa: E731
+            real, base = RK.stab(bc(rw * sz)), RK.stab(bc(rw))
+            g = T.groupby(["d", "coin", "s", "h"], sort=False).ngroup().to_numpy()
+            gs = pd.Series(sz).groupby(g).first().to_numpy()
+            gcoin = pd.Series(T.coin.to_numpy()).groupby(g).first().to_numpy()
+            gyr = pd.Series(T.d.dt.year.to_numpy()).groupby(g).first().to_numpy()
+            blocks = [np.flatnonzero((gcoin == a) & (gyr == Y)) for a in COINS for Y in range(2019, 2027)]
+            rng = np.random.default_rng(zlib.crc32(f"swprecise{cand}{var}".encode()))
+            ns = []
+            for _ in range(nnull):
+                q = gs.copy()
+                for bl in blocks:
+                    q[bl] = gs[rng.permutation(bl)]
+                ns.append(RK.stab(bc(rw * q[g])))
+            ns = np.array(ns)
+            rows.append(dict(候補=f"{cand}×P5", スワップ=var, 本物=real, もとの手法=base, ニセの本数=nnull, ニセの平均=float(ns.mean()),
+                             ニセの95点=float(np.quantile(ns, 0.95)), ニセが本物以上の割合=100 * float((ns >= real).mean())))
+            print(rows[-1], flush=True)
+    pd.DataFrame(rows).round(4).to_csv(os.path.join(OUT, "precise.csv"), index=False)
+
+
 if __name__ == "__main__":
-    {"run": run}[sys.argv[2]](sys.argv[1])
+    {"run": run, "precise": precise}[sys.argv[2]](sys.argv[1])
