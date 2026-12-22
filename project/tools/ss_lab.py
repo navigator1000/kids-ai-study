@@ -9,6 +9,7 @@
        python3 -I -W ignore project/tools/ss_lab.py <cache_bw> run     全部の組を数える
        python3 -I -W ignore project/tools/ss_lab.py <cache_bw> more    後から足した確かめ（判定は変えない）：同じ時刻・同じ月どうしで、工夫・回数・選ぶ数・
          銘柄の違いを比べる（choices.csv）、時刻ごとの★の数（by_time.csv）、ばらつきのうち時刻と月で決まる分（share.csv）
+       python3 -I -W ignore project/tools/ss_lab.py <cache_bw> ends    後から足した確かめ（判定は変えない）：データの終わりを変えた時の★の割合（ends.csv）
 """
 import os
 import sys
@@ -467,5 +468,25 @@ def more(cache):
         print(t.round(2).to_string(index=False), "\n")
 
 
+def ends(cache):
+    """データの終わりを、11月16日まで（ランキングの数字と同じ）・最後の1日を除く・全部、の3通りにする。
+    9時のほかの始まりでは、最後の1日（11月30日）の24時間ぶんの値がそろわないため。"""
+    load, rows, E = VB.load, {}, stars()
+    try:
+        for nm, end in (("11月16日まで", OLDEND), ("11月29日まで", "2026-11-30"), ("11月30日まで（本番）", "2026-12-01")):
+            VB.load = lambda c, a, e=end: load(c, a).loc[lambda d: d.index < e]
+            for i, g in everything(cache)[0].groupby("形", sort=False):
+                if i in E.index:
+                    p = 100 * (g.判定 == "★").mean()
+                    rows.setdefault(i, dict(形=i)).update({f"星の割合｜{nm}": p, f"真ん中｜{nm}": g["安定度_2019年から"].median(), f"分け方｜{nm}": label(p)[:1] if p >= 50 else label(p),
+                                                          f"今の組｜{nm}": g["安定度_2019年から"].iloc[0]})
+    finally:
+        VB.load = load
+    D = pd.DataFrame(list(rows.values()))
+    D.round(4).to_csv(os.path.join(OUT, "ends.csv"), index=False)
+    pd.set_option("display.width", 250)
+    print(D[["形"] + [c for c in D.columns if c.startswith(("星の割合", "真ん中", "今の組"))]].round(2).to_string(index=False))
+
+
 if __name__ == "__main__":
-    {"check": check, "run": run, "more": more}[sys.argv[2]](sys.argv[1])
+    {"check": check, "run": run, "more": more, "ends": ends}[sys.argv[2]](sys.argv[1])
