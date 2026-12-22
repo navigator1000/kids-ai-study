@@ -5,6 +5,7 @@
   python3 -I -W ignore project/tools/rc_lab.py <先> <cache_bw> prep    2つの手法の月ごとの損益・でたらめ・取引の一覧を作る（<先>/rc_*.npz、4つに分けて同時に）
   python3 -I -W ignore project/tools/rc_lab.py <先> <cache_bw> check   A だけ・B だけの数字が今までの検証と合うか、1分ごとの資金が素朴な計算と合うか
   python3 -I -W ignore project/tools/rc_lab.py <先> <cache_bw> run     合格の線と、参考の表（research/reb_combo/*.csv）
+  python3 -I -W ignore project/tools/rc_lab.py <先> <cache_bw> extra   後から足した確かめ（判定は変えない）
 
 数字の単位：月の損益は、1R＝資金の1%の時の%（もうけを足さずに数えた値）。A の1回の取引は0.5R、B も同じ0.5R（量の倍率 LAM で変える）。
 """
@@ -350,6 +351,21 @@ def check():
     e1 = max(np.abs(D.b(f) - M.loc[FNAME[f]].to_numpy(float)).max() for f in FORMS)
     e2 = max(abs(stab(D.b(f, 1, "d0", 2)) - w.loc[FNAME[f], "費用2倍"]) + abs(stab(D.b(f, 1, "d0", 3)) - w.loc[FNAME[f], "費用3倍"]) + abs(stab(D.b(f, 1, "d5")) - w.loc[FNAME[f], "五分遅れ"]) for f in FORMS)
     ok(e1 < 1e-3 and e2 < 3e-3, f"B の9つの形が前の検証と同じ（月の損益の差は最大{e1:.1e}、費用2倍・3倍・5分遅れの安定度の差は合わせて最大{e2:.1e}）")
+    # 選び直しの月を変えた時：区切りが A と同じか、月ごとに1つずつ素朴に選んでも同じか（4月・7月・12月）
+    net, cnt = C.net_of(D.T["d0"], S.SETS["BTC・ETH"])
+    e0, e9 = 0.0, 9.0
+    for m in (4, 7, 12):
+        v = np.zeros(95)
+        for t in range(24, 119):
+            b0 = max([24] + [q for q in range(24, t + 1) if q % 12 == m - 1])
+            best, top = None, 0.0
+            for j in range(len(net)):
+                h = net[j, S.M0:b0]
+                if cnt[j, S.M0:b0].sum() * 12 / (b0 - S.M0) >= C.MIN10 and h.mean() > 0 and h.mean() / h.std(ddof=1) > top:
+                    best, top = j, h.mean() / h.std(ddof=1)
+            v[t - 24] = net[best, t] if best is not None else 0.0
+        e0, e9 = max(e0, np.abs(v - D.b(MAIN, m)).max()), min(e9, np.abs(v - D.b(MAIN, m % 12 + 1)).max())
+    ok(all(list(T1.anchors(m)) == anchors(m) for m in range(1, 13)) and e0 < 1e-9 and e9 > 1e-3, f"B の選び直しを4月・7月・12月にした時も、素朴に選んだ結果と同じ（差は最大{e0:.1e}、わざと次の月の選び直しと比べると{e9:.2f}以上）。区切りの月は A と同じ")
     F = pd.read_csv(os.path.join(RES, "scalping2", "wf_fakes.csv"))
     e3 = max(np.abs(np.array([stab(v) for v in D.BF[:, j]]) - F[FNAME[f]].to_numpy()).max() for j, f in enumerate(FORMS))
     ok(e3 < 1e-3, f"B のでたらめ200回が前の検証と同じ（差は最大{e3:.1e}）")
@@ -518,5 +534,70 @@ def run():
     print(f"おわり {time.time() - t0:.0f}秒")
 
 
+def extra():
+    """後から足した確かめ（判定は変えない）：年と日への偏り、費用の限界、注文できる量、直近の年、含み損まで入れた落ち込み"""
+    S.OUT = OUT
+    D = Data()
+    X = {a: C.load(a) for a in COINS}
+    x, y = D.A[0, 1], LAM * D.b()
+    zero = {m: np.zeros(95) for m in range(1, 13)}
+    B = lambda nm="d0", mult=1.0: {m: LAM * D.b(MAIN, m, nm, mult) for m in range(1, 13)}  # noqa: E731
+    b = D.btr[1]
+    k, i, w = b[:, 0].astype(int), b[:, 1].astype(int), b[:, 5]
+    pl = LAM * w * (b[:, 4] - np.array([S.COST[c] for c in COINS])[k])
+    jst = (S.START + i + 540)
+    yr, day = jst.astype("datetime64[Y]").astype(int) + 1970, jst.astype("datetime64[D]")
+    hr = ((i % S.DAY) // 60 + 9) % 24
+    out = []
+    say = lambda t, v: (out.append(dict(項目=t, 数字=v)), print(t, "｜", v, flush=True))  # noqa: E731
+    # 年ごと
+    G = pd.DataFrame(dict(年=yr, 日=day, 損益=pl)).groupby("年").agg(回数=("損益", "size"), 日数=("日", "nunique"), 合計=("損益", "sum"))
+    S.writer("b_years.csv", [{"年": int(a), "Bの回数": int(q.回数), "合図の日": int(q.日数), "合計_資金パーセント": r4(q.合計, 2), "円_97万5千円": int(round(q.合計 * 9750))} for a, q in G.iterrows()])
+    print(G.round(2).to_string())
+    dd = pd.Series(pl).groupby(day).sum().sort_values(ascending=False)
+    say("B の利益のうち、いちばん良かった5日の分", f"{dd[:5].sum():.2f}%（合計{pl.sum():.2f}%の{100 * dd[:5].sum() / pl.sum():.0f}%、合図の日は{len(dd)}日）")
+    late = yr >= 2023
+    say("B の2023年1月〜2026年11月の合計（1月の選び直し）", f"{pl[late].sum():.2f}%＝97.5万円で{pl[late].sum() * 9750:.0f}円、{late.sum()}回、{len(np.unique(day[late]))}日")
+    say("日本時間0〜7時の合図の割合", f"{100 * (hr < 7).mean():.0f}%（{int((hr < 7).sum())}回）")
+    # 144通りのうち、足して安定度が上がった数
+    up = lambda f, a, e: sum(stab((v + f[m])[a:e]) > stab(v[a:e]) for (h, m), v in D.A.items())  # noqa: E731
+    say("144通りのうち、足して安定度が上がった数", "・".join(f"{t}{up(B(), a, e)}" for t, a, e in [("2019年から", 0, 95), ("2021〜23年", 24, 60), ("2024〜26年", 60, 95), ("2023〜26年", 48, 95)]))
+    say("手で回す形で上がった数", "・".join(f"{t}{up(B('hand'), a, e)}" for t, a, e in [("2019年から", 0, 95), ("2021〜23年", 24, 60), ("2024〜26年", 60, 95), ("2023〜26年", 48, 95)]))
+    # 直近の年は、でたらめと差があるか
+    j = FORMS.index(MAIN)
+    for t, a, e in [("2019〜22年", 0, 48), ("2023〜26年", 48, 95)]:
+        f = LAM * D.BF[:, j, a:e].sum(1)
+        say(f"B の合計、{t}", f"本物{y[a:e].sum():+.2f}%、でたらめの真ん中{np.median(f):+.2f}%・95%点{np.quantile(f, .95):+.2f}%、本物以上は200回のうち{int((f >= y[a:e].sum()).sum())}回")
+    # 上乗せが消える費用の倍率
+    base = outlook(D, zero)
+    ms = np.arange(1, 8.01, 0.25)
+    o = np.array([outlook(D, B(mult=m)) for m in ms])
+    zero_at = lambda v: next((f"{ms[q]:g}倍" for q in range(len(ms)) if v[q] < 0), "8倍でも消えない")  # noqa: E731
+    yb = np.array([np.median([12 * v[48:].mean() for v in B(mult=m).values()]) for m in ms])
+    say("B の費用を広げて、見込みの上乗せがなくなる所", f"安定度は{zero_at(o[:, 0] - base[0])}、2023〜26年の B の利益は{zero_at(yb)}（今の費用は BTC {100 * S.COST['BTC']:.3f}%・ETH {100 * S.COST['ETH']:.3f}%）")
+    # 97.5万円で注文できる量（1R＝1%、今の値段）
+    fx = float(pd.read_csv(os.path.join(CACHE, "USDJPY.csv")).iloc[-1, -1])
+    for q, a in enumerate(COINS):
+        px = float(X[a]["c"][-1])
+        lot = LAM * w[k == q] / 100 * 975000 / (px * fx)      # w は 1R÷値幅%。その時の値幅の大きさ（%）で、今の値段なら何枚か
+        lots = np.quantile(lot, [.1, .5, .9])
+        say(f"{a} の B の量（97.5万円・1R＝1%・今の値段）", f"真ん中{lots[1]:.4f}枚（下から1割{lots[0]:.4f}・上から1割{lots[2]:.4f}）。0.01枚に届かない回{100 * (lot < 0.01).mean():.0f}%、0.005枚に届かない回{100 * (lot < 0.005).mean():.0f}%（ドル円{fx:.1f}、値段{px:.0f}ドル）")
+        T = np.concatenate([D.atr[g][D.atr[g][:, 0] == q] for g in (0, 12)])
+        la = LAM / 100 * 975000 / (T[:, 4] / T[:, 3] * px * fx)
+        say(f"{a} の A の量（同じ条件）", f"真ん中{np.median(la):.4f}枚。0.01枚に届かない回{100 * (la < 0.01).mean():.0f}%")
+    # A だけの、含み損まで入れた落ち込み（1R＝1%、もうけを足さない数え方）
+    bo, br = b_path(b, X, LAM)
+    W = []
+    for h in range(12):
+        op, re, _ = a_path(D, X, h)
+        p, q = dd24(curve(op, re)), dd24(curve(op + bo, re + br))
+        W.append({"時刻": f"{T1.jst(h)}時と{T1.jst(h + 12)}時", "Aだけ_落ち込み": r4(p[0], 2), "Aだけ_最悪の24時間": r4(p[1], 2), "一緒_落ち込み": r4(q[0], 2), "一緒_最悪の24時間": r4(q[1], 2), "Aだけ_月ごとの落ち込み": r4(maxdd(D.A[h, 1]), 2)})
+    S.writer("intraday.csv", W)
+    print(pd.DataFrame(W).to_string(index=False))
+    H = {t: three(x + LAM * D.b(MAIN, 1, nm)) for t, nm in [("合図の1分後", "d0"), ("手で回す形", "hand")]}
+    say("9時と21時・1月の選び直しで、2019年から／2021〜23年／2024〜26年", "、".join(f"{t} {v[0]:.2f}／{v[1]:.2f}／{v[2]:.2f}" for t, v in {"A だけ": three(x), **H}.items()))
+    S.writer("extra.csv", out)
+
+
 if __name__ == "__main__":
-    {"prep": prep, "check": check, "run": run}[sys.argv[3]]()
+    {"prep": prep, "check": check, "run": run, "extra": extra}[sys.argv[3]]()
