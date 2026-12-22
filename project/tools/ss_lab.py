@@ -7,6 +7,8 @@
 
 使い方：python3 -I -W ignore project/tools/ss_lab.py <cache_bw> check   計算の確かめ：前の数字・1つずつの計算・15分足からの素朴な計算と比べる
        python3 -I -W ignore project/tools/ss_lab.py <cache_bw> run     全部の組を数える
+       python3 -I -W ignore project/tools/ss_lab.py <cache_bw> more    後から足した確かめ（判定は変えない）：同じ時刻・同じ月どうしで、工夫・回数・選ぶ数・
+         銘柄の違いを比べる（choices.csv）、時刻ごとの★の数（by_time.csv）、ばらつきのうち時刻と月で決まる分（share.csv）
 """
 import os
 import sys
@@ -363,18 +365,27 @@ def label(p):
     return "◎ 時刻と月を変えても★" if p >= 50 else "当たり外れがある" if p >= 25 else "時刻と月の運に頼っていた"
 
 
-def run(cache):
-    t0 = time.time()
-    os.makedirs(OUT, exist_ok=True)
+def name(h, n):
+    return f"{S0.jst(h)}時" if n == 1 else f"{S0.jst(h)}時と{S0.jst(h + 12)}時"
+
+
+def everything(cache):
+    """全部の形・時刻・月の成績の表と、選ばれた設定"""
     setup(cache)
     with get_context("fork").Pool(WORKERS) as pool:
         res = pool.map(one_hour, [(cache, h, True, tuple(range(1, 13))) for h in range(24)], chunksize=1)
-    X, PK = {h: x for h, x, _ in res}, {h: p for h, _, p in res}
+    X = {h: x for h, x, _ in res}
+    G = pd.DataFrame([dict(形=i, 時刻=name(h, n), 月=m, **S0.stats(*get(X, fam, n, K, h, m)))
+                      for i, (fam, n, K) in forms().items() for h in range(24 // n) for m in range(1, 13)])
+    return G, {h: p for h, _, p in res}
+
+
+def run(cache):
+    t0 = time.time()
+    os.makedirs(OUT, exist_ok=True)
+    G, PK = everything(cache)
     print("24の時刻の計算", f"{time.time() - t0:.0f}秒", flush=True)
     E, FM = stars(), forms()
-    name = lambda h, n: f"{S0.jst(h)}時" if n == 1 else f"{S0.jst(h)}時と{S0.jst(h + 12)}時"  # noqa: E731
-    G = pd.DataFrame([dict(形=i, 時刻=name(h, n), 月=m, **S0.stats(*get(X, fam, n, K, h, m)))
-                      for i, (fam, n, K) in FM.items() for h in range(24 // n) for m in range(1, 13)])
 
     # 前の検証（start_time.md）の全部の組と同じか
     for i, fn in (("RB2-BE-1", "grid.csv"), ("RB-BE-1", "grid1.csv")):
@@ -413,5 +424,48 @@ def run(cache):
     print("おわり", f"{time.time() - t0:.0f}秒")
 
 
+def more(cache):
+    G, _ = everything(cache)
+    E, FM = stars(), forms()
+    c = "安定度_2019年から"
+    T = {i: g.set_index(["時刻", "月"]) for i, g in G.groupby("形")}
+    rows = []
+
+    def add(kind, frm, to, a, b, n):
+        """a → b に変えた時の差（同じ時刻・同じ月どうし）"""
+        d, me = b[c] - a[c], [t == name(NOW[n], n) for t, _ in b.index]
+        rows.append(dict(変えたこと=kind, 前=frm, 後=to, 組の数=len(d), 良くなった組の割合=100 * (d > 0).mean(), 差の真ん中=d.median(), 今の時刻での差の真ん中=d[me].median(),
+                         コスト2倍の差の真ん中=(b["コスト2倍"] - a["コスト2倍"]).median(), 年の差の真ん中=(b["年"] - a["年"]).median(),
+                         落ち込みの差の真ん中=(b["いちばん大きい落ち込み"] - a["いちばん大きい落ち込み"]).median()))
+    for K in KS:
+        for n, x, y, kind in ((1, "RB", "S1W", "S1の工夫を足す"), (2, "RB2", "S1W2", "S1の工夫を足す"), (1, "S1W", "S1F", "注文の有効期限を足す")):
+            add(kind, f"{x}-BE-{K}", f"{y}-BE-{K}", T[f"{x}-BE-{K}"], T[f"{y}-BE-{K}"], n)
+        for f in ("RB", "S1W"):
+            for n, q in ((1, f), (2, f + "2")):
+                add("ETHだけ→BTCとETH", f"{q}-ETH-{K}", f"{q}-BE-{K}", T[f"{q}-ETH-{K}"], T[f"{q}-BE-{K}"], n)
+            for sn in ("BE", "ETH"):      # 1日2回は、その2つの時刻の1日1回どうしの平均と比べる
+                one, two = T[f"{f}-{sn}-{K}"], T[f"{f}2-{sn}-{K}"]
+                num = one.select_dtypes("number")
+                av = pd.concat([(num.xs(f"{S0.jst(h)}時") + num.xs(f"{S0.jst(h + 12)}時")) / 2 for h in range(12)], keys=[name(h, 2) for h in range(12)], names=["時刻", "月"])
+                add("1日1回→2回", f"{f}-{sn}-{K}（2つの時刻の平均）", f"{f}2-{sn}-{K}", av, two.loc[av.index], 2)
+        if K > 1:
+            for q in ("RB-BE", "RB2-BE", "S1W-BE", "S1W2-BE", "S1F-BE", "RB-ETH", "RB2-ETH", "S1W-ETH", "S1W2-ETH"):
+                add("上位1個→もっと多く", f"{q}-1", f"{q}-{K}", T[f"{q}-1"], T[f"{q}-{K}"], FM[f"{q}-1"][1])
+    C = pd.DataFrame(rows).sort_values(["変えたこと", "後"], kind="stable")
+    C.round(4).to_csv(os.path.join(OUT, "choices.csv"), index=False)
+
+    G = G[G.形.isin(E.index)].assign(回=[FM[i][1] for i in G.形[G.形.isin(E.index)]])
+    B = pd.DataFrame([dict(一日の回=n, 時刻=t, 形の数=g.形.nunique(), 一月の星=int(((g.月 == 1) & (g.判定 == "★")).sum()), 全部の月の星の割合=100 * (g.判定 == "★").mean(),
+                           安定度の真ん中=g[c].median(), 真ん中_2021から23=g["2021-2023"].median(), 真ん中_2024から26=g["2024-2026"].median())
+                      for (n, t), g in G.groupby(["回", "時刻"], sort=False)])
+    B.round(4).to_csv(os.path.join(OUT, "by_time.csv"), index=False)
+    sh = lambda g, k: 100 * float((g.groupby(k)[c].transform("mean") - g[c].mean()).pow(2).sum() / (g[c] - g[c].mean()).pow(2).sum())  # noqa: E731
+    Q = pd.DataFrame([dict(形=i, 時刻で決まる分=sh(g, "時刻"), 月で決まる分=sh(g, "月")) for i, g in G.groupby("形", sort=False)])
+    Q.round(2).to_csv(os.path.join(OUT, "share.csv"), index=False)
+    pd.set_option("display.width", 250)
+    for t in (C, B, Q):
+        print(t.round(2).to_string(index=False), "\n")
+
+
 if __name__ == "__main__":
-    {"check": check, "run": run}[sys.argv[2]](sys.argv[1])
+    {"check": check, "run": run, "more": more}[sys.argv[2]](sys.argv[1])
