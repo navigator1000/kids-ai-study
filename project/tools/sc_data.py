@@ -6,6 +6,7 @@ Binance の公開データ（data.binance.vision、月ごとの zip）から1分
 
 使い方：python3 -I project/tools/sc_data.py <保存先> BTCUSDT ETHUSDT              現物（2017-08〜2026-11）
        python3 -I project/tools/sc_data.py <保存先> um:XAUUSDT                    無期限先物（2025-12〜2026-11）
+       python3 -I project/tools/sc_data.py <保存先> sec                            sc_lab.py lines が書いた分（ev_BTC.npy・ev_ETH.npy）の1秒足を370秒ずつ
 """
 import io
 import os
@@ -82,7 +83,60 @@ def fetch(dst, spec):
           "一番長い抜け（分）", int(np.diff(t).max() - 1), "重なり", dup, "値のおかしい足", int(((X[:, 1] < X[:, [0, 3]].max(1)) | (X[:, 2] > X[:, [0, 3]].min(1))).sum()), flush=True)
 
 
+SEC, NSEC = "https://data-api.binance.vision/api/v3/klines", 370
+
+
+def second(sym, minute, ses):
+    """minute（1970年からの分）の始まりから 370 秒の 1 秒足（始値・高値・安値・終値）。取引のない秒は前の終値"""
+    for i in range(7):
+        try:
+            r = ses.get(SEC, params=dict(symbol=sym, interval="1s", startTime=int(minute) * 60000, limit=NSEC), headers=UA, timeout=30)
+            if r.status_code in (418, 429):
+                time.sleep(float(r.headers.get("Retry-After", 10)) + 1)
+                continue
+            r.raise_for_status()
+            a = np.array([[float(q) for q in k[:5]] for k in r.json()])
+            break
+        except requests.RequestException:
+            if i == 6:
+                raise
+            time.sleep(2 ** i)
+    out = np.full((NSEC, 4), np.nan)
+    if len(a):
+        j = ((a[:, 0] - int(minute) * 60000) // 1000).astype(int)
+        q = (j >= 0) & (j < NSEC)
+        out[j[q]] = a[q, 1:]
+        c = np.nan
+        for k in range(NSEC):
+            if np.isnan(out[k, 0]):
+                out[k] = c
+            c = out[k, 3]
+    return out
+
+
+def seconds(dst):
+    t0 = time.time()
+    for a in ("BTC", "ETH"):
+        ev = np.load(os.path.join(dst, f"ev_{a}.npy"))
+        p = os.path.join(dst, f"s1_{a}.npz")
+        have = dict(zip(*[np.load(p)[k] for k in ("t", "x")])) if os.path.exists(p) else {}
+        todo = [t for t in ev.tolist() if t not in have]
+        ses = requests.Session()
+        ses.mount("https://", requests.adapters.HTTPAdapter(pool_maxsize=8))
+        with ThreadPoolExecutor(8) as ex:
+            for i, (t, x) in enumerate(zip(todo, ex.map(lambda t: second(a + "USDT", t, ses), todo))):
+                have[t] = x
+                if i % 2000 == 1999:
+                    print(a, i + 1, "/", len(todo), f"{time.time() - t0:.0f}秒", flush=True)
+        t = np.array(sorted(have))
+        np.savez(p, t=t, x=np.stack([have[q] for q in t.tolist()]))
+        print(a, "1秒足", len(t), "か所", f"{time.time() - t0:.0f}秒", flush=True)
+
+
 if __name__ == "__main__":
     os.makedirs(sys.argv[1], exist_ok=True)
+    if sys.argv[2] == "sec":
+        seconds(sys.argv[1])
+        sys.exit()
     for s in sys.argv[2:]:
         fetch(sys.argv[1], s)

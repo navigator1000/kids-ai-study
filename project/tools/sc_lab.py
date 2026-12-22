@@ -8,6 +8,9 @@
   python3 -I project/tools/sc_lab.py <先> rank           毎年選び直すランキングと費用の壁（ranking.csv ほか）
   python3 -I project/tools/sc_lab.py <先> fakes 100      でたらめな入り（fakes.csv）
   python3 -I project/tools/sc_lab.py <先> hold           合図のあと1〜240分の平均の伸び（hold.csv）
+  python3 -I project/tools/sc_lab.py <先> ml             機械学習の上限（ml.csv・ml_top.csv）
+  python3 -I project/tools/sc_lab.py <先> lines          過去1〜20日の高値・安値の線に触れた分を書き出す（このあと sc_data.py sec で1秒足を取る）
+  python3 -I project/tools/sc_lab.py <先> sec            触れてから何秒で利益が消えるか（sec_slip.csv・sec_rank.csv）
 
 1R＝日足のATR（14日）1つ分の値動き＝資金の0.5%。R＝値動き÷ATR。費用（往復、値段に対する割合）は spread_obs.csv の平均。
 合図 A：足が確定した次の1分の始値で入る。合図 B：前もって線に置いた注文で、線の値段（始値が越えていれば始値）で入る。
@@ -1475,9 +1478,222 @@ def hold():
     writer("hold.csv", meta)
 
 
+# ---------------------------------------------------------------- 機械学習の上限（計画の3番）
+def feats(x, y):
+    """5分足ごとの特徴（その足の確定までの値だけ）と、次の15分・60分の動き（普段の揺れで割る）"""
+    b, e = bars(x, 5), bars(y, 5)
+    o, h, l, c, v = b["o"], b["h"], b["l"], b["c"], b["v"]
+    n, day = len(c), 288
+    F = {}
+    for m in (1, 3, 6, 12, 24, 48, 96, 288):
+        F[f"動き{m}"] = zmove(b, m, day)
+    for m in (1, 3, 6, 12, 48):
+        F[f"相手の動き{m}"] = zmove(e, m, day)
+    for m in (1, 3, 12):
+        F[f"差{m}"] = F[f"動き{m}"] - F[f"相手の動き{m}"]
+    av = rmean(v, day)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        for m in (1, 3, 12):
+            F[f"出来高{m}"] = np.log((rmean(v, m) if m > 1 else v) / av)
+        for m in (1, 3, 12, 48):
+            sv = pd.Series(v).rolling(m).sum().to_numpy()
+            F[f"成行{m}"] = (2 * pd.Series(b["b"]).rolling(m).sum().to_numpy() - sv) / sv
+        for m in (14, 2):
+            F[f"RSI{m}"] = rsi(c, m)
+        for m in (20, 288, 2016):
+            lo, hi = rmin(l, m), rmax(h, m)
+            F[f"位置{m}"] = (c - lo) / (hi - lo)
+        r1 = np.r_[0.0, np.diff(np.log(c))]
+        s12, s1, s7 = rstd(r1, 12), rstd(r1, day), rstd(r1, 2016)
+        F["揺れ短"], F["揺れ長"], F["揺れ"] = np.log(s12 / s1), np.log(s1 / s7), np.log(s1)
+        F["終値の位置"], F["実体"] = (c - l) / (h - l), (c - o) / (h - l)
+        dd = np.arange(n) // day
+        tp = (h + l + c) / 3
+        cv, c1 = (pd.Series(q).groupby(dd).cumsum().to_numpy() for q in (v, v * tp))
+        F["VWAP"] = np.log(c / (c1 / cv)) / s1
+        mid, sd = rmean(c, 20), rstd(c, 20, 0)
+        F["ボリンジャー"] = (c - mid) / sd
+    k = np.arange(n)
+    F["時刻s"], F["時刻c"] = np.sin(2 * np.pi * (k % day) / day), np.cos(2 * np.pi * (k % day) / day)
+    F["分"], F["曜日"] = (k % 12).astype(float), ((k // day + 4) % 7).astype(float)
+    X = np.column_stack([np.where(np.isfinite(q), q, np.nan) for q in F.values()]).astype(np.float32)
+    t1 = (k + 1) * 5                      # 入る分
+    Y = {}
+    for H in (15, 60):
+        q = np.full(n, np.nan)
+        g = t1 + H < len(x["o"])
+        q[g] = x["o"][t1[g] + H] / x["o"][t1[g]] - 1
+        Y[H] = q
+    ok = np.zeros(n, bool)
+    g = t1 < len(x["o"])
+    ok[g] = x["can"][t1[g]]
+    return list(F), X, Y, s1, ok, t1
+
+
+def ml():
+    from sklearn.ensemble import HistGradientBoostingRegressor
+    t0 = time.time()
+    for a in COINS:
+        G[a] = base(load(a), a)
+    D = {a: feats(G[a], G[COINS[1 - COINS.index(a)]]) for a in COINS}
+    yr = {a: (START + D[a][5]).astype("datetime64[Y]").astype(int) + 1970 for a in COINS}
+    rows, top = [], []
+    print("特徴", len(D["BTC"][0]), f"{time.time() - t0:.0f}秒", flush=True)
+    for H in (15, 60):
+        sq = np.sqrt(H / 5)
+        P = {a: np.full(len(D[a][1]), np.nan) for a in COINS}
+        for y in range(2019, 2027):
+            XX, YY = [], []
+            for a in COINS:
+                _, X, Y, s1, ok, _ = D[a]
+                q = ok & (yr[a] < y) & np.isfinite(Y[H]) & np.isfinite(s1)
+                q &= np.arange(len(q)) < np.flatnonzero(yr[a] >= y)[0] - H // 5 - 1      # 次の年にかかる答えは学びに使わない
+                i = np.flatnonzero(q)[::3]
+                XX.append(X[i])
+                YY.append(np.clip(Y[H][i] / (s1[i] * sq), -6, 6))
+            m = HistGradientBoostingRegressor(max_iter=200, learning_rate=0.05, max_leaf_nodes=31, min_samples_leaf=500, l2_regularization=10.0,
+                                              early_stopping=False, random_state=0).fit(np.concatenate(XX), np.concatenate(YY))
+            for a in COINS:
+                _, X, _, s1, _, _ = D[a]
+                q = yr[a] == y
+                P[a][q] = m.predict(X[q]) * s1[q] * sq
+            print(H, y, sum(map(len, XX)), f"{time.time() - t0:.0f}秒", flush=True)
+        for a in COINS:
+            _, _, Y, _, ok, t1 = D[a]
+            q = ok & np.isfinite(P[a]) & np.isfinite(Y[H]) & (yr[a] >= 2019)
+            p, r = P[a][q], Y[H][q]
+            hit = np.sign(p) * r
+            od = np.argsort(-np.abs(p))
+            for f in (1.0, 0.1, 0.01, 0.001):
+                k = od[:int(len(od) * f)]
+                top.append(dict(銘柄=a, 持つ分=H, 自信の強い順=f"上位{f * 100:g}%", 合図の数=len(k), 当たった割合=r4(100 * (hit[k] > 0).mean(), 2), 平均の動きパーセント=r4(100 * hit[k].mean()),
+                                予想の平均パーセント=r4(100 * np.abs(p[k]).mean()), 費用パーセント=r4(100 * COST[a])))
+        mo = {}
+        for a in COINS:
+            _, _, Y, _, ok, t1 = D[a]
+            x = G[a]
+            for mult in (0.5, 1.0, 1.5, 2.0):
+                k = np.flatnonzero(ok & (np.abs(P[a]) >= mult * COST[a]))
+                idx, dr = t1[k] - 1, np.sign(P[a][k]).astype(np.int8)
+                out = np.zeros((6, NM))
+                acc(idx, dr, np.zeros(len(idx)), 1, tab_time(x["o"], H), Z32, Z8, Z8, H, x["u"], 0.0, x["w"], x["can"], x["mon"], COST[a], 0, out)
+                mo[(a, mult)] = out
+        for sn, coins in SETS.items():
+            for mult in (0.5, 1.0, 1.5, 2.0):
+                o = {a: mo[(a, mult)][:, M1:] for a in coins}
+                net = {c: sum(o[a][0] - c * COST[a] * o[a][1] for a in coins) for c in (0, 1, 2)}
+                n = sum(o[a][2].sum() for a in coins)
+                a_, b_, c_ = halves(net[1])
+                rows.append(dict(銘柄=sn, 持つ分=H, 入る線=f"予想が費用の{mult}倍以上", 安定度_2019年から=r4(a_), 前半_2021から23=r4(b_), 後半_2024から26=r4(c_), 費用2倍=r4(stab(net[2])), 費用の前の安定度=r4(stab(net[0])),
+                                 年の増え方パーセント=r4(net[1].mean() * 6, 2), 年の取引回数=r4(n / (95 / 12), 0),
+                                 一回の動き_費用の前パーセント=r4(100 * sum(o[a][0].sum() for a in coins) / max(sum(o[a][1].sum() for a in coins), 1e-9))))
+    writer("ml.csv", rows)
+    writer("ml_top.csv", top)
+
+
+# ---------------------------------------------------------------- 後から足した確かめ：線に触れてから何秒で利益が消えるか
+NDAYS = (1, 2, 3, 5, 10, 20)
+DELAYS = ("線の値段ちょうど", "触れた秒の終わり", 1, 2, 3, 5, 10, 30)
+
+
+def day_lines(x, off, n):
+    """過去 n 日（off 分区切り）の高値・安値に、その日に初めて触れた分・向き・約定の値段"""
+    do, dh, dl, _, _ = days_atr(x, off)
+    st = off + np.arange(len(do)) * DAY
+    k, d, f = nb_lines(x["o"], x["h"], x["l"], st, lag(rmax(dh, n)), lag(rmin(dl, n)))
+    q = k < len(x["o"]) - MAXH - 2
+    return k[q], d[q].astype(np.int8), f[q]
+
+
+def lines():
+    for a in COINS:
+        x = load(a)
+        t = np.unique(np.concatenate([day_lines(x, off, n)[0] for off in (0, 720) for n in NDAYS]))
+        np.save(os.path.join(DST, f"ev_{a}.npy"), t + START.astype(np.int64))
+        print(a, "線に触れた分", len(t))
+
+
+def touch(x, S, k, d, f):
+    """1秒足で触れた秒を探し、遅れごとの約定の値段を返す（[合図, 遅れ]、見つからない時は nan）"""
+    P = np.full((len(k), len(DELAYS)), np.nan)
+    sec = np.full(len(k), -1)
+    for i, (t, s, p) in enumerate(zip(k.tolist(), d.tolist(), f.tolist())):
+        q = S.get(t + int(START.astype(np.int64)))
+        if q is None:
+            continue
+        hit = np.flatnonzero(q[:60, 1] >= p) if s > 0 else np.flatnonzero(q[:60, 2] <= p)
+        if not len(hit):
+            continue
+        j = int(hit[0])
+        sec[i] = j
+        P[i, 0], P[i, 1] = p, q[j, 3]
+        for m, g in enumerate(DELAYS[2:]):
+            P[i, 2 + m] = q[j + g, 0]
+    return P, sec
+
+
+def sec():
+    t0 = time.time()
+    setup()
+    slip, R, meta, mis = [], {}, [], {}
+    for a in COINS:
+        x = G[a]
+        z = np.load(os.path.join(DST, f"s1_{a}.npz"))
+        S = dict(zip(z["t"].tolist(), z["x"]))
+        T0 = int(START.astype(np.int64))
+        m = np.array([[abs(q[:60, 1].max() / x["h"][t - T0] - 1), abs(q[:60, 2].min() / x["l"][t - T0] - 1)] for t, q in S.items()])
+        mis[a] = int((m.max(1) > 1e-9).sum()), len(m)
+        for off, nm in ((0, "9時"), (720, "21時")):
+            for n in NDAYS:
+                k, d, f = day_lines(x, off, n)
+                P, se = touch(x, S, k, d, f)
+                w = x["can"][k + 1] & (x["mon"][k] >= M1) & np.isfinite(P).all(1)
+                e, s = x["o"][k + 1], d
+                r = dict(銘柄=a, 線=f"過去{n}日", 区切り=nm, 年の回数=r4(w.sum() / (95 / 12), 0))
+                for j, g in enumerate(DELAYS):
+                    r[f"すべり_{g if isinstance(g, str) else f'{g}秒後'}"] = r4(100 * np.mean((s * (P[:, j] / f - 1))[w]))
+                for j, g in enumerate(DELAYS):
+                    r[f"残り60分_{g if isinstance(g, str) else f'{g}秒後'}"] = r4(100 * np.mean((s * (x["o"][k + 1 + 60] - P[:, j]) / P[:, j])[w]))
+                    r[f"残り5分_{g if isinstance(g, str) else f'{g}秒後'}"] = r4(100 * np.mean((s * (x["o"][k + 1 + 5] - P[:, j]) / P[:, j])[w]))
+                sl1 = (s * (P[:, 2] / f - 1))[w]
+                r["1秒後のすべりの真ん中"], r["1秒後のすべりの上から1割"] = r4(100 * np.median(sl1)), r4(100 * np.quantile(sl1, 0.9))
+                slip.append(r)
+                for j, g in enumerate(DELAYS):
+                    q = np.isfinite(P[:, j])
+                    R[(a, nm, n, j)] = settings(x, x["T"], k[q].astype(np.int64), d[q], ((e - P[:, j]) / e)[q])
+        print(a, "1秒足と1分足の高値・安値が合わない所", mis[a], f"{time.time() - t0:.0f}秒", flush=True)
+    writer("sec_slip.csv", slip)
+    rows, pk_rows = [], []
+    keys = [(nm, n) for nm in ("9時", "21時") for n in NDAYS]
+    per = NX * NG * NF
+    for j, g in enumerate(DELAYS):
+        A = {a: np.stack([R[(a, nm, n, j)] for nm, n in keys]).reshape(-1, 6, NM) for a in COINS}
+        gr = {"前の日だけ": np.concatenate([np.arange(per) + i * per for i, (nm, n) in enumerate(keys) if n == 1]), "過去1〜20日": np.arange(len(keys) * per)}
+        for sn, coins in SETS.items():
+            net, cnt = parts(A, coins)
+            x2, _ = parts(A, coins, mult=2)
+            g0, _ = parts(A, coins, c=0.0)
+            un = sum(A[a][:, 1] for a in coins)
+            for K in KS:
+                for gn, p in pick(net, cnt, K, gr).items():
+                    x = follow(net, p)
+                    a_, b_, c_ = halves(x)
+                    s2 = stab(follow(x2, p))
+                    rows.append(dict(線=gn, 銘柄=sn, 選ぶ数=K, 約定=g if isinstance(g, str) else f"{g}秒後", 判定="★" if a_ >= 1 and b_ >= 0.5 and c_ >= 0.5 and s2 >= 0.5 else ("△" if a_ >= 0.5 and s2 >= 0 else "×"),
+                                     安定度_2019年から=r4(a_), 前半_2021から23=r4(b_), 後半_2024から26=r4(c_), 費用2倍=r4(s2), 年の増え方パーセント=r4(x.mean() * 6, 2), 年の取引回数=r4(follow(cnt, p).sum() / (95 / 12), 0),
+                                     一回の動き_費用の前パーセント=r4(100 * follow(g0, p).sum() / max(follow(un, p).sum(), 1e-9)), 休んだ年=sum(len(ix) == 0 for _, ix in p)))
+                    if K == 1:
+                        for b0, ix in p:
+                            for i in ix.tolist():
+                                (nm, n), (e, h, s) = keys[i // per], np.unravel_index(i % per, (NX, NG, NF))
+                                pk_rows.append(dict(線=gn, 銘柄=sn, 約定=g if isinstance(g, str) else f"{g}秒後", 年=2017 + b0 // 12, 設定=f"過去{n}日・{nm}区切り・{'抜けた向き' if s == 0 else '逆の向き'}・{EXITS[e]}" + (f"・値幅が費用の{GATES[h]}倍以上" if h else "")))
+    writer("sec_rank.csv", rows)
+    writer("sec_picks.csv", pk_rows)
+
+
 if __name__ == "__main__":
     cmd = sys.argv[2]
     if cmd == "fakes":
         fakes(int(sys.argv[3]))
     else:
-        {"check": check, "wall": wall, "run": run, "rank": rank, "hold": hold}[cmd]()
+        {"check": check, "wall": wall, "run": run, "rank": rank, "hold": hold, "ml": ml, "lines": lines, "sec": sec}[cmd]()
