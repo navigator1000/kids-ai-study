@@ -10,6 +10,7 @@
        python3 -I -W ignore project/tools/st_lab.py <cache_bw> brute   計算の確かめ：くじで選んだ日の R を15分足から素朴に計算し直して比べる（brute.csv）
        python3 -I -W ignore project/tools/st_lab.py <cache_bw> risk   後から足した確かめ：1R の目安を、時刻12組（RB2-BE-1）と24の時刻（RB-BE-1）で数え直す（risk12.csv）
        python3 -I -W ignore project/tools/st_lab.py <cache_bw> shift   後から足した確かめ：前半と後半の順位の相関を、時刻の並びをずらした時と比べる（shift.csv）
+       python3 -I -W ignore project/tools/st_lab.py <cache_bw> dash   ランキングのページに足す表のデータ（dash_outlook.json・dash_starttime.json）
 """
 import os
 import sys
@@ -489,5 +490,34 @@ def shift(cache):
     print(R.round(2).to_string(index=False))
 
 
+def dash(cache):
+    """ランキングのページに足す2つの表（見込みと、時刻12組）のデータを CSV から作る。"""
+    import json
+    r = lambda f: pd.read_csv(os.path.join(OUT, f))  # noqa: E731
+    S, T, M, K = r("summary.csv").set_index(["形", "数字"]), r("times.csv"), r("reselect.csv"), r("risk12.csv")
+    st, dd = "安定度_2019年から", "いちばん大きい落ち込み"
+    out = []
+    for f, nm, memo in (("RB2-BE-1", "値幅ブレイク・1日2回・上位1個ずつ（BTC・ETH）", "オススメ"), ("RB-BE-1", "値幅ブレイク・9時の回だけ・上位1個（BTC・ETH）", "")):
+        h, m = T[T.形 == f], M[(M.形 == f) & (M.変えたもの == "月")]
+        a = S.loc[(f, st)]
+        row = dict(key=f, 形=f, 名前=nm, メモ=memo, 通り=int(a["組み合わせの数"]), 順位=int(a["オススメの順位"]), 星の割合=round(float(a["星の割合"]), 0),
+                   時刻の数=len(h), 時刻の星=int((h.判定 == "★").sum()), 月の星=int((m.判定 == "★").sum()))
+        for c, n, d in ((st, "安定度", 2), ("年", "年", 1), (dd, "落ち込み", 1)):
+            row[f"{n}_今"], row[f"{n}_見込み"] = round(float(S.loc[(f, c)]["オススメの組み合わせ"]), d), round(float(S.loc[(f, c)]["真ん中"]), d)
+        out.append(row)
+    g, k = T[T.形 == "RB2-BE-1"], K[K.形 == "RB2-BE-1"].set_index(["時刻", "一R"]).目安
+    memo = {"9時と21時": "今の形", "16時と4時": "続けやすければ使ってよい", "17時と5時": "続けやすければ使ってよい"}
+    rows = [dict(key=x["時刻"], 始まり=x["時刻"], メモ=memo.get(x["時刻"], ""), 判定=x["判定"], 安定度=round(x[st], 2), 前の期間=round(x["2021-2023"], 2), 後の期間=round(x["2024-2026"], 2),
+                 コスト2倍=round(x["コスト2倍"], 2), 年=round(x["年"], 1), 落ち込み=round(x[dd], 1), 目安1=k[(x["時刻"], "1%")], 目安2=k[(x["時刻"], "2%")],
+                 t値=None if x["時刻"] == "9時と21時" else round(x["オススメの時刻との差のt値"], 1)) for x in g.to_dict("records")]
+    assert len(rows) == 12 and {x["始まり"] for x in rows if x["判定"] == "★"} == set(memo)
+    for nm, obj in (("dash_outlook.json", out), ("dash_starttime.json", rows)):
+        with open(os.path.join(OUT, nm), "w", encoding="utf-8") as fo:
+            json.dump(obj, fo, ensure_ascii=False)
+        print(nm, len(obj))
+        for x in obj:
+            print("  ", x)
+
+
 if __name__ == "__main__":
-    {"run": run, "fine": fine, "brute": brute, "risk": risk, "shift": shift}[sys.argv[2]](sys.argv[1])
+    {"run": run, "fine": fine, "brute": brute, "risk": risk, "shift": shift, "dash": dash}[sys.argv[2]](sys.argv[1])

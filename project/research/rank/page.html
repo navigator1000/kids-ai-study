@@ -32,7 +32,10 @@
 .rk th.rk-l,.rk td.rk-l{text-align:left}
 .rk .rk-rank{position:sticky;left:0;background:var(--color-panel);z-index:1;width:44px;min-width:44px;text-align:center;font-family:var(--font-anthropic-serif);font-size:var(--cds-font-size-heading)}
 .rk .rk-name{position:sticky;left:44px;background:var(--color-panel);z-index:1;white-space:normal;min-width:250px;max-width:300px}
+.rk .rk-norank .rk-name{left:0}
+.rk .rk-slim .rk-name{min-width:132px}
 .rk-sub{display:block;color:var(--color-fg-muted);font-size:12px;margin-top:2px}
+.rk-note{display:block;font-size:12px;line-height:1.45;margin-top:4px;padding:3px 7px;border-radius:6px;background:color-mix(in srgb,var(--color-warn) 16%,transparent);color:var(--color-fg)}
 .rk-tag{display:inline-block;font-size:11px;padding:0 6px;border-radius:999px;border:1px solid var(--color-border-line);margin-left:6px;color:var(--color-fg-muted);vertical-align:1px}
 .rk-badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:var(--cds-font-weight-medium)}
 .rk-ok{background:color-mix(in srgb,var(--color-ok) 18%,transparent);color:var(--color-fg)}
@@ -121,6 +124,7 @@
       <span><span class="rk-badge rk-bad">× 弱い</span> それ以外</span>
       <span><span class="rk-badge rk-ref">参考</span> 後から全部の期間を見て選んだので順位なし</span>
       <span>★の下の「入れ替え○%」：学ぶ値段を取引所で入れ替えて200回選び直した時に、★の確かめを通った割合。低いほど運に助けられた★</span>
+      <span>「注意」の見込み：始まりの時刻と選び直しの月を変えて数え直した、2019年からの安定度の真ん中。今の時刻の数字は運のよい側にあるので、これからはこちらで見ます（下の「始まりの時刻と月を変えた時」）</span>
     </div>
   </section>
 
@@ -143,6 +147,245 @@
       <li>入れ替え○%：★は Binance の値段で選んで確かめています。学ぶ時の値段を、月ごとに Binance とコインベースででたらめに入れ替えて200回選び直し、★の確かめ（でたらめな入りとの比べを除く3つ）を通った割合です。2つの取引所の値段は2018〜2019年に0.2〜0.3%ずれていて、選ぶ設定が入れ替わることがあります。50%より低い★は、値段の小さな違いで★でなくなることが多い形です。</li>
     </ul>
   </details>
+
+  <section class="rk-card" id="rk-big">
+    <h2>大勝ちランキング（別枠）</h2>
+    <p class="rk-lede">10万円から1年で100万円（10倍）に届く割合の順です。★の手法に量を大きくした複利をかけ、量は2019〜2022年だけで選んで、2023年1月〜2026年11月で確かめました。期待値ゼロの賭けでは、量をどう変えても10倍に届くのは多くて10回に1回です。</p>
+    <div class="rk-wrap" style="min-height:0">
+      <table data-source="bigwin" data-row-key="key">
+        <thead><tr>
+          <th class="rk-rank" data-field="順位">順位</th>
+          <th class="rk-l rk-name" data-field="名前">手法</th>
+          <th class="rk-l" data-field="判定">判定</th>
+          <th data-field="量">量（1Rで資金の%）</th>
+          <th data-field="10倍">10倍に届く（%）</th>
+          <th data-field="なくなる">なくなる（%）</th>
+          <th data-field="3倍">3倍に届く（%）</th>
+          <th data-field="中央値">1年後の中央値（万円）</th>
+          <th data-field="コスト2倍_10倍">コスト2倍で10倍（%）</th>
+          <th data-field="ニセの95点">ニセの95点（%）</th>
+          <th data-field="本物">本物の1年36本（10倍・なくなる）</th>
+          <th data-field="万円3_10倍">3万円から10倍（%）</th>
+        </tr></thead>
+        <tbody data-draw="rk-big"></tbody>
+      </table>
+    </div>
+    <div class="rk-keys">
+      <span><span class="rk-badge rk-ok">★ 大勝ち</span> 10倍に届く割合15%以上・コスト2倍でも10%より上・ニセの95点より上</span>
+      <span><span class="rk-badge rk-warn">△</span> 10倍に届く割合が10%より上</span>
+      <span>なくなる：10倍に届く前に1万円を割った割合。量20%は、上位1個・1日1回の形なら1Rの負けで資金の20%を失う大きさです（選ぶ数3なら1つあたり3分の1、1日2回なら1回あたり半分）</span>
+    </div>
+  </section>
+
+  <section class="rk-card" id="rk-conf">
+    <h2>予想の確率で量を変える（別枠）</h2>
+    <p class="rk-lede">毎朝9時に、その日に上がる確率を6つのやり方で出し、確率が50%から離れた日ほど量を大きくした形です。予想は毎年1月に前の年までで学び直し、2019年1月〜2026年11月で確かめました。★・△は0個。向きは少し読めても、毎日の持ち替えの売り買いの差と買いのスワップに負けました。</p>
+    <div class="rk-wrap" style="min-height:0">
+      <table data-source="confsize" data-row-key="key">
+        <thead><tr>
+          <th class="rk-rank" data-field="順位">順位</th>
+          <th class="rk-l rk-name" data-field="名前">予想の出し方</th>
+          <th class="rk-l" data-field="銘柄">銘柄</th>
+          <th class="rk-l" data-field="判定">判定</th>
+          <th data-field="安定度">安定度（2023年6月から）</th>
+          <th data-field="安定度_2019年から">2019年から</th>
+          <th data-field="量は同じ形の2019年から">量は同じ形（2019年から）</th>
+          <th data-field="2021-2023">2021〜23年</th>
+          <th data-field="2024-2026">2024〜26年</th>
+          <th data-field="コスト2倍_2019年から">コスト2倍（2019年から）</th>
+          <th data-field="ずらしたニセの95点">ずらしたニセの95点</th>
+          <th data-field="入れ替えたニセの95点">入れ替えたニセの95点</th>
+          <th data-field="当たった割合">当たった割合（%）</th>
+          <th data-field="自信が高い日の当たり">自信が高い日の当たり（%）</th>
+          <th data-field="年">1年あたり（資金の%）</th>
+        </tr></thead>
+        <tbody data-draw="rk-conf"></tbody>
+      </table>
+    </div>
+    <div class="rk-keys">
+      <span><span class="rk-badge rk-ok">★</span> 2019年から1.0以上でずらしたニセより上・2021〜23年と2024〜26年が0.5以上・コスト2倍でも0.5以上・量は同じ形と入れ替えたニセより上</span>
+      <span><span class="rk-badge rk-warn">△</span> 比べる期間の安定度0.5以上で、コスト2倍でもマイナスにならない</span>
+      <span>自信が高い日：確率が50%から一番離れた上位2割ほどの日。量を変えた意味は「量は同じ形」「入れ替えたニセ」と比べて見ます</span>
+    </div>
+  </section>
+
+  <section class="rk-card" id="rk-conf2">
+    <h2>★の手法に「確率で量」を重ねる（別枠・第2部）</h2>
+    <p class="rk-lede">★の手法12個の取引ごとに、その取引の向きに動く確率を8つのやり方で出し、自信が高い取引は量1.5倍、低い取引は0.5倍にしました（96個）。決まりの上では★が3つ。使う候補は、前の20日のうち上がった日の数（P5）で量を変える2つです。11日以上なら買い1.5倍、9日以下なら買い0.5倍、ちょうど10日なら1倍（売りは逆）。表には★と△だけを載せています。</p>
+    <div class="rk-wrap" style="min-height:0">
+      <table data-source="confsize2" data-row-key="key">
+        <thead><tr>
+          <th class="rk-rank" data-field="順位">順位</th>
+          <th class="rk-l rk-name" data-field="もとの手法">もとの手法</th>
+          <th class="rk-l" data-field="確率の出し方">確率の出し方</th>
+          <th class="rk-l" data-field="判定">判定</th>
+          <th data-field="安定度">安定度（2023年6月から）</th>
+          <th data-field="もとの安定度">もとの手法</th>
+          <th data-field="安定度_2019年から">2019年から</th>
+          <th data-field="もとの2019年から">もとの手法</th>
+          <th data-field="上乗せ_2019年から">上乗せ</th>
+          <th data-field="2021-2023">2021〜23年</th>
+          <th data-field="2024-2026">2024〜26年</th>
+          <th data-field="コスト2倍_2019年から">コスト2倍（2019年から）</th>
+          <th data-field="入れ替えたニセの95点">入れ替えたニセの95点</th>
+          <th data-field="大きくした取引の平均R">1.5倍の取引の平均R</th>
+          <th data-field="小さくした取引の平均R">0.5倍の取引の平均R</th>
+        </tr></thead>
+        <tbody data-draw="rk-conf2"></tbody>
+      </table>
+    </div>
+    <div class="rk-keys">
+      <span><span class="rk-badge rk-ok">★</span> 2019年から1.0以上・2021〜23年と2024〜26年が0.5以上・コスト2倍でも0.5以上・もとの手法より高く入れ替えたニセの95点より上・どちらの期間ももとの手法以上</span>
+      <span><span class="rk-badge rk-warn">△</span> 安定度とコストの線は満たし、もとの手法より高いが★に届かない</span>
+      <span>上乗せ：2019年からの安定度の、もとの手法との差。表はスワップ年30%で計算。使う候補の2つは、Vantage の仕様どおりの費用では2つとも★、コインベースの値段では上乗せはプラスだが△でした（12月19日に確かめ）</span>
+    </div>
+  </section>
+
+  <section class="rk-card" id="rk-risk">
+    <h2>資金が少ない時の回し方（1R の大きさ）</h2>
+    <p class="rk-lede">1R（前の日までの値幅 ATR 1つ分の値動き）を資金の何%にするかで、要る資金と落ち込みがどう変わるかを、2019年1月〜2026年11月の取引で数えました（Vantage の仕様どおりの費用、資金は複利で回す）。オススメの RB2-BE-1 は、BTC の最小0.01ロットのため1R＝0.5%だと195万円が要ります。1R＝1%まではどの形も○（いちばん大きい落ち込み8〜10%）、2%は△（15〜20%）でした。10万円で回すには、いちばん軽い RB-BE-1 でも1R＝4.9%が要り、目安では×です。</p>
+    <p class="rk-lede"><b>追記（2026年12月22日）：</b>この表は9時と21時・1月の選び直しで数えた数字で、運のよい側にあります。始まりの時刻を変えて数え直すと、2%は半分以上の時刻で×でした。1R は1%までにしてください。RB-BE-1 は時刻でも月でも★が崩れるので、すすめられるのは RB2-BE-1 の97.5万円からです。</p>
+    <div class="rk-wrap" style="min-height:0">
+      <table class="rk-norank" data-source="risksize" data-row-key="key">
+        <thead><tr>
+          <th class="rk-l rk-name" data-field="名前">形</th>
+          <th class="rk-l" data-field="一R">1R</th>
+          <th class="rk-l" data-field="目安">目安</th>
+          <th data-field="要る資金">要る資金</th>
+          <th data-field="一年の増え方">1年の増え方</th>
+          <th data-field="直近の一年の増え方">直近3年半の1年の増え方</th>
+          <th data-field="いちばん大きい落ち込み">いちばん大きい落ち込み</th>
+          <th data-field="いちばん悪い月">いちばん悪い月</th>
+          <th data-field="連敗で減った割合">最長の連敗で減った割合</th>
+          <th data-field="三年で20パーセント超">3年で20%超落ち込む道</th>
+          <th data-field="三年で30パーセント超">3年で30%超落ち込む道</th>
+          <th data-field="要るレバレッジ">要るレバレッジ（最大）</th>
+        </tr></thead>
+        <tbody data-draw="rk-risk"></tbody>
+      </table>
+    </div>
+    <div class="rk-keys">
+      <span><span class="rk-badge rk-ok">○</span> 続けやすい：いちばん大きい落ち込みが15%以内で、3年の道10,000本のうち30%を超えて落ち込むのが1%未満</span>
+      <span><span class="rk-badge rk-warn">△</span> 気をつければ使える：落ち込み25%以内で、30%超が5%未満</span>
+      <span><span class="rk-badge rk-bad">×</span> それ以外</span>
+      <span>要る資金は2026年11月30日の BTC の ATR（3,020ドル）で計算。値幅が広がると BTC の0.01ロットが決まりより重くなるので、1.5〜2倍の資金があると安心です。3年の道は、過去の日々の損益を20日のかたまりで並べ直したもの。直近3年半は、2023年6月〜2026年11月の取引だけで数えた1年の増え方です</span>
+    </div>
+  </section>
+
+  <section class="rk-card" id="rk-swap">
+    <h2>スワップを約定の時刻から数え直す</h2>
+    <p class="rk-lede">Vantage のスワップは、サーバーの0時（日本時間の朝7時、米国の夏時間は朝6時）をまたいだ買いだけにつきます。今までは買いを全部払うとみなしていましたが、15分足で入った時刻を出すと、21時の回の買いの4割強と9時の回の1割前後は払わずに済んでいました。数え直すと1日2回の形は安定度が0.04〜0.08上がり、★の数（16個のうち15個）は変わりません。上のランキングの表は、今までの決まり（スワップ年30%）のままです。</p>
+    <div class="rk-wrap" style="min-height:0">
+      <table class="rk-norank" data-source="swaptime" data-row-key="key">
+        <thead><tr>
+          <th class="rk-l rk-name" data-field="名前">形</th>
+          <th class="rk-l" data-field="判定">判定</th>
+          <th data-field="今まで">今まで（2019年から）</th>
+          <th data-field="時刻で数えた">時刻で数えたスワップ</th>
+          <th data-field="差">差</th>
+          <th data-field="2021-2023">2021〜23年</th>
+          <th data-field="2024-2026">2024〜26年</th>
+          <th data-field="コスト2倍">コスト2倍</th>
+          <th data-field="年_今まで">1年の増え方（今まで）</th>
+          <th data-field="年_時刻">1年の増え方（数え直し）</th>
+        </tr></thead>
+        <tbody data-draw="rk-swap"></tbody>
+      </table>
+    </div>
+    <div class="rk-keys">
+      <span><span class="rk-badge rk-ok">★</span> 2019年から1.0以上・2021〜23年と2024〜26年が0.5以上・コスト2倍でも0.5以上（P5 の2行は第2部の★の決まり）</span>
+      <span>費用は Vantage の仕様どおり（スプレッドは見た値）、値段は Binance。2021〜23年・2024〜26年・コスト2倍は数え直した方の数字。1年の増え方は1R＝資金の0.5%の時</span>
+    </div>
+  </section>
+
+  <section class="rk-card" id="rk-delay">
+    <h2>注文・決済が遅れた時の崩れ方</h2>
+    <p class="rk-lede">9時・21時ちょうどに注文と決済ができなかった時を、15〜120分の遅れに分けて Binance の15分足で数え直しました（2019年1月〜2026年11月、Vantage の仕様どおりの費用）。RB2-BE-1 も RB-BE-1 も、どの遅れでも★のままです。30分までの差は±0.05で、ゆらぎの範囲でした。ただし21時の回だけを取り出すと、遅れなしの1.16が60分の遅れで1.02〜1.06、120分では0.94〜0.98まで下がります。時刻どおりを優先するなら21時の方です。</p>
+    <div class="rk-wrap" style="min-height:0">
+      <table class="rk-norank" data-source="orderdelay" data-row-key="key">
+        <thead><tr>
+          <th class="rk-l rk-name" data-field="名前">形</th>
+          <th class="rk-l" data-field="遅れ方">遅れ方</th>
+          <th class="rk-l" data-field="判定">判定</th>
+          <th data-field="A">A 見送る</th>
+          <th data-field="B">B 成行で入る</th>
+          <th data-field="C">C 線の値段で指値</th>
+          <th data-field="期間のいちばん低い安定度">期間ごとで一番低い安定度</th>
+          <th data-field="コスト2倍のいちばん低い安定度">コスト2倍で一番低い安定度</th>
+          <th data-field="年_低い">1年の増え方</th>
+          <th data-field="線を越えていた日">線を越えていた日</th>
+        </tr></thead>
+        <tbody data-draw="rk-delay"></tbody>
+      </table>
+    </div>
+    <div class="rk-keys">
+      <span>A・B・C は、注文を置く時に値段がもう線を越えていた日の決まり。A：その日は見送る。B：成行で入る。C：線の値段に指値を置き、戻ってきたら入る。数字は2019年からの安定度</span>
+      <span>「両方」は注文も決済も遅れた時、「入りだけ」「出だけ」は片方だけ遅れた時。遅れなしと「出だけ」は線を越えている日がないので、3つとも同じ数字になります</span>
+      <span>期間ごと：2021〜23年と2024〜26年の、A・B・C を通していちばん低い安定度（★の線は0.5）。線を越えていた日は、注文を置いた日（RB2-BE-1 は6,862日、RB-BE-1 は4,017日）のうちの日数。1年の増え方は1R＝資金の0.5%の時</span>
+    </div>
+    <p class="rk-lede" style="margin-top:28px">遅れるより、休む方が効きます。遅れなしの取引から、回をくじで休ませて200通り数えました（休む回は BTC と ETH を両方休む）。</p>
+    <div class="rk-wrap" style="min-height:0">
+      <table class="rk-norank" data-source="missed" data-row-key="key">
+        <thead><tr>
+          <th class="rk-l rk-name" data-field="名前">形</th>
+          <th class="rk-l" data-field="休む割合">休み方</th>
+          <th data-field="安定度の真ん中">安定度（200通りの真ん中）</th>
+          <th data-field="下から5パーセントの点">下から5%の点</th>
+          <th data-field="年の真ん中">1年の増え方（真ん中）</th>
+          <th data-field="星のままの割合">★のままだった割合</th>
+        </tr></thead>
+        <tbody data-draw="rk-missed"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="rk-card" id="rk-start">
+    <h2>始まりの時刻と月を変えた時</h2>
+    <p class="rk-lede">オススメの RB2-BE-1 は、9時と21時に始め、毎年1月に設定を選び直します。これが運のよい組み合わせだったのかを、始まりの時刻12組と選び直しの月12通り、合わせて144通りで数え直しました（2019年1月〜2026年11月、Vantage の仕様どおりの費用）。月はどれでも★でしたが、時刻を変えると★は3組だけです。今の組み合わせは144通りの2位で、数字が運のよい側に出ていました。<b>これからの見込みには、全部の組の真ん中を使います。</b></p>
+    <div class="rk-wrap" style="min-height:0">
+      <table class="rk-norank" data-source="outlook" data-row-key="key">
+        <thead><tr>
+          <th class="rk-l rk-name" data-field="名前">形（数字は 今 → 見込み）</th>
+          <th data-field="安定度_見込み">安定度</th>
+          <th data-field="年_見込み">1年の増え方</th>
+          <th data-field="落ち込み_見込み">いちばん大きい落ち込み</th>
+          <th data-field="順位">今の順位</th>
+          <th data-field="時刻の星">時刻を変えて★</th>
+          <th data-field="月の星">月を変えて★</th>
+        </tr></thead>
+        <tbody data-draw="rk-outlook"></tbody>
+      </table>
+    </div>
+    <div class="rk-keys">
+      <span>安定度は2019年から。1年の増え方と落ち込みは、1R＝資金の0.5%の時（1R＝1%なら約2倍）</span>
+      <span>1R＝1%で回す RB2-BE-1 は、1年の増え方を約+12%ではなく+7〜8%とみておきます。97.5万円なら1年に7万円前後です</span>
+    </div>
+    <p class="rk-lede" style="margin-top:28px">手法そのものが運だったとは言えません。2023年からは、始まりを15分ずつずらした48組すべてがプラスで、安定度の真ん中は0.98でした。下の表は、RB2-BE-1 の始まりの時刻だけを変えた12組です。</p>
+    <div class="rk-wrap" style="min-height:0">
+      <table class="rk-norank rk-slim" data-source="starttime" data-row-key="key">
+        <thead><tr>
+          <th class="rk-l rk-name" data-field="始まり">始まり（日本時間）</th>
+          <th class="rk-l" data-field="判定">判定</th>
+          <th data-field="安定度">安定度</th>
+          <th data-field="前の期間">2021〜23年</th>
+          <th data-field="後の期間">2024〜26年</th>
+          <th data-field="コスト2倍">コスト2倍</th>
+          <th data-field="年">1年の増え方</th>
+          <th data-field="落ち込み">いちばん大きい落ち込み</th>
+          <th class="rk-l" data-field="目安1">1R 1%</th>
+          <th class="rk-l" data-field="目安2">1R 2%</th>
+          <th data-field="t値">差の t値</th>
+        </tr></thead>
+        <tbody data-draw="rk-start-rows"></tbody>
+      </table>
+    </div>
+    <div class="rk-keys">
+      <span>安定度は2019年から。★の線は、安定度が1.0以上、2つの期間とコスト2倍がどれも0.5以上</span>
+      <span>「1R 1%」「1R 2%」は、1R をその大きさにした時の目安。○・△・×は、上の「資金が少ない時の回し方」と同じ決まり</span>
+      <span>「差の t値」は、9時と21時との月の損益の差が、ばらつきに比べてどれくらい大きいか。±2に届かなければゆらぎの範囲です</span>
+      <span>使う形は9時と21時のまま変えません。後から成績のよい時刻へ移ると、また運を拾うためです。スプレッドはどの時刻も同じ値で数えました</span>
+    </div>
+  </section>
 
   <section class="rk-card" id="rk-history">
     <h2>更新の記録</h2>
@@ -285,6 +528,7 @@ dash.calc('star_count', {
       if (r['なかま'] === '12個') { const t = document.createElement('span'); t.className = 'rk-tag'; t.textContent = '12個'; nm.appendChild(t); }
       if (r['新しい']) { const t = document.createElement('span'); t.className = 'rk-tag'; t.textContent = 'NEW'; nm.appendChild(t); }
       const sub = document.createElement('span'); sub.className = 'rk-sub'; sub.textContent = r['銘柄'] + '・' + r['時間足']; nm.appendChild(sub);
+      if (r['注意']) { const n = document.createElement('span'); n.className = 'rk-note'; n.textContent = r['注意']; nm.appendChild(n); }
       td(tr, f(r['安定度'], 2), 'rk-big');
       const b = badge[r['判定']] || ['rk-bad', r['判定']];
       const jc = tr.insertCell(); jc.className = 'rk-l';
@@ -298,7 +542,8 @@ dash.calc('star_count', {
       td(tr, sg(r['年'], 1));
       td(tr, f(r['勝率'], 0));
       td(tr, f(r['コスト2倍'], 2));
-      td(tr, f(r['2019年から'], 2));
+      const c19 = td(tr, f(r['2019年から'], 2));
+      if (r['見込み'] != null) { const q = document.createElement('span'); q.className = 'rk-sub'; q.textContent = '見込み' + f(r['見込み'], 2); c19.appendChild(q); }
       td(tr, r['資金の目安'] === null ? '—' : (r['資金の目安'] < 100 ? r['資金の目安'].toFixed(1) : r['資金の目安'].toFixed(0)));
       spark(tr.insertCell(), byKey.get(r.key) || [], r['順位'] === '参考');
     }
@@ -416,5 +661,269 @@ dash.calc('star_count', {
     dash.draw('rk-rows');
   }));
   dash.onData(syncMore);
+}
+</script>
+
+<script>
+{
+  const f = (v, d) => (v === null || v === undefined ? '—' : Number(v).toFixed(d));
+  const badge = {'★': ['rk-ok', '★ 大勝ち'], '△': ['rk-warn', '△'], '×': ['rk-bad', '×'], '参考': ['rk-ref', '参考']};
+  const td = (tr, text, cls) => { const c = tr.insertCell(); c.textContent = text; if (cls) c.className = cls; return c; };
+  dash.draw('rk-big', (tb) => {
+    const B = dash.data('bigwin');
+    tb.replaceChildren();
+    if (B.status !== 'ok') {
+      if (B.status === 'error') { const c = td(tb.insertRow(), '表を読み込めませんでした。', 'rk-l'); c.colSpan = 12; }
+      return;
+    }
+    for (const r of B.data) {
+      const ref = r['順位'] === '参考';
+      const tr = tb.insertRow(); tr.dataset.key = r.key;
+      if (ref) tr.className = 'rk-isref';
+      td(tr, ref ? '—' : r['順位'], 'rk-rank');
+      const nm = td(tr, r['名前'], 'rk-l rk-name');
+      const sub = document.createElement('div');
+      sub.style.cssText = 'font-size:12px;color:var(--color-fg-muted);margin-top:2px';
+      sub.textContent = r['メモ'] || '';
+      nm.appendChild(sub);
+      const [cls, txt] = badge[r['判定']] || ['rk-ref', r['判定']];
+      const b = document.createElement('span'); b.className = 'rk-badge ' + cls; b.textContent = txt;
+      td(tr, '', 'rk-l').appendChild(b);
+      td(tr, r['量'] === null ? '—' : String(r['量']));
+      td(tr, f(r['10倍'], 1)); td(tr, f(r['なくなる'], 1)); td(tr, f(r['3倍'], 1)); td(tr, f(r['中央値'], 1));
+      td(tr, f(r['コスト2倍_10倍'], 1)); td(tr, f(r['ニセの95点'], 1)); td(tr, r['本物'] || '—'); td(tr, f(r['万円3_10倍'], 1));
+    }
+  });
+}
+</script>
+<script>
+{
+  const f = (v, d) => (v === null || v === undefined ? '—' : Number(v).toFixed(d));
+  const badge = {'★': ['rk-ok', '★'], '△': ['rk-warn', '△'], '×': ['rk-bad', '×']};
+  const td = (tr, text, cls) => { const c = tr.insertCell(); c.textContent = text; if (cls) c.className = cls; return c; };
+  const two = ['安定度', '安定度_2019年から', '量は同じ形の2019年から', '2021-2023', '2024-2026', 'コスト2倍_2019年から', 'ずらしたニセの95点', '入れ替えたニセの95点'];
+  const one = ['当たった割合', '自信が高い日の当たり', '年'];
+  dash.draw('rk-conf', (tb) => {
+    const C = dash.data('confsize');
+    tb.replaceChildren();
+    if (C.status !== 'ok') {
+      if (C.status === 'error') { const c = td(tb.insertRow(), '表を読み込めませんでした。', 'rk-l'); c.colSpan = 15; }
+      return;
+    }
+    for (const r of C.data) {
+      const tr = tb.insertRow(); tr.dataset.key = r.key;
+      td(tr, r['順位'], 'rk-rank');
+      td(tr, r['名前'], 'rk-l rk-name');
+      td(tr, r['銘柄'], 'rk-l');
+      const [cls, txt] = badge[r['判定']] || ['rk-ref', r['判定']];
+      const b = document.createElement('span'); b.className = 'rk-badge ' + cls; b.textContent = txt;
+      td(tr, '', 'rk-l').appendChild(b);
+      for (const k of two) td(tr, f(r[k], 2));
+      for (const k of one) td(tr, f(r[k], 1));
+    }
+  });
+}
+</script>
+<script>
+{
+  const f = (v, d) => (v === null || v === undefined ? '—' : Number(v).toFixed(d));
+  const badge = {'★': ['rk-ok', '★'], '△': ['rk-warn', '△'], '×': ['rk-bad', '×']};
+  const td = (tr, text, cls) => { const c = tr.insertCell(); c.textContent = text; if (cls) c.className = cls; return c; };
+  const two = ['安定度', 'もとの安定度', '安定度_2019年から', 'もとの2019年から', '上乗せ_2019年から', '2021-2023', '2024-2026', 'コスト2倍_2019年から', '入れ替えたニセの95点'];
+  const three = ['大きくした取引の平均R', '小さくした取引の平均R'];
+  dash.draw('rk-conf2', (tb) => {
+    const C = dash.data('confsize2');
+    tb.replaceChildren();
+    if (C.status !== 'ok') {
+      if (C.status === 'error') { const c = td(tb.insertRow(), '表を読み込めませんでした。', 'rk-l'); c.colSpan = 15; }
+      return;
+    }
+    for (const r of C.data) {
+      const tr = tb.insertRow(); tr.dataset.key = r.key;
+      td(tr, r['順位'], 'rk-rank');
+      const nm = td(tr, r['もとの手法'], 'rk-l rk-name');
+      if (r['メモ']) {
+        const sub = document.createElement('div');
+        sub.style.cssText = 'font-size:12px;color:var(--color-fg-muted);margin-top:2px';
+        sub.textContent = r['メモ'];
+        nm.appendChild(sub);
+      }
+      td(tr, r['確率の出し方'], 'rk-l');
+      const [cls, txt] = badge[r['判定']] || ['rk-ref', r['判定']];
+      const b = document.createElement('span'); b.className = 'rk-badge ' + cls; b.textContent = txt;
+      td(tr, '', 'rk-l').appendChild(b);
+      for (const k of two) td(tr, f(r[k], 2));
+      for (const k of three) td(tr, f(r[k], 3));
+    }
+  });
+}
+</script>
+
+<script>
+{
+  const f = (v, d) => (v === null || v === undefined ? '—' : Number(v).toFixed(d));
+  const pct = (v, d, sign) => (v === null || v === undefined ? '—' : (sign && v > 0 ? '+' : '') + Number(v).toFixed(d) + '%');
+  const td = (tr, text, cls) => { const c = tr.insertCell(); c.textContent = text; if (cls) c.className = cls; return c; };
+  const mark = {'★': 'rk-ok', '○': 'rk-ok', '△': 'rk-warn', '×': 'rk-bad'};
+  const badge = (tr, j) => {
+    const b = document.createElement('span'); b.className = 'rk-badge ' + (mark[j] || 'rk-ref'); b.textContent = j;
+    td(tr, '', 'rk-l').appendChild(b);
+  };
+  const name = (tr, r) => {
+    const nm = td(tr, r['名前'], 'rk-l rk-name');
+    const sub = document.createElement('div');
+    sub.style.cssText = 'font-size:12px;color:var(--color-fg-muted);margin-top:2px';
+    sub.textContent = r['形'] + (r['メモ'] ? '・' + r['メモ'] : '');
+    nm.appendChild(sub);
+  };
+  const fail = (tb, C, n) => {
+    if (C.status === 'error') { const c = td(tb.insertRow(), '表を読み込めませんでした。', 'rk-l'); c.colSpan = n; }
+  };
+  dash.draw('rk-risk', (tb) => {
+    const C = dash.data('risksize');
+    tb.replaceChildren();
+    if (C.status !== 'ok') { fail(tb, C, 12); return; }
+    for (const r of C.data) {
+      const tr = tb.insertRow(); tr.dataset.key = r.key;
+      name(tr, r);
+      td(tr, r['一R'], 'rk-l');
+      badge(tr, r['目安']);
+      td(tr, r['要る資金'] == null ? '—' : f(r['要る資金'] / 10000, 1) + '万円');
+      td(tr, pct(r['一年の増え方'], 1, true));
+      td(tr, pct(r['直近の一年の増え方'], 1, true));
+      td(tr, pct(r['いちばん大きい落ち込み'], 1));
+      td(tr, pct(r['いちばん悪い月'], 1));
+      td(tr, pct(r['連敗で減った割合'], 1) + '（' + r['最長の連敗'] + '回）');
+      td(tr, pct(r['三年で20パーセント超'], 1));
+      td(tr, pct(r['三年で30パーセント超'], 1));
+      td(tr, f(r['要るレバレッジ'], 1) + '倍');
+    }
+  });
+  dash.draw('rk-swap', (tb) => {
+    const C = dash.data('swaptime');
+    tb.replaceChildren();
+    if (C.status !== 'ok') { fail(tb, C, 10); return; }
+    for (const r of C.data) {
+      const tr = tb.insertRow(); tr.dataset.key = r.key;
+      name(tr, r);
+      badge(tr, r['判定']);
+      td(tr, f(r['今まで'], 3));
+      td(tr, f(r['時刻で数えた'], 3));
+      td(tr, (r['差'] > 0 ? '+' : '') + f(r['差'], 3));
+      td(tr, f(r['2021-2023'], 2));
+      td(tr, f(r['2024-2026'], 2));
+      td(tr, f(r['コスト2倍'], 2));
+      td(tr, pct(r['年_今まで'], 2, true));
+      td(tr, pct(r['年_時刻'], 2, true));
+    }
+  });
+}
+</script>
+
+<script>
+{
+  const f = (v, d) => (v === null || v === undefined ? '—' : Number(v).toFixed(d));
+  const pct = (v, d, sign) => (v === null || v === undefined ? '—' : (sign && v > 0 ? '+' : '') + Number(v).toFixed(d) + '%');
+  const td = (tr, text, cls) => { const c = tr.insertCell(); c.textContent = text; if (cls) c.className = cls; return c; };
+  const mark = {'★': 'rk-ok', '×': 'rk-bad'};
+  const badge = (tr, j) => {
+    const b = document.createElement('span'); b.className = 'rk-badge ' + (mark[j] || 'rk-ref'); b.textContent = j;
+    td(tr, '', 'rk-l').appendChild(b);
+  };
+  const name = (tr, r) => {
+    const nm = td(tr, r['名前'], 'rk-l rk-name');
+    const sub = document.createElement('div');
+    sub.style.cssText = 'font-size:12px;color:var(--color-fg-muted);margin-top:2px';
+    sub.textContent = r['形'] + (r['メモ'] ? '・' + r['メモ'] : '');
+    nm.appendChild(sub);
+  };
+  const fail = (tb, C, n) => {
+    if (C.status === 'error') { const c = td(tb.insertRow(), '表を読み込めませんでした。', 'rk-l'); c.colSpan = n; }
+  };
+  dash.draw('rk-delay', (tb) => {
+    const C = dash.data('orderdelay');
+    tb.replaceChildren();
+    if (C.status !== 'ok') { fail(tb, C, 10); return; }
+    for (const r of C.data) {
+      const tr = tb.insertRow(); tr.dataset.key = r.key;
+      name(tr, r);
+      td(tr, r['遅れ方'], 'rk-l');
+      badge(tr, r['判定']);
+      for (const k of ['A', 'B', 'C']) td(tr, f(r[k], 3));
+      td(tr, f(r['期間のいちばん低い安定度'], 2));
+      td(tr, f(r['コスト2倍のいちばん低い安定度'], 2));
+      const lo = pct(r['年_低い'], 2, true), hi = pct(r['年_高い'], 2, true);
+      td(tr, lo === hi ? lo : lo + '〜' + hi);
+      td(tr, r['線を越えていた日'] + '日');
+    }
+  });
+  dash.draw('rk-missed', (tb) => {
+    const C = dash.data('missed');
+    tb.replaceChildren();
+    if (C.status !== 'ok') { fail(tb, C, 6); return; }
+    for (const r of C.data) {
+      const tr = tb.insertRow(); tr.dataset.key = r.key;
+      name(tr, r);
+      td(tr, r['休む割合'], 'rk-l');
+      td(tr, f(r['安定度の真ん中'], 2));
+      td(tr, f(r['下から5パーセントの点'], 2));
+      td(tr, pct(r['年の真ん中'], 2, true));
+      td(tr, pct(r['星のままの割合'], 1));
+    }
+  });
+}
+</script>
+
+<script>
+{
+  const f = (v, d) => (v === null || v === undefined ? '—' : Number(v).toFixed(d).replace('-', '−'));
+  const pct = (v, d) => (v === null || v === undefined ? '—' : (v > 0 ? '+' : '') + f(v, d) + '%');
+  const td = (tr, text, cls) => { const c = tr.insertCell(); c.textContent = text; if (cls) c.className = cls; return c; };
+  const badge = (tr, j) => {
+    const b = document.createElement('span');
+    b.className = 'rk-badge ' + ({'★': 'rk-ok', '○': 'rk-ok', '△': 'rk-warn', '×': 'rk-bad'}[j] || 'rk-ref'); b.textContent = j;
+    td(tr, '', 'rk-l').appendChild(b);
+  };
+  const name = (tr, text, memo) => {
+    const nm = td(tr, text, 'rk-l rk-name');
+    if (memo) { const s = document.createElement('span'); s.className = 'rk-sub'; s.textContent = memo; nm.appendChild(s); }
+  };
+  const to = (tr, a, b) => {
+    const c = td(tr, a + ' → ');
+    const s = document.createElement('b'); s.style.fontWeight = 'var(--cds-font-weight-medium)'; s.textContent = b; c.appendChild(s);
+  };
+  const fail = (tb, C, n) => {
+    if (C.status === 'error') { const c = td(tb.insertRow(), '表を読み込めませんでした。', 'rk-l'); c.colSpan = n; }
+  };
+  dash.draw('rk-outlook', (tb) => {
+    const C = dash.data('outlook');
+    tb.replaceChildren();
+    if (C.status !== 'ok') { fail(tb, C, 7); return; }
+    for (const r of C.data) {
+      const tr = tb.insertRow(); tr.dataset.key = r.key;
+      name(tr, r['名前'], r['形'] + (r['メモ'] ? '・' + r['メモ'] : ''));
+      to(tr, f(r['安定度_今'], 2), f(r['安定度_見込み'], 2));
+      to(tr, pct(r['年_今'], 1), pct(r['年_見込み'], 1));
+      to(tr, f(r['落ち込み_今'], 1) + '%', f(r['落ち込み_見込み'], 1) + '%');
+      td(tr, r['通り'] + '通りの' + r['順位'] + '位');
+      td(tr, r['時刻の数'] + 'のうち' + r['時刻の星']);
+      td(tr, '12のうち' + r['月の星']);
+    }
+  });
+  dash.draw('rk-start-rows', (tb) => {
+    const C = dash.data('starttime');
+    tb.replaceChildren();
+    if (C.status !== 'ok') { fail(tb, C, 11); return; }
+    for (const r of C.data) {
+      const tr = tb.insertRow(); tr.dataset.key = r.key;
+      name(tr, r['始まり'], r['メモ']);
+      badge(tr, r['判定']);
+      td(tr, f(r['安定度'], 2), 'rk-big');
+      td(tr, f(r['前の期間'], 2)); td(tr, f(r['後の期間'], 2)); td(tr, f(r['コスト2倍'], 2));
+      td(tr, pct(r['年'], 1)); td(tr, f(r['落ち込み'], 1) + '%');
+      badge(tr, r['目安1']); badge(tr, r['目安2']);
+      td(tr, f(r['t値'], 1));
+    }
+  });
 }
 </script>

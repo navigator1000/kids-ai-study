@@ -499,6 +499,28 @@ def build(cache=None):
         for n_, i in enumerate(E["id"]):
             if i in ("MIX-ETH-RB2LSH", "MIX-ETH-RB1LSH", "LSH-ETH-1"):
                 E.at[n_, "メモ"] = f"{E.at[n_, 'メモ']}。{txt}（ls_other.md）"
+    E["見込み"], E["注意"] = np.nan, None
+    dst = os.path.join(RES, "start_time")
+    if os.path.exists(os.path.join(dst, "summary.csv")):
+        # 始まりの時刻と選び直しの月を変えた検証（start_time.md、流す前に書いた決まり）：今の組み合わせが全部の組の上から1割に入ったら
+        # 「運のよい側の数字」とし、これからの見込みには全部の組の真ん中を使う。順位・数字・判定は変えず、見込みの欄・注意書き・メモに書く
+        Ss = pd.read_csv(os.path.join(dst, "summary.csv")).set_index(["形", "数字"])
+        Ts, Rs = pd.read_csv(os.path.join(dst, "times.csv")), pd.read_csv(os.path.join(dst, "reselect.csv"))
+        for n_, (i, c) in enumerate(zip(E["id"], E["コスト"])):
+            if (i, "安定度_2019年から") not in Ss.index:
+                continue
+            a, y = Ss.loc[(i, "安定度_2019年から")], Ss.loc[(i, "年")]
+            n, k = int(a["組み合わせの数"]), int(a["オススメの順位"])
+            if k > n // 10:
+                continue
+            h, m = Ts[Ts.形 == i], Rs[(Rs.形 == i) & (Rs.変えたもの == "月")]
+            seen = c == "見た値"
+            if seen:
+                E.at[n_, "見込み"] = a["真ん中"]
+            E.at[n_, "注意"] = f"注意：2019年からの見込みは{a['真ん中']:.2f}{'' if seen else '（見た値の費用で数えた値）'}"
+            E.at[n_, "メモ"] = (f"{E.at[n_, 'メモ']}。始まりの時刻と選び直しの月を変えた{n}通りで数え直すと（見た値の費用、2019年から）、安定度の真ん中は{a['真ん中']:.2f}・"
+                               f"1年の増え方の真ん中は{y['真ん中']:+.1f}%。今の組み合わせは{n}通りの{k}位で、運のよい側にいる。★は、時刻を変えると{len(h)}{'組' if len(h) == 12 else 'の時刻'}のうち"
+                               f"{int((h.判定 == '★').sum())}、月を変えると{len(m)}か月のうち{int((m.判定 == '★').sum())}。これからの見込みは真ん中の値で見る（start_time.md）")
     E["判定"] = E.apply(judge, axis=1)
     fr = os.path.join(OUT, "robust.csv")   # cb_lab.py rankmix：学ぶ値段を取引所で入れ替えた200回で★の条件を満たした割合
     if os.path.exists(fr):
@@ -541,7 +563,7 @@ def dash_files(R, M, E, hist):
                      "年の取引回数": r2(r["年の取引回数"], 0), "勝率": r2(r["勝率"], 0), "最大の落ち込み": r2(r["最大の落ち込み"], 1),
                      "年": r2(r["年"], 1), "プラスの月": r2(r["プラスの月"], 0), "コスト2倍": r2(r["コスト2倍"]), "2019年から": r2(r["2019年から"]),
                      "資金の目安": r2(r["必要な資金"] / 10000, 1 if r["必要な資金"] < 1e6 else 0), "★の確かめ": None if pd.isna(r["★の確かめ"]) else r["★の確かめ"],
-                     "入れ替え": r2(r["入れ替え"], 1),
+                     "入れ替え": r2(r["入れ替え"], 1), "見込み": r2(r["見込み"]), "注意": r["注意"] if isinstance(r["注意"], str) else None,
                      "メモ": r["メモ"], "追加日": r["追加日"], "新しい": bool(last > first and r["追加日"] == last),
                      "コストの中身": COSTTXT[r["コスト"]]})
     code = open(os.path.abspath(__file__), encoding="utf-8").read()
@@ -574,7 +596,8 @@ def write_md(R, data):
          "- △ まずまず：比べる期間の安定度0.5以上で、コスト2倍でもマイナスにならない",
          "- × 弱い：それ以外",
          "- ★のあとの「入れ替え○%」：学ぶ時の値段を取引所（Binance とコインベース）で月ごとにでたらめに入れ替えて200回選び直した時に、"
-         "★の確かめ（でたらめな入りとの比べを除く3つ）を通った割合。低いほど、選ぶ時の運に助けられた★（`coinbase_check.md`）", ""]
+         "★の確かめ（でたらめな入りとの比べを除く3つ）を通った割合。低いほど、選ぶ時の運に助けられた★（`coinbase_check.md`）",
+         "- 「注意」の見込み：始まりの時刻と選び直しの月を変えて数え直した、2019年からの安定度の真ん中。今の時刻と月の数字が運のよい側にいる形に付ける（`start_time.md`）", ""]
     for cn in COST:
         L += [f"## コスト：{cn}（{data['costs'][cn]}）", "",
               "| 順位 | 判定 | 手法 | 銘柄 | 安定度 | PF | 年の取引回数 | 勝率 | 最大の落ち込み | 1年の増え方 | コスト2倍 | 2019年から | 始める資金の目安 |",
@@ -583,7 +606,8 @@ def write_md(R, data):
         for _, r in x.iterrows():
             f2 = lambda v, s="": "—" if pd.isna(v) else f"{v:.2f}{s}"
             jd = r["判定"] + (f"（入れ替え{int(np.floor(r['入れ替え'] + 0.5))}%）" if r["判定"] == "★" and pd.notna(r["入れ替え"]) else "")
-            L.append(f"| {r['順位'] or '参考'} | {jd} | {r['名前']} | {r['銘柄']} | {f2(r['安定度'])} | {f2(r['PF'])} | {r['年の取引回数']:.0f}回 | "
+            nt = f"（{r['注意']}）" if isinstance(r["注意"], str) else ""
+            L.append(f"| {r['順位'] or '参考'} | {jd} | {r['名前']}{nt} | {r['銘柄']} | {f2(r['安定度'])} | {f2(r['PF'])} | {r['年の取引回数']:.0f}回 | "
                      f"{r['勝率']:.0f}% | {r['最大の落ち込み']:.1f}% | {r['年']:+.1f}% | {f2(r['コスト2倍'])} | {f2(r['2019年から'])} | {man(r['必要な資金'])} |")
         L.append("")
     L += ["## 列の見方", "",
