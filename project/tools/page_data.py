@@ -4,12 +4,14 @@
 使い方: python3 -I project/tools/page_data.py
 出力：
   research/rank/dash_plan.json       オススメの形（RB2-BE-1）を 1R＝資金の0.5・1・2%で回す時の、要る資金と見込み
-                                     （risk_size/result.csv・start_time/risk12.csv・start_time/grid.csv）
+                                     （risk_size/result.csv・start_time/risk12.csv・start_time/grid.csv。含み損も入れた落ち込みは reb_combo/intraday.csv）
   research/rank/dash_picks.json      同じ形が毎年1月に選んだ設定（start_time/picks.csv）
   research/rank/dash_lines.json      同じ形の始まりの時刻だけを変えた12組の、損益の積み上がり（start_time/months.csv。1R＝1%、複利なし）
   research/scalping/dash_scalping.json   スキャルピングのやり方ごとに、いちばん良かった行（scalping/ranking.csv）
   research/scalping2/dash_reb.json       荒れた時の逆張りを BTC と ETH で毎年選び直した9つの形（scalping2/wf.csv）
   research/scalping2/dash_rebcoins.json  同じ決まりを13銘柄に当てた結果（scalping2/coins.csv・pool.csv）
+  research/reb_combo/dash_rebmix.json    オススメの形に荒れた時の逆張りを足した時の見込み（reb_combo/stress.csv・forms.csv・extra.csv）
+  research/reb_combo/dash_rebyears.json  足した分の年ごとの損益（reb_combo/b_years.csv）
 """
 import json
 import os
@@ -42,6 +44,7 @@ def plan():
     T = rd("start_time", "risk12.csv")
     T = T[T["形"] == "RB2-BE-1"]
     G = rd("start_time", "grid.csv")
+    I = rd("reb_combo", "intraday.csv").set_index("時刻")     # 1R＝1%、もうけを足さずに1分ごとに数えた値
     yc = "年"
     assert len(G) == 144 and T["時刻"].nunique() == 12
     rows = []
@@ -52,6 +55,10 @@ def plan():
         rows.append({"key": k, "一R": k, "要る資金": r2(cap, 1), "年_低": r2(lo, 1), "年_高": r2(hi, 1), "円_低": r2(cap * lo / 100, 1), "円_高": r2(cap * hi / 100, 1),
                      "落ち込み": r2(dd, 1), "円_落ち込み": r2(cap * dd / 100, 1), "丸": int(n.get("○", 0)), "三角": int(n.get("△", 0)), "ばつ": int(n.get("×", 0)),
                      "いちばん悪い回": r2(R.at[k, "いちばん悪い回"], 1), "円_悪い回": r2(cap * R.at[k, "いちばん悪い回"] / 100, 1)})
+        if k == "1%":
+            v = I["Aだけ_落ち込み"].median()
+            rows[-1].update({"含み損も_落ち込み": r2(v, 1), "含み損も_円": r2(cap * v / 100, 1), "含み損も_今の組": r2(I.at["9時と21時", "Aだけ_落ち込み"], 1),
+                             "悪い24時間": r2(I["Aだけ_最悪の24時間"].median(), 1)})
     save(rows, "rank", "dash_plan.json")
 
 
@@ -125,9 +132,31 @@ def reb():
     save(rows, "scalping2", "dash_rebcoins.json")
 
 
+def rebmix():
+    S, F, E = rd("reb_combo", "stress.csv").set_index("足すもの"), rd("reb_combo", "forms.csv").iloc[0], rd("reb_combo", "extra.csv").set_index("項目")["数字"]
+    assert F["足すもの"] == "なし（A だけ）"
+    rows = []
+    for key, t, r in (("だけ", "オススメの形だけ", F), ("一緒", "一緒に回す", S.loc["費用1倍・遅れなし"]), ("手で", "一緒に回す（人の手で）", S.loc["手で回す（0〜7時は見送り・5分遅れ）"])):
+        rows.append({"key": key, "回し方": t, "安定度": r2(r["見込み"]), "上乗せ": r2(r["上乗せ"]), "年": r2(r["一年パーセント"], 1), "円": r2(r["一年の円_97万5千円"] / 1e4, 1),
+                     "直近の年": r2(r["一年_2023から26"], 1), "落ち込み": r2(r["落ち込みパーセント"], 1)})
+    small = E["BTC の B の量（97.5万円・1R＝1%・今の値段）"].split("0.01枚に届かない回")[1].split("%")[0]
+    gone = E["B の費用を広げて、見込みの上乗せがなくなる所"].split("2023〜26年の B の利益は")[1].split("倍")[0]
+    rows[1].update({"BTCの量が足りない回": int(small), "利益が消える費用の倍率": int(gone)})
+    save(rows, "reb_combo", "dash_rebmix.json")
+    Y = rd("reb_combo", "b_years.csv")
+    rows = [{"key": str(int(r["年"])), "年": f"{int(r['年'])}年", "回数": int(r["Bの回数"]), "日数": int(r["合図の日"]), "合計": r2(r["合計_資金パーセント"]), "円": int(round(r["円_97万5千円"], -2))} for _, r in Y.iterrows()]
+    late = E["B の2023年1月〜2026年11月の合計（1月の選び直し）"]
+    n, d = (int(late.split("、")[i].rstrip("回日")) for i in (1, 2))
+    q = Y[Y["年"] >= 2023]
+    assert (n, d) == (q["Bの回数"].sum(), q["合図の日"].sum()) and len(rows) == 8
+    rows.append({"key": "2023から", "年": "2023年から", "回数": n, "日数": d, "合計": r2(float(late.split("%")[0])), "円": int(round(int(late.split("で")[1].split("円")[0]), -2))})
+    save(rows, "reb_combo", "dash_rebyears.json")
+
+
 if __name__ == "__main__":
     plan()
     picks()
     lines()
     scalping()
     reb()
+    rebmix()

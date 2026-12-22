@@ -180,7 +180,7 @@
         <div><dt>始める資金</dt><dd><span class="rk-num"><span data-draw="num" data-source="plan" data-field="要る資金" data-where="key=1%25" data-fmt="1">—</span>万円</span><small>BTC が0.01ロットになる金額</small></dd></div>
         <div><dt>安定度の見込み</dt><dd><span class="rk-num"><span data-draw="num" data-source="outlook" data-field="安定度_見込み" data-where="key=RB2-BE-1" data-fmt="2">—</span></span><small>1.0以上ならかなり良い</small></dd></div>
       </dl>
-      <p class="rk-cap">1R（1日の値幅1つ分の動き）を資金の1%にした時の数字です。195万円あれば0.5%で回せて、もうけの金額は同じまま、落ち込みの割合が半分の<span data-draw="num" data-source="plan" data-field="落ち込み" data-where="key=0.5%25" data-fmt="0">—</span>%になります。</p>
+      <p class="rk-cap">1R（1日の値幅1つ分の動き）を資金の1%にした時の数字です。195万円あれば0.5%で回せて、もうけの金額は同じまま、落ち込みの割合が半分の<span data-draw="num" data-source="plan" data-field="落ち込み" data-where="key=0.5%25" data-fmt="0">—</span>%になります。落ち込みは決済した分で数えた値で、途中の含み損も入れると約<span data-draw="num" data-source="plan" data-field="含み損も_落ち込み" data-where="key=1%25" data-fmt="0">—</span>%です。</p>
       <p><button type="button" class="rk-go" data-tab="tab-use" data-goto="rk-how">やり方と、今年の設定を見る</button></p>
     </section>
 
@@ -371,6 +371,7 @@
           <tbody data-draw="rk-plan"></tbody>
         </table>
       </div>
+      <p id="rk-open-loss"><b>途中の含み損も入れると、落ち込みは約<span data-draw="num" data-source="plan" data-field="含み損も_落ち込み" data-where="key=1%25" data-fmt="0">—</span>%（約<span data-draw="num" data-source="plan" data-field="含み損も_円" data-where="key=1%25" data-fmt="0">—</span>万円）になります。</b>表の落ち込みは、決済した分だけで数えた値です。持っている間の値動きまで1分ごとに数え直すと、1R＝1%の時はこの深さでした。今の9時と21時の組だけなら<span data-draw="num" data-source="plan" data-field="含み損も_今の組" data-where="key=1%25" data-fmt="0">—</span>%。いちばん悪い24時間では、資金が<span data-draw="num" data-source="plan" data-field="悪い24時間" data-where="key=1%25" data-fmt="a1">—</span>%減っています。</p>
       <p class="rk-cap">見込みは、始まりの時刻を変えた成績の真ん中です。続けやすさは、始まりの時刻12組を落ち込みの深さで分けた数。○が15%以内、△が25%以内、×がそれより深い組です（3年で30%を超えて落ち込む確率も合わせて見ています）。値幅が広がると0.01ロットでも決まりより重くなるので、表の1.5〜2倍の資金があると安心です。</p>
       <details>
         <summary>ほかの形と、過去の成績そのままの数字</summary>
@@ -587,6 +588,41 @@
           </table>
         </div>
         <p class="rk-cap">いちばん高い REB-BTC-1 でも0.993で、★の線（1.0）に届きません。利益のほとんどは急落の後の買いから出ていて、売りはほぼ0でした。1時間で13%負けた回もあり、損切りを2〜3%に置くと利益の大半が消えます。</p>
+      </details>
+    </section>
+
+    <section class="rk-card" id="rk-rebmix">
+      <p class="rk-top" style="margin:0"><span class="rk-badge rk-warn">今は足さない</span></p>
+      <h2 style="margin-top:6px">REB をオススメの形と一緒に回しても、最近は増えない</h2>
+      <p>オススメの形（RB2-BE-1）はそのままで、REB を同じ量で足しました。先に決めた7つの合格の線は全部満たし、安定度の見込みも上がります。ただし、増えた分のほとんどは2019〜22年のものでした。</p>
+      <div class="rk-wrap">
+        <table class="rk-fit" data-source="rebmix" data-row-key="key">
+          <thead><tr>
+            <th class="rk-l" data-field="回し方">回し方</th>
+            <th data-field="安定度">安定度の見込み</th>
+            <th data-field="年">1年の見込み</th>
+            <th data-field="直近の年">2023〜26年の1年</th>
+            <th data-field="落ち込み">落ち込み</th>
+          </tr></thead>
+          <tbody data-draw="rk-rebmix"></tbody>
+        </table>
+      </div>
+      <p class="rk-cap">1R＝1%の時の値で、始まりの時刻と選び直しの月を変えた144通りの真ん中です。「人の手で」は、夜中0〜7時の合図を見送り、5分遅れで入った時。</p>
+      <ul class="rk-list">
+        <li><b>2023年からは、ほとんど増えていない</b><div>約4年で合図は<span data-draw="num" data-source="rebyears" data-field="回数" data-where="key=2023から" data-fmt="0">—</span>回、合計は<span data-draw="num" data-source="rebyears" data-field="合計" data-where="key=2023から" data-fmt="s2">—</span>%でした。97.5万円なら約<span data-draw="num" data-source="rebyears" data-field="円" data-where="key=2023から" data-fmt="yen">—</span>円です。</div></li>
+        <li><b>人の手だと効かない</b><div>夜中を見送って5分遅れで入ると、安定度は<span data-draw="num" data-source="rebmix" data-field="上乗せ" data-where="key=手で" data-fmt="s2">—</span>しか変わりません。</div></li>
+        <li><b>97.5万円では BTC の量が合わない</b><div>荒れた時は量を減らす必要があり、<span data-draw="num" data-source="rebmix" data-field="BTCの量が足りない回" data-where="key=一緒" data-fmt="0">—</span>%の回で、いちばん小さい0.01ロットを下回りました。</div></li>
+        <li><b>荒れた時のスプレッドが分からない</b><div>費用が今の<span data-draw="num" data-source="rebmix" data-field="利益が消える費用の倍率" data-where="key=一緒" data-fmt="0">—</span>倍に広がると、2023年からの利益は消えます。</div></li>
+      </ul>
+      <details>
+        <summary>REB の年ごとの損益</summary>
+        <div class="rk-wrap">
+          <table class="rk-bars" data-source="rebyears" data-row-key="key">
+            <thead><tr><th class="rk-l" data-field="年">年</th><th class="rk-l">損益（資金に対する%）</th><th data-field="合計"></th></tr></thead>
+            <tbody data-draw="rk-rebyears"></tbody>
+          </table>
+        </div>
+        <p class="rk-cap">1R＝1%で、毎年1月に選び直した時の値。2026年は11月までです。いちばん良かった5日だけで、全部の利益の半分になります。</p>
       </details>
     </section>
 
@@ -835,7 +871,7 @@ dash.calc('slip', {
   const U = window.rkUI;
   const FMT = {
     n: (v) => String(v), 0: (v) => U.f(v, 0), 1: (v) => U.f(v, 1), 2: (v) => U.f(v, 2),
-    s0: (v) => U.sg(v, 0), s1: (v) => U.sg(v, 1), a1: (v) => U.f(Math.abs(v), 1),
+    s0: (v) => U.sg(v, 0), s1: (v) => U.sg(v, 1), s2: (v) => U.sg(v, 2), a1: (v) => U.f(Math.abs(v), 1), yen: (v) => Number(v).toLocaleString('ja-JP'),
   };
   dash.draw('num', (el) => {
     const q = el.dataset, D = dash.data(q.source);
@@ -1087,6 +1123,19 @@ dash.calc('slip', {
       if (r['種類'] === 'まとめ') c.style.fontWeight = 'var(--rk-bold)';
       else if (r['種類'] !== '見ていない') c.append(U.el('span', 'rk-sub', r['種類']));
       bar(tr, r['平均'], -0.2, 0.7, r['種類'] === 'まとめ'); td(tr, pct(r['平均'], 2, true));
+    }
+  });
+  U.rows('rk-rebmix', 'rebmix', (tb, D) => {
+    for (const r of D) {
+      const tr = row(tb, r.key, r.key === 'だけ' ? 'rk-best' : '');
+      td(tr, r['回し方'], 'rk-l'); td(tr, f(r['安定度'], 2), 'rk-big'); td(tr, pct(r['年'], 1, true)); td(tr, pct(r['直近の年'], 1, true)); td(tr, pct(r['落ち込み'], 0));
+    }
+  });
+  U.rows('rk-rebyears', 'rebyears', (tb, D) => {
+    for (const r of D) {
+      const sum = r.key === '2023から', tr = row(tb, r.key), c = td(tr, r['年'], 'rk-l'), n = U.el('span', 'rk-sub', '合図');
+      if (sum) c.style.fontWeight = 'var(--rk-bold)';
+      n.append(U.num('rebyears', '回数', r.key, String(r['回数'])), '回'); c.append(n); bar(tr, r['合計'], -2, 7, sum); td(tr, pct(r['合計'], 1, true));
     }
   });
   U.rows('rk-rebrows', 'reb', (tb, D) => {
