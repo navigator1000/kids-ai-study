@@ -1690,6 +1690,22 @@ def sec():
                                 pk_rows.append(dict(線=gn, 銘柄=sn, 約定=g if isinstance(g, str) else f"{g}秒後", 年=2017 + b0 // 12, 設定=f"過去{n}日・{nm}区切り・{'抜けた向き' if s == 0 else '逆の向き'}・{EXITS[e]}" + (f"・値幅が費用の{GATES[h]}倍以上" if h else "")))
     writer("sec_rank.csv", rows)
     writer("sec_picks.csv", pk_rows)
+    # 往復の費用を変えて同じ選び直しをする（線ちょうどと、1秒後の約定）
+    cr = []
+    for j, g in ((0, "線の値段ちょうど"), (2, "1秒後")):
+        A = {a: np.stack([R[(a, nm, n, j)] for nm, n in keys]).reshape(-1, 6, NM) for a in COINS}
+        gr = {"前の日だけ": np.concatenate([np.arange(per) + i * per for i, (nm, n) in enumerate(keys) if n == 1]), "過去1〜20日": np.arange(len(keys) * per)}
+        for sn, coins in SETS.items():
+            for c in (0.0001, 0.0002, 0.0003, 0.0004, 0.0005348):
+                net, cnt = parts(A, coins, c=c)
+                x2, _ = parts(A, coins, c=2 * c)
+                for K in KS:
+                    for gn, p in pick(net, cnt, K, gr).items():
+                        a_, b_, c_ = halves(follow(net, p))
+                        s2 = stab(follow(x2, p))
+                        cr.append(dict(線=gn, 銘柄=sn, 選ぶ数=K, 約定=g, 往復の費用パーセント=round(c * 100, 4), 判定="★" if a_ >= 1 and b_ >= 0.5 and c_ >= 0.5 and s2 >= 0.5 else ("△" if a_ >= 0.5 and s2 >= 0 else "×"),
+                                       安定度_2019年から=r4(a_), 前半_2021から23=r4(b_), 後半_2024から26=r4(c_), 費用2倍=r4(s2)))
+    writer("sec_cost.csv", cr)
 
 
 def check2():
