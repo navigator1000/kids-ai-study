@@ -153,6 +153,9 @@
 
 見つかった手法を、みんな同じ決まりで並べた順位表。これから見つかる手法も同じ決まりで計算して足していく。ページは「手法ランキング」（https://claude.ai/artifact/KvdG9v5MpCd9VYXdZFn1os）。
 
+- 2026-12-22にページを5つに分けて作り直した（「結論」「ランキング」「使い方」「別枠」「記録」）。画面の高さ900pxで数えて、幅390pxで27.5枚分あった1本のページが、いちばん長い画面でも3.9枚分になった。ランキングの表は列を13から8に減らし、残りの数字と損益の線は行を押すと出る。
+- ページの「結論」「使い方」「別枠」で使う小さいデータ（`rank/dash_plan.json`・`dash_picks.json`・`dash_lines.json`・`scalping/dash_scalping.json`・`scalping2/dash_reb.json`・`dash_rebcoins.json`）は `page_data.py` が今ある結果の CSV から作る。新しい計算はしない。
+
 - 比べる期間は2023年6月〜2026年11月（42か月）。12個の作り方を正直に確かめられるのがこの期間からなので、全部そろえた。
 - どの手法も、その時点より前のデータだけで設定を選ぶ。後から全部の期間を見て選んだもの（今の12個・A01）は「参考」で、順位はつけない。
 - コストは「見た値」（本人が Vantage のアプリで見た買値と売値の差の平均。`spread_obs.csv` に足すと計算に入る。2026-12-11 夜の時点で BTC 0.054%・ETH 0.172%・SOL 0.943%）と「想定」（BTC・ETH 0.05%・SOL 0.10%）の2通り。選ぶところからそのコストで計算し直す。★の確かめ（ニセ・コスト2倍など）も、そのコストで計算し直す。
@@ -250,7 +253,7 @@
 0. スプレッドのスクリーンショットをもらったら（土日・朝9時・BNB の扱いは `weekend_bnb.md` の「スクショが届いたら」）、`spread_obs.csv` に1銘柄1行で足す（`python3 -I project/tools/spread_obs.py` で平均を確かめられる）。そのあと下の1（`collect`）・`s1_lab.py run` と `record`・`eth_lab.py run` と `record`・`fill_lab.py run` と `record`・`two_lab.py run` と `record`・`ls2_lab.py run`・`rules`・`rank_add`（BNB を見た時は `prep_lab.py bnb` も）・2（`build`）を流す。チャートの形の見た値の総当たりは、コストが変わると自動で作り直す（約20秒）。
 
 1. 新しい手法の取引の一覧（決済日・R・重み・銘柄）を作り、`rank_lab.entry()` で数字を出して `rank_lab.add_entries()` で `rank/entries.csv`・`rank/months.csv` に足す。今ある手法は `python3 -I -W ignore project/tools/rank_lab.py $S/cache collect rb pf12 chart extra` で計算し直せる（約1分半）。
-2. `rank/history.csv` に1行足してから `python3 -I -W ignore project/tools/rank_lab.py $S/cache build`。`ranking.md`・`rank/ranking.csv`・ページ用の `rank/dash_*.json` ができる。
+2. `rank/history.csv` に1行（番号・日付・20〜35字の見出し・できごと）足してから `python3 -I -W ignore project/tools/rank_lab.py $S/cache build`。`ranking.md`・`rank/ranking.csv`・ページ用の `rank/dash_*.json` ができる。始まりの時刻・スキャルピングの結果が変わった時は `python3 -I project/tools/page_data.py` も流す。
 3. ページ（Data 型）に `rank/dash_ranking.json` などを上げ直し、データの置き場所（`datasets/ranking` などの url と更新時刻）を書き換える。ページの中身は `rank/page.html`（ストアの `files/index.html`）。
 
 ## スキャルピング：最長60分で決済する形（2026-12-22、`scalping.md`・`sc_lab.py`）

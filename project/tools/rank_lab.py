@@ -23,6 +23,7 @@
 import json
 import os
 import pickle
+import re
 import sys
 
 import numpy as np
@@ -499,7 +500,7 @@ def build(cache=None):
         for n_, i in enumerate(E["id"]):
             if i in ("MIX-ETH-RB2LSH", "MIX-ETH-RB1LSH", "LSH-ETH-1"):
                 E.at[n_, "メモ"] = f"{E.at[n_, 'メモ']}。{txt}（ls_other.md）"
-    E["見込み"], E["注意"], E["良い印"] = np.nan, None, None
+    E["見込み"], E["見込み_年"], E["見込み_落ち込み"], E["注意"], E["良い印"] = np.nan, np.nan, np.nan, None, None
     fs = os.path.join(RES, "start_time_stars", "forms.csv")
     if os.path.exists(fs):
         # 始まりの時刻と選び直しの月を全部の組で変えた検証（start_time.md・start_time_stars.md、流す前に書いた決まり）：これからの見込みには全部の組の真ん中を使う。
@@ -512,7 +513,7 @@ def build(cache=None):
             a = Fs.loc[i]
             n, k, seen, kind = int(a["組の数"]), int(a["今の順位"]), c == "見た値", a["分け方"]
             if seen:
-                E.at[n_, "見込み"] = a["真ん中"]
+                E.at[n_, "見込み"], E.at[n_, "見込み_年"], E.at[n_, "見込み_落ち込み"] = a["真ん中"], a["真ん中_年"], a["真ん中_落ち込み"]
             if kind.startswith("◎"):
                 E.at[n_, "良い印"] = "◎ 始まりの時刻を変えても★"
             elif kind.startswith("時刻と月の運"):
@@ -553,6 +554,19 @@ def build(cache=None):
               .round(2).to_string(index=False))
 
 
+def short(name, coins):
+    """ページの表に出す短い名前と、2行目に出す中身（銘柄・選ぶ数など）。もとの名前は「名前」にそのまま残す"""
+    coins = coins.replace("・", " と ") if coins.count("・") == 1 else coins
+    if "を2対1で" in name or "を1対1で" in name:
+        return ("値幅ブレイク・1日2回 ＋ ロング比率の逆張り" if "1日2回" in name else "値幅ブレイク・9時 ＋ ロング比率の逆張り",
+                f"{coins}、{'2対1' if 'を2対1で' in name else '1対1'}で同時に回す")
+    head, _, tail = name.partition("（")
+    tail = tail.rstrip("）")
+    head = head.replace("全体の口座のロング比率の逆張り", "ロング比率の逆張り").replace("・合図が続く間は持つ", "・持つ")
+    m = re.search(r"上位\d+個(ずつ)?", tail)
+    return head, f"{coins}、{m.group(0) if m else tail}"
+
+
 def dash_files(R, M, E, hist):
     """ランキングのページ（Data 型）に添えるファイル：rank/dash_ranking.json・dash_months.json・dash_history.json"""
     r2 = lambda v, n=2: None if pd.isna(v) else round(float(v), n)
@@ -560,12 +574,12 @@ def dash_files(R, M, E, hist):
     rows = []
     for _, r in R.iterrows():
         rows.append({"key": f"{r['id']}|{r['コスト']}", "id": r["id"], "コスト": r["コスト"], "順位": r["順位"] or "参考", "判定": r["判定"],
-                     "名前": r["名前"], "なかま": r["なかま"], "銘柄": r["銘柄"], "時間足": r["時間足"], "選び方": r["選び方"],
+                     "名前": r["名前"], "短い名前": short(r["名前"], r["銘柄"])[0], "うちわけ": short(r["名前"], r["銘柄"])[1], "なかま": r["なかま"], "銘柄": r["銘柄"], "時間足": r["時間足"], "選び方": r["選び方"],
                      "安定度": r2(r["安定度"]), "前半": r2(r["前半"]), "後半": r2(r["後半"]), "PF": r2(r["PF"]),
                      "年の取引回数": r2(r["年の取引回数"], 0), "勝率": r2(r["勝率"], 0), "最大の落ち込み": r2(r["最大の落ち込み"], 1),
                      "年": r2(r["年"], 1), "プラスの月": r2(r["プラスの月"], 0), "コスト2倍": r2(r["コスト2倍"]), "2019年から": r2(r["2019年から"]),
                      "資金の目安": r2(r["必要な資金"] / 10000, 1 if r["必要な資金"] < 1e6 else 0), "★の確かめ": None if pd.isna(r["★の確かめ"]) else r["★の確かめ"],
-                     "入れ替え": r2(r["入れ替え"], 1), "見込み": r2(r["見込み"]), "注意": r["注意"] if isinstance(r["注意"], str) else None,
+                     "入れ替え": r2(r["入れ替え"], 1), "見込み": r2(r["見込み"]), "見込み_年": r2(r["見込み_年"], 1), "見込み_落ち込み": r2(r["見込み_落ち込み"], 1), "注意": r["注意"] if isinstance(r["注意"], str) else None,
                      "良い印": r["良い印"] if isinstance(r["良い印"], str) else None,
                      "メモ": r["メモ"], "追加日": r["追加日"], "新しい": bool(last > first and r["追加日"] == last),
                      "コストの中身": COSTTXT[r["コスト"]]})
