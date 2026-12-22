@@ -10,6 +10,7 @@
   python3 -I project/tools/sc_lab.py <先> hold           合図のあと1〜240分の平均の伸び（hold.csv）
   python3 -I project/tools/sc_lab.py <先> ml             機械学習の上限（ml.csv・ml_top.csv）
   python3 -I project/tools/sc_lab.py <先> lines          過去1〜20日の高値・安値の線に触れた分を書き出す（このあと sc_data.py sec で1秒足を取る）
+  python3 -I project/tools/sc_lab.py <先> check2         足した部品の確かめ（長い日数の線・触れた秒・機械学習の特徴）
   python3 -I project/tools/sc_lab.py <先> sec            触れてから何秒で利益が消えるか（sec_slip.csv・sec_rank.csv）
 
 1R＝日足のATR（14日）1つ分の値動き＝資金の0.5%。R＝値動き÷ATR。費用（往復、値段に対する割合）は spread_obs.csv の平均。
@@ -1691,9 +1692,68 @@ def sec():
     writer("sec_picks.csv", pk_rows)
 
 
+def check2():
+    """足した部品の確かめ：長い日数の線（素朴に1分ずつ）、1秒足で触れた秒と約定の値段（素朴に1秒ずつ）、特徴（先の足を渡さなくても同じ値か）"""
+    rng = np.random.default_rng(11)
+    bad = tot = 0
+    for a in COINS:
+        x = cut(load(a), 1300 * DAY, 1345 * DAY)
+        o, h, l = (x[q].tolist() for q in "ohl")
+        for off in (0, 720):
+            for n in NDAYS:
+                E = {t: (s, f) for t, s, f in zip(*[q.tolist() for q in day_lines(x, off, n)])}
+                F = {}
+                for d in range(n, (len(o) - off) // DAY):
+                    s = off + d * DAY
+                    up, dn = max(h[s - n * DAY:s]), min(l[s - n * DAY:s])
+                    hu, hd = o[s] > up, o[s] < dn
+                    for t in range(s, s + DAY):
+                        p, q = not hu and h[t] > up, not hd and l[t] < dn
+                        if p and q:
+                            break
+                        if p:
+                            F[t], hu = (1, max(up, o[t])), True
+                        if q:
+                            F[t], hd = (-1, min(dn, o[t])), True
+                F = {t: q for t, q in F.items() if t < len(o) - MAXH - 2}
+                bad += int(E != F)
+                tot += len(F)
+    print(f"長い日数の線：24通り・{tot:,}個で不一致{bad}")
+    bad = tot = 0
+    for a in COINS:
+        p = os.path.join(DST, f"s1_{a}.npz")
+        if not os.path.exists(p):
+            print("1秒足がまだない", a)
+            continue
+        x = load(a)
+        z = np.load(p)
+        S = dict(zip(z["t"].tolist(), z["x"]))
+        k, d, f = day_lines(x, 720, 3)
+        i = np.sort(rng.choice(len(k), 200, replace=False))
+        P, sec_ = touch(x, S, k[i], d[i], f[i])
+        for t, s, v, g, w in zip(k[i].tolist(), d[i].tolist(), f[i].tolist(), P, sec_.tolist()):
+            r = S[t + int(START.astype(np.int64))].tolist()
+            j = next((j for j in range(60) if (r[j][1] >= v if s > 0 else r[j][2] <= v)), None)
+            y = [v, r[j][3]] + [r[j + m][0] for m in (1, 2, 3, 5, 10, 30)] if j is not None else [np.nan] * 8
+            bad += int(not np.array_equal(np.array(y), g, equal_nan=True) or (j if j is not None else -1) != w)
+            tot += 1
+    print(f"触れた秒と約定の値段：{tot}か所で不一致{bad}")
+    A = {q: base(cut(load(q), 2000 * DAY, 2045 * DAY), q) for q in COINS}
+    nm, X, _, _, _, t1 = feats(A["BTC"], A["ETH"])
+    worst, n = 0.0, 0
+    for j in rng.integers(9000, len(X) - 20, 12).tolist():
+        e = (j + 1) * 5
+        B = {q: {c: v[:e] if isinstance(v, np.ndarray) else v for c, v in A[q].items()} for q in COINS}
+        Y = feats(B["BTC"], B["ETH"])[1][-1]
+        m = np.isfinite(X[j]) | np.isfinite(Y)
+        worst = max(worst, float(np.nanmax(np.abs(X[j] - Y)[m] / (1 + np.abs(Y[m])))))
+        n += int((np.isfinite(X[j]) != np.isfinite(Y)).sum())
+    print(f"特徴{len(nm)}個：先の足を渡さずに計算した値との差は最大{worst:.1e}、欠けの食い違い{n}")
+
+
 if __name__ == "__main__":
     cmd = sys.argv[2]
     if cmd == "fakes":
         fakes(int(sys.argv[3]))
     else:
-        {"check": check, "wall": wall, "run": run, "rank": rank, "hold": hold, "ml": ml, "lines": lines, "sec": sec}[cmd]()
+        {"check": check, "wall": wall, "run": run, "rank": rank, "hold": hold, "ml": ml, "lines": lines, "sec": sec, "check2": check2}[cmd]()
