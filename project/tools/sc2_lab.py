@@ -6,6 +6,8 @@
   python3 -I -W ignore project/tools/sc2_lab.py <先> run       銘柄ごと・全部まとめ・合格の線・近い設定（coins.csv・pool.csv・grid.csv・stress.csv）
   python3 -I -W ignore project/tools/sc2_lab.py <先> cb        コインベースの値段で入って出た時（cb.csv）
   python3 -I -W ignore project/tools/sc2_lab.py <先> wf        第3部：BTC と ETH で毎年選び直す（wf.csv・wf_picks.csv・wf_months.csv・wf_fakes.csv）
+  python3 -I -W ignore project/tools/sc2_lab.py <先> check3    第3部の月ごとの損益と選び直しを、pandas の別の書き方と比べる
+  python3 -I -W ignore project/tools/sc2_lab.py <先> extra     後から足した数え：ETH と BTC に合図がない日だけ・少ない日への偏り・時刻・重なり（other_days.csv・days.csv・hours.csv・overlap.csv）
   python3 -I -W ignore project/tools/sc2_lab.py <先> size      第3部：損切り・量・資金・今のオススメとの組み合わせ（stop.csv・size.csv・combo.csv・trades.csv）
 """
 import os
@@ -375,6 +377,87 @@ def wf():
     print(pd.DataFrame(rows).to_string(index=False))
 
 
+def check3():
+    """設定ごとの月の損益（スワップ・量こみ）と、選び直しの9行を、別の書き方で数え直す"""
+    from zoneinfo import ZoneInfo
+    S.MINCNT = MIN10
+    X = prep()
+    rng = np.random.default_rng(11)
+    worst = [0.0, 0.0]
+    broke = np.inf
+    ntr = 0
+    for a in TWO:
+        x = X[a]
+        t = pd.DatetimeIndex(S.START + np.arange(len(x["o"])))
+        f = pd.DataFrame({k: x[k] for k in "ohlc"}, index=t)
+        pc = f.c.shift(5)
+        tr = np.fmax(f.h.rolling(5).max(), pc) - np.fmin(f.l.rolling(5).min(), pc)
+        u = (tr.rolling(240).mean() / f.c).to_numpy()
+        dd = f.resample("1D").agg({"o": "first", "h": "max", "l": "min", "c": "last"})
+        dtr = np.fmax(dd.h, dd.c.shift()) - np.fmin(dd.l, dd.c.shift())
+        atr = dtr.rolling(14).mean().shift()
+        for z in rng.choice(len(WG), 6, replace=False):
+            tf, lo, g, H, side = WG[z]
+            c = f.c.resample(f"{tf}min").last()
+            e = c.diff()
+            up, dn = e.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean(), (-e).clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean()
+            r = 100 * up / (up + dn)
+            sg = (r < lo).astype(int) - (r > 100 - lo).astype(int)
+            hit = sg[(sg != 0) & (sg != sg.shift())]
+            R = {}
+            free = t[0]
+            for b, d in hit.items():
+                t0 = b + pd.Timedelta(minutes=tf)
+                i = int((t0 - t[0]) / pd.Timedelta(minutes=1))
+                if (side == "買いだけ" and d < 0) or t0 < free or i >= len(t) - 305 or i < S.WARM or not (x["ok"][i] and x["ok"][i - 1]) or i < int(np.flatnonzero(x["can"])[0]) or not u[i - 1] >= g:
+                    continue
+                t1 = t0 + pd.Timedelta(minutes=H)
+                free = t1
+                m = d * (f.o.iat[i + H] / f.o.iat[i] - 1)
+                if d > 0:
+                    n0, n1 = t0.tz_localize("UTC").tz_convert(ZoneInfo("America/New_York")), t1.tz_localize("UTC").tz_convert(ZoneInfo("America/New_York"))
+                    cut = n0.normalize() + pd.Timedelta(hours=17)
+                    if n0 < cut <= n1:
+                        m -= (3 if cut.dayofweek == 4 else (0 if cut.dayofweek > 4 else 1)) * S.RATE[a] / 360
+                w = f.o.iat[i] / atr.iat[i // S.DAY]
+                k = (t0.year - 2017) * 12 + t0.month - 1
+                q = R.setdefault(k, [0.0, 0.0, 0])
+                q[0] += m * w
+                q[1] += w
+                q[2] += 1
+                ntr += 1
+            A = months(x, a, WG[z])
+            B = np.zeros_like(A)
+            for k, q in R.items():
+                B[:, k] = q
+            assert np.isfinite(A).all() and np.isfinite(B).all() and len(R) > 3
+            Z = months(x, a, (tf, lo, g, 60 if H != 60 else 120, side))     # わざと違う設定。差が出なければ、この確かめ自体が働いていない
+            broke = min(broke, float(np.abs(Z - B)[0].max()))
+            worst[0] = max(worst[0], float(np.abs(A - B)[:2].max()))
+            worst[1] = max(worst[1], float(np.abs(A - B)[2].max()))
+    T = table(X)
+    W = pd.read_csv(os.path.join(OUT, "wf.csv")).set_index("形")
+    gap = 0.0
+    for sn, coins in S.SETS.items():
+        net, cnt = net_of(T, coins)
+        for K in S.KS:
+            v = []
+            for y in range(2019, 2027):
+                n = (y - 2017) * 12
+                can = []
+                for j in range(len(WG)):
+                    h = net[j][S.M0:n]
+                    if cnt[j][S.M0:n].sum() / (len(h) / 12) >= 10 and h.mean() > 0:
+                        can.append((-h.mean() / h.std(ddof=1), j))
+                top = [j for _, j in sorted(can)[:K]]
+                for mm in range(n, min(n + 12, net.shape[1])):
+                    v.append(np.mean([net[j][mm] for j in top]) if top else 0.0)
+            v = np.array(v)
+            nm = f"REB-{ {'BTC': 'BTC', 'ETH': 'ETH', 'BTC・ETH': 'BE'}[sn]}-{K}"
+            gap = max(gap, abs(v.mean() / v.std(ddof=1) * 12 ** 0.5 - W.loc[nm, "安定度_2019年から"]))
+    print(f"月ごとの損益：12通り・{ntr}回の取引で差は最大{worst[0]:.1e}、回数の差は最大{worst[1]:.0f}（持つ時間をわざと変えると、差は小さい所でも{broke:.2f}R）　／　選び直し9行の安定度の差は最大{gap:.1e}")
+
+
 @nb.njit(cache=True)
 def nb_stop(o, h, l, i, d, H, sl):
     """sl（割合、0＝なし）の損切りつきの値動きと、途中のいちばん悪い所"""
@@ -445,8 +528,8 @@ def size():
                                    年2023から26の増え方=r4(100 * (np.prod(1 + m * r[yr >= 2023]) ** (12 / 47) - 1), 1), 安定度=r4(S.stab(mo), 2)))
     S.writer("size.csv", sz)
     import csv
-    q = list(csv.reader(open(os.path.join(HERE, "..", "research", "rank", "months.csv"), encoding="utf-8")))
-    j = q[0].index("RB2-BE-1|見た値")
+    q = list(csv.reader(open(os.path.join(HERE, "..", "research", "start_time", "months.csv"), encoding="utf-8")))
+    j = q[0].index("RB2-BE-1｜9時と21時")
     rb = {k[0][:7]: float(k[j]) for k in q[1:] if k[j] != ""}
     lab = [f"{2019 + i // 12}-{i % 12 + 1:02d}" for i in range(95)]
     A = np.array([rb[k] for k in lab])
@@ -455,11 +538,54 @@ def size():
     for k, B in wm.items():
         z = A / A.std(ddof=1) + B / B.std(ddof=1)
         c = S.halves(z)
-        co.append(dict(形=k, 相関=r4(np.corrcoef(A, B)[0, 1], 3), RB2BE1だけ=r4(S.stab(A), 3), この形だけ=r4(S.stab(B), 3), 半分ずつ=r4(c[0], 3), 半分ずつ_2021から23=r4(c[1], 3), 半分ずつ_2024から26=r4(c[2], 3)))
+        co.append(dict(形=k, 相関=r4(np.corrcoef(A, B)[0, 1]), RB2BE1だけ=r4(S.stab(A)), この形だけ=r4(S.stab(B)), 半分ずつ=r4(c[0]), 半分ずつ_2021から23=r4(c[1]), 半分ずつ_2024から26=r4(c[2])))
     S.writer("combo.csv", co)
     for f in ("stop", "size", "combo"):
         print(pd.read_csv(os.path.join(OUT, f + ".csv")).to_string(index=False))
 
 
+def extra():
+    """後から足した数え：少ない日に頼っていないか、何時に出るか、BTC と ETH が重なるか"""
+    S.OUT = OUT
+    z = np.load(os.path.join(DST, "reb.npz"))
+    rows, hrs, ov = [], [], []
+    for nm, cs in (("BTC と ETH", TWO), ("ETH", ("ETH",)), ("BTC", ("BTC",)), ("見ていない11銘柄", NEW)):
+        i, d, r = (np.concatenate([z[f"{a}_{q}"] for a in cs]) for q in "idr")
+        c = np.concatenate([np.full(len(z[a + "_i"]), S.COST.get(a, COSTX)) for a in cs])
+        g = i >= I19
+        i, d, r = i[g], d[g], (r - c)[g]
+        day = i // S.DAY
+        u, q = np.unique(day, return_inverse=True)
+        t = np.bincount(q, weights=r)
+        o = np.argsort(-t)
+        for n in (0, 5, 10, 20):
+            k = ~np.isin(day, u[o[:n]])
+            rows.append(dict(銘柄=nm, 除いた日=f"利益の大きい{n}日を除く" if n else "全部", 取引回数=int(k.sum()), 一回の平均_費用の後=r4(100 * r[k].mean()), t値=r4(tday(day[k], r[k]), 2), 合計パーセント=r4(100 * r[k].sum(), 1),
+                             全部の利益に対する割合=r4(100 * r[k].sum() / r.sum(), 1), 除いた日の例="・".join(str((S.START + int(e) * S.DAY).astype("datetime64[D]")) for e in u[o[:n]][:5])))
+        h = ((i % S.DAY) // 60 + 9) % 24
+        for b in range(0, 24, 3):
+            k = (h >= b) & (h < b + 3)
+            hrs.append(dict(銘柄=nm, 日本時間=f"{b}〜{b + 3}時", 取引回数=int(k.sum()), 割合=r4(100 * k.mean(), 1), 一回の平均_費用の後=r4(100 * r[k].mean()) if k.any() else ""))
+    bi, ei = (z[a + "_i"][z[a + "_i"] >= I19] for a in TWO)
+    ov.append(dict(BTCの取引=len(bi), ETHの取引=len(ei), BTCのうちETHと60分以内に重なる割合=r4(100 * np.mean([(np.abs(ei - t) < 60).any() for t in bi]), 1), ETHのうちBTCと重なる割合=r4(100 * np.mean([(np.abs(bi - t) < 60).any() for t in ei]), 1)))
+    seen = np.unique(np.concatenate([z[a + "_i"] // S.DAY for a in TWO]))
+    near = np.unique(np.concatenate([seen - 1, seen, seen + 1]))
+    sp = []
+    for nm, keep in (("全部の日", lambda q: np.ones(len(q), bool)), ("ETH か BTC に合図が出た日", lambda q: np.isin(q, seen)), ("ETH にも BTC にも合図がない日", lambda q: ~np.isin(q, seen)), ("合図の前の日・次の日も除いた日", lambda q: ~np.isin(q, near))):
+        i, r = (np.concatenate([z[f"{a}_{q}"] for a in NEW]) for q in "ir")
+        who = np.concatenate([np.full(len(z[a + "_i"]), a) for a in NEW])
+        g = (i >= I19) & keep(i // S.DAY)
+        i, r, who = i[g], r[g] - COSTX, who[g]
+        f = [r4(100 * r[per(i, *q)].mean()) for q in ((2019, 2020), (2021, 2023), (2024, 2026))]
+        sp.append(dict(日の分け方=nm, 取引回数=len(i), 日の数=len(np.unique(i // S.DAY)), 一回の平均_費用の後=r4(100 * r.mean()), t値=r4(tday(i // S.DAY, r), 2), プラスの銘柄=f"{sum(r[who == a].mean() > 0 for a in NEW)}/11", 年2019から20=f[0], 年2021から23=f[1], 年2024から26=f[2]))
+    S.writer("other_days.csv", sp)
+    print(pd.DataFrame(sp).to_string(index=False))
+    S.writer("days.csv", rows)
+    S.writer("hours.csv", hrs)
+    S.writer("overlap.csv", ov)
+    for q in (rows, hrs, ov):
+        print(pd.DataFrame(q).to_string(index=False))
+
+
 if __name__ == "__main__":
-    {"check": check, "run": run, "cb": cb, "wf": wf, "size": size}[sys.argv[2]]()
+    {"check": check, "run": run, "cb": cb, "wf": wf, "check3": check3, "size": size, "extra": extra}[sys.argv[2]]()
