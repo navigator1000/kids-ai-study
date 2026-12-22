@@ -35,6 +35,7 @@
 .rk .rk-norank .rk-name{left:0}
 .rk .rk-slim .rk-name{min-width:132px}
 .rk-sub{display:block;color:var(--color-fg-muted);font-size:12px;margin-top:2px}
+.rk-note.rk-good{background:color-mix(in srgb,var(--color-ok) 18%,transparent)}
 .rk-note{display:block;font-size:12px;line-height:1.45;margin-top:4px;padding:3px 7px;border-radius:6px;background:color-mix(in srgb,var(--color-warn) 16%,transparent);color:var(--color-fg)}
 .rk-tag{display:inline-block;font-size:11px;padding:0 6px;border-radius:999px;border:1px solid var(--color-border-line);margin-left:6px;color:var(--color-fg-muted);vertical-align:1px}
 .rk-badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:var(--cds-font-weight-medium)}
@@ -124,7 +125,8 @@
       <span><span class="rk-badge rk-bad">× 弱い</span> それ以外</span>
       <span><span class="rk-badge rk-ref">参考</span> 後から全部の期間を見て選んだので順位なし</span>
       <span>★の下の「入れ替え○%」：学ぶ値段を取引所で入れ替えて200回選び直した時に、★の確かめを通った割合。低いほど運に助けられた★</span>
-      <span>「注意」の見込み：始まりの時刻と選び直しの月を変えて数え直した、2019年からの安定度の真ん中。今の時刻の数字は運のよい側にあるので、これからはこちらで見ます（下の「始まりの時刻と月を変えた時」）</span>
+      <span>「見込み」：始まりの時刻と選び直しの月を全部変えて数え直した、2019年からの安定度の真ん中。これからの成績はこちらで見ます（下の「始まりの時刻と月を変えた時」）</span>
+      <span><b>◎ 始まりの時刻を変えても★</b>：全部の組の半分以上で★。「時刻の運に頼っていた形」：★になった組が4分の1に届かず</span>
     </div>
   </section>
 
@@ -385,6 +387,7 @@
       <span>「差の t値」は、9時と21時との月の損益の差が、ばらつきに比べてどれくらい大きいか。±2に届かなければゆらぎの範囲です</span>
       <span>使う形は9時と21時のまま変えません。後から成績のよい時刻へ移ると、また運を拾うためです。スプレッドはどの時刻も同じ値で数えました</span>
     </div>
+    <p class="rk-lede" style="margin-top:28px">ランキングの★24個も、同じやり方で数え直しました。<b>時刻を変えても★のまま残ったのは、RB2-BE-5 と RB2-BE-10 の2個だけです</b>（値幅ブレイク・1日2回・BTCとETH、上位5個ずつと10個ずつ。見込みは1.00と1.02）。オススメの RB2-BE-1（0.94）とは差が小さく、要る資金が5〜10倍かかるので、オススメは変えていません。反対に、★の上から6個を含む8個は、9時に始めた時だけ良く見えていました。上の表には、24個すべてに見込みを出しています。</p>
   </section>
 
   <section class="rk-card" id="rk-history">
@@ -528,6 +531,7 @@ dash.calc('star_count', {
       if (r['なかま'] === '12個') { const t = document.createElement('span'); t.className = 'rk-tag'; t.textContent = '12個'; nm.appendChild(t); }
       if (r['新しい']) { const t = document.createElement('span'); t.className = 'rk-tag'; t.textContent = 'NEW'; nm.appendChild(t); }
       const sub = document.createElement('span'); sub.className = 'rk-sub'; sub.textContent = r['銘柄'] + '・' + r['時間足']; nm.appendChild(sub);
+      if (r['良い印']) { const n = document.createElement('span'); n.className = 'rk-note rk-good'; n.textContent = r['良い印']; nm.appendChild(n); }
       if (r['注意']) { const n = document.createElement('span'); n.className = 'rk-note'; n.textContent = r['注意']; nm.appendChild(n); }
       td(tr, f(r['安定度'], 2), 'rk-big');
       const b = badge[r['判定']] || ['rk-bad', r['判定']];
@@ -536,6 +540,7 @@ dash.calc('star_count', {
       if (r['判定'] === '★' && r['入れ替え'] != null) {
         const q = document.createElement('span'); q.className = 'rk-sub'; q.textContent = '入れ替え' + Math.round(r['入れ替え']) + '%'; jc.appendChild(q);
       }
+      if (r['見込み'] != null) { const q = document.createElement('span'); q.className = 'rk-sub'; q.textContent = '見込み' + f(r['見込み'], 2); jc.appendChild(q); }
       td(tr, f(r.PF, 2));
       td(tr, f(r['年の取引回数'], 0));
       td(tr, f(r['最大の落ち込み'], 1));
