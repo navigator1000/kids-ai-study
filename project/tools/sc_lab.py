@@ -10,6 +10,7 @@
   python3 -I project/tools/sc_lab.py <先> hold           合図のあと1〜240分の平均の伸び（hold.csv）
   python3 -I project/tools/sc_lab.py <先> ml             機械学習の上限（ml.csv・ml_top.csv）
   python3 -I project/tools/sc_lab.py <先> lines          過去1〜20日の高値・安値の線に触れた分を書き出す（このあと sc_data.py sec で1秒足を取る）
+  python3 -I project/tools/sc_lab.py <先> long           同じ合図を1〜12時間持った時（long.csv・long_sum.csv、買いのスワップ込み）
   python3 -I project/tools/sc_lab.py <先> check2         足した部品の確かめ（長い日数の線・触れた秒・機械学習の特徴）
   python3 -I project/tools/sc_lab.py <先> sec            触れてから何秒で利益が消えるか（sec_slip.csv・sec_rank.csv）
 
@@ -662,7 +663,7 @@ def acc(idx, dr, adj, flip, RL, RS, DL, DS, H, u, thr, w, can, mon, cost, delay,
             continue
         s = dr[k] * flip
         if H > 0:
-            r, d = s * RL[i], H
+            r, d = (RL[i] if s > 0 else (RS[i] if len(RS) > 1 else -RL[i])), H
         elif s > 0:
             r, d = RL[i], DL[i]
         else:
@@ -1708,6 +1709,105 @@ def sec():
     writer("sec_cost.csv", cr)
 
 
+# ---------------------------------------------------------------- 後から足した確かめ：同じ合図を長く持つ
+HL = (60, 120, 240, 480, 720)
+RATE = {"BTC": 0.25, "ETH": 0.35}                     # 買いのスワップ（年、360日割り）。売りは0
+FRI3 = (1, 1, 1, 1, 3, 0, 0)                          # ニューヨーク17時をまたいだ日の曜日ごとの晩の数
+SLIPB = 0.0003                                        # 合図 B は、線ちょうどではなく1秒後の約定（平均のすべり）とみなす
+
+
+def nights(n):
+    """1分ごとの、その分までに過ぎた晩の合計"""
+    v = np.zeros(n)
+    for d in pd.date_range(pd.Timestamp(START), periods=n // DAY, freq="D"):
+        t = pd.Timestamp(d.strftime("%Y-%m-%d ") + "17:00").tz_localize(ZoneInfo("America/New_York")).tz_convert("UTC").tz_localize(None)
+        j = int((t - pd.Timestamp(START)) / pd.Timedelta(minutes=1))
+        if 0 <= j < n:
+            v[j] += FRI3[d.dayofweek]
+    return np.cumsum(v)
+
+
+def setup_long():
+    for a in COINS:
+        x = G[a] = base(load(a), a)
+        n = len(x["o"])
+        v = nights(n)
+        x["can"] = x["can"].copy()
+        x["can"][n - max(HL) - 2:] = False
+        x["TL"] = []
+        for H in HL:
+            r = tab_time(x["o"], H)
+            sw = np.zeros(n)
+            sw[:n - H] = (v[H:] - v[:n - H]) * RATE[a] / 360     # 入った分のあとから出る分まで（出る分ちょうども数える）
+            x["TL"].append(((r - sw).astype(np.float32), -r, H))
+
+
+def work_long(job):
+    a, fam, tf, delay = job
+    x, y = G[a], G[COINS[1 - COINS.index(a)]]
+    names, res = [], []
+    for name, k, d, adj in signals(fam, tf, x, y):
+        out = np.zeros((len(HL), NG, NF, 6, NM))
+        for e, (RL, RS, H) in enumerate(x["TL"]):
+            for g, m in enumerate(GATES):
+                for f, s in enumerate(FLIPS):
+                    acc(k, d, adj, s, RL, RS, Z8, Z8, H, x["u"], m * x["cost"], x["w"], x["can"], x["mon"], x["cost"], 0 if fam in B_FAMS else delay, out[e, g, f])
+        res.append(out.astype(np.float32))
+        names.append(name)
+    return job, names, np.stack(res)
+
+
+def long():
+    t0 = time.time()
+    setup_long()
+    R, meta = {}, []
+    with pool3() as p:
+        for dl in (0, 1):
+            got = {j[:3]: (n, r) for j, n, r in p.imap_unordered(work_long, [(a, f, t, dl) for a in COINS for f, t in TASKS])}
+            for a in COINS:
+                R[a, dl] = np.concatenate([got[(a, f, t)][1] for f, t in TASKS])
+    meta = [(f, t, nm) for f, t in TASKS for nm in got[("BTC", f, t)][0]]
+    print(f"計算 {time.time() - t0:.0f}秒", flush=True)
+    nS, per = len(meta), NG * NF
+    fam = np.repeat([FAMS_KEY[m[0]] for m in meta], per)
+    ex = np.repeat([SLIPB if m[0] in B_FAMS else 0.0 for m in meta], per)[:, None]
+    gr = {f: np.flatnonzero(fam == i) for i, f in enumerate(FAMS)}
+    gr["全部"] = np.arange(len(fam))
+    rows, picks = [], []
+    for e, H in enumerate(HL):
+        for sn, coins in SETS.items():
+            def pt(dl, mult=1.0, slip=0.0, zero=False):
+                net = cnt = 0
+                for a in coins:
+                    q = R[a, dl][:, e].reshape(nS * per, 6, NM)
+                    net = net + q[:, 0] - (0 if zero else (COST[a] + ex) * mult + 2 * slip) * q[:, 1]
+                    cnt = cnt + q[:, 2]
+                return np.asarray(net, float), np.asarray(cnt, float)
+            net, cnt = pt(0)
+            x2, s2, d1, g0 = pt(0, 2.0)[0], pt(0, 1.0, 0.0002)[0], pt(1)[0], pt(0, zero=True)[0]
+            un = sum(R[a, 0][:, e].reshape(nS * per, 6, NM)[:, 1] for a in coins)
+            for K in KS:
+                for g, p in pick(net, cnt, K, gr).items():
+                    x = follow(net, p)
+                    a_, b_, c_ = halves(x)
+                    q2 = stab(follow(x2, p))
+                    rows.append(dict(持つ分=H, なかま=g, 名前=FAMS.get(g, "全部の中から選ぶ"), 銘柄=sn, 選ぶ数=K, 判定="★" if a_ >= 1 and b_ >= 0.5 and c_ >= 0.5 and q2 >= 0.5 else ("△" if a_ >= 0.5 and q2 >= 0 else "×"),
+                                     安定度_2019年から=r4(a_), 前半_2021から23=r4(b_), 後半_2024から26=r4(c_), 費用2倍=r4(q2), 一分遅れ=r4(stab(follow(d1, p))), すべり002=r4(stab(follow(s2, p))),
+                                     年の増え方パーセント=r4(x.mean() * 6, 2), 最大の落ち込みパーセント=r4(maxdd(x), 2), 年の取引回数=r4(follow(cnt, p).sum() / (95 / 12), 0),
+                                     一回の動き_費用の前パーセント=r4(100 * follow(g0, p).sum() / max(follow(un, p).sum(), 1e-9))))
+                    if K == 1:
+                        for b0, ix in p:
+                            for i in ix.tolist():
+                                f, t, nm = meta[i // per]
+                                q, s = np.unravel_index(i % per, (NG, NF))
+                                picks.append(dict(持つ分=H, なかま=g, 銘柄=sn, 年=2017 + b0 // 12, 設定=f"{FAMS[f]}（{'' if f in B_FAMS + ('CLOCK',) else f'{t}分足・'}{nm}）{'そのまま' if s == 0 else '逆の向き'}" + (f"・値幅が費用の{GATES[q]}倍以上" if q else "")))
+    writer("long.csv", rows)
+    writer("long_picks.csv", picks)
+    r = pd.DataFrame(rows)
+    writer("long_sum.csv", [dict(持つ分=H, 星=int((q["判定"] == "★").sum()), 三角=int((q["判定"] == "△").sum()), ばつ=int((q["判定"] == "×").sum()), 安定度の真ん中=r4(q["安定度_2019年から"].median(), 3),
+                                 安定度がプラスの行=int((q["安定度_2019年から"] > 0).sum()), 行=len(q)) for H, q in r.groupby("持つ分")])
+
+
 def check2():
     """足した部品の確かめ：長い日数の線（素朴に1分ずつ）、1秒足で触れた秒と約定の値段（素朴に1秒ずつ）、特徴（先の足を渡さなくても同じ値か）"""
     rng = np.random.default_rng(11)
@@ -1754,6 +1854,16 @@ def check2():
             bad += int(not np.array_equal(np.array(y), g, equal_nan=True) or (j if j is not None else -1) != w)
             tot += 1
     print(f"触れた秒と約定の値段：{tot}か所で不一致{bad}")
+    v = nights(400 * DAY)                      # 晩の数：1日ずつ、その日のニューヨーク17時を過ぎたかを見る
+    bad = 0
+    for i, H in zip(rng.integers(0, 399 * DAY - 720, 300).tolist(), rng.choice(HL, 300).tolist()):
+        a0, a1 = (pd.Timestamp(START) + pd.Timedelta(minutes=q) for q in (i, i + H))
+        c = 0
+        for d in pd.date_range(a0.normalize() - pd.Timedelta(days=1), a1.normalize() + pd.Timedelta(days=1)):
+            z = pd.Timestamp(d.year, d.month, d.day, 17, tz="America/New_York").tz_convert("UTC").tz_localize(None)
+            c += FRI3[d.dayofweek] * (a0 < z <= a1)
+        bad += int(c != v[i + H] - v[i])
+    print(f"スワップの晩の数：300か所で不一致{bad}")
     A = {q: base(cut(load(q), 2000 * DAY, 2045 * DAY), q) for q in COINS}
     nm, X, _, _, _, t1 = feats(A["BTC"], A["ETH"])
     worst, n = 0.0, 0
@@ -1772,4 +1882,4 @@ if __name__ == "__main__":
     if cmd == "fakes":
         fakes(int(sys.argv[3]))
     else:
-        {"check": check, "wall": wall, "run": run, "rank": rank, "hold": hold, "ml": ml, "lines": lines, "sec": sec, "check2": check2}[cmd]()
+        {"check": check, "wall": wall, "run": run, "rank": rank, "hold": hold, "ml": ml, "lines": lines, "sec": sec, "check2": check2, "long": long}[cmd]()
