@@ -5,6 +5,8 @@
   python3 -I -W ignore project/tools/sc2_lab.py <先> check     素朴な計算と合うか
   python3 -I -W ignore project/tools/sc2_lab.py <先> run       銘柄ごと・全部まとめ・合格の線・近い設定（coins.csv・pool.csv・grid.csv・stress.csv）
   python3 -I -W ignore project/tools/sc2_lab.py <先> cb        コインベースの値段で入って出た時（cb.csv）
+  python3 -I -W ignore project/tools/sc2_lab.py <先> wf        第3部：BTC と ETH で毎年選び直す（wf.csv・wf_picks.csv・wf_months.csv・wf_fakes.csv）
+  python3 -I -W ignore project/tools/sc2_lab.py <先> size      第3部：損切り・量・資金・今のオススメとの組み合わせ（stop.csv・size.csv・combo.csv・trades.csv）
 """
 import os
 import sys
@@ -277,5 +279,187 @@ def cb():
     print(pd.DataFrame(rows).to_string(index=False))
 
 
+# ---------------------------------------------------------------- 第3部：BTC と ETH で毎年選び直す
+TWO = ("BTC", "ETH")
+WG = [(tf, lo, g, H, side) for tf in (5, 15) for lo in (15, 20, 25) for g in (0.003, 0.004, 0.005, 0.006, 0.007, 0.0085, 0.01) for H in (30, 60, 120, 240) for side in ("両方", "買いだけ")]
+MIN10 = 10
+
+
+def prep():
+    X = {}
+    for a in TWO:
+        x = X[a] = load(a)
+        n = len(x["o"])
+        x["nt"] = S.nights(n)
+        x["mon"] = ((S.START + np.arange(n)).astype("datetime64[M]").astype(int) - (2017 - 1970) * 12).astype(np.int64)
+        x["sig"] = {(tf, lo): signal(x, tf, 14, lo) for tf in (5, 15) for lo in (15, 20, 25)}
+    return X
+
+
+def months(x, a, key, delay=0, shift=0):
+    """1つの設定の月ごとの [費用の前のR（スワップは引く）, 量, 回数]"""
+    tf, lo, g, H, side = key
+    k, d = x["sig"][tf, lo]
+    if side == "買いだけ":
+        k, d = k[d > 0], d[d > 0]
+    if shift:
+        k = (k + shift * S.DAY) % len(x["o"])
+        o = np.argsort(k, kind="stable")
+        k, d = k[o], d[o]
+    q = nb_trades(k, d, x["u"], g, x["can"], H, delay)
+    i = k[q] + 1 + delay
+    d = d[q].astype(float)
+    r = d * (x["o"][i + H] / x["o"][i] - 1) - (d > 0) * (x["nt"][i + H] - x["nt"][i]) * S.RATE[a] / 360
+    m, w = x["mon"][i], x["w"][i]
+    return np.stack([np.bincount(m, weights=v, minlength=S.NM) for v in (r * w, w, np.ones(len(i)))])
+
+
+def table(X, delay=0, shift=0):
+    return {a: np.stack([months(X[a], a, key, delay, shift) for key in WG]) for a in TWO}
+
+
+def net_of(T, coins, mult=1.0):
+    return sum(T[a][:, 0] - mult * S.COST[a] * T[a][:, 1] for a in coins), sum(T[a][:, 2] for a in coins)
+
+
+def wtask(sh):
+    T = table(XG, 0, sh)
+    out = []
+    for sn, coins in S.SETS.items():
+        net, cnt = net_of(T, coins)
+        for K in S.KS:
+            out.append(S.stab(S.follow(net, S.pick(net, cnt, K, {"g": np.arange(len(WG))})["g"])))
+    return out
+
+
+XG = {}
+
+
+def wf():
+    t0 = time.time()
+    S.MINCNT, S.OUT = MIN10, OUT
+    XG.update(prep())
+    T = {dl: table(XG, dl) for dl in (0, 1, 2, 5)}
+    rng = np.random.default_rng(20261222)
+    with get_context("fork").Pool(4) as p:
+        F = np.array(p.map(wtask, rng.integers(60, 3392 - 60, 200).tolist()))
+    print(f"でたらめ200回まで {time.time() - t0:.0f}秒", flush=True)
+    rows, picks, mon = [], [], []
+    j = 0
+    for sn, coins in S.SETS.items():
+        net, cnt = net_of(T[0], coins)
+        for K in S.KS:
+            pk = S.pick(net, cnt, K, {"g": np.arange(len(WG))})["g"]
+            x = S.follow(net, pk)
+            a, b, c = S.halves(x)
+            m = {q: S.stab(S.follow(net_of(T[0], coins, q)[0], pk)) for q in (2, 3, 5)}
+            dl = {t: S.stab(S.follow(net_of(T[t], coins)[0], pk)) for t in (1, 2, 5)}
+            f95 = float(np.quantile(F[:, j], 0.95))
+            ok = a >= 1 and b >= 0.5 and c >= 0.5 and m[2] >= 0.5 and a > f95
+            g0, un = S.follow(sum(T[0][q][:, 0] for q in coins), pk), S.follow(sum(T[0][q][:, 1] for q in coins), pk)
+            rows.append(dict(形=f"REB-{ {'BTC': 'BTC', 'ETH': 'ETH', 'BTC・ETH': 'BE'}[sn]}-{K}", 銘柄=sn, 選ぶ数=K, 判定="仮の★" if ok else ("△" if a >= 0.5 and m[2] >= 0 else "×"), 安定度_2019年から=r4(a), 前半_2021から23=r4(b), 後半_2024から26=r4(c),
+                             費用2倍=r4(m[2]), 費用3倍=r4(m[3]), 費用5倍=r4(m[5]), 一分遅れ=r4(dl[1]), 二分遅れ=r4(dl[2]), 五分遅れ=r4(dl[5]), ニセの95点=r4(f95), ニセが本物以上=int((F[:, j] >= a).sum()),
+                             年の増え方パーセント=r4(x.mean() * 6, 2), 最大の落ち込みパーセント=r4(S.maxdd(x), 2), 年の取引回数=r4(S.follow(cnt, pk).sum() / (95 / 12), 0), 一回の動き_費用の前パーセント=r4(100 * g0.sum() / un.sum()),
+                             プラスの年=sum(x[y * 12:y * 12 + 12].sum() > 0 for y in range(8)), 休んだ年=sum(len(ix) == 0 for _, ix in pk)))
+            mon.append(dict(形=rows[-1]["形"], **{f"{2019 + i // 12}-{i % 12 + 1:02d}": r4(v) for i, v in enumerate(x)}))
+            for b0, ix in pk:
+                for n, i in enumerate(ix.tolist()):
+                    tf, lo, g, H, side = WG[i]
+                    if K <= 3:
+                        picks.append(dict(形=rows[-1]["形"], 年=2017 + b0 // 12, 順位=n + 1, 設定=f"{tf}分足・{lo}/{100 - lo}・荒れ{100 * g:g}%・{H}分・{side}", その年のR=r4(net[i, b0:min(b0 + 12, S.NM)].sum(), 2), その年の回数=int(cnt[i, b0:min(b0 + 12, S.NM)].sum())))
+            j += 1
+    S.writer("wf.csv", rows)
+    S.writer("wf_picks.csv", picks)
+    S.writer("wf_months.csv", mon)
+    S.writer("wf_fakes.csv", [dict(回=i + 1, **{r["形"]: r4(v) for r, v in zip(rows, f)}) for i, f in enumerate(F)])
+    print(pd.DataFrame(rows).to_string(index=False))
+
+
+@nb.njit(cache=True)
+def nb_stop(o, h, l, i, d, H, sl):
+    """sl（割合、0＝なし）の損切りつきの値動きと、途中のいちばん悪い所"""
+    r, w = np.zeros(len(i)), np.zeros(len(i))
+    for j in range(len(i)):
+        t, s = i[j], d[j]
+        e = o[t]
+        r[j] = s * (o[t + H] / e - 1)
+        for q in range(t, t + H):
+            b = s * ((l[q] if s > 0 else h[q]) / e - 1)
+            if b < w[j]:
+                w[j] = b
+            if sl > 0:
+                g = s * (o[q] / e - 1)
+                if q > t and g <= -sl:
+                    r[j] = g
+                    w[j] = min(w[j], g)
+                    break
+                if b <= -sl:
+                    r[j] = -sl
+                    break
+    return r, w
+
+
+def size():
+    S.OUT = OUT
+    X = prep()
+    TR = {}
+    for a in TWO:
+        x = X[a]
+        i, d, r, w = trades(x, **{k: MAIN[k] for k in ("tf", "n", "lo", "wild", "H")})
+        g = i >= I19
+        TR[a] = i[g], d[g], r[g] - (d[g] > 0) * (x["nt"][i[g] + 60] - x["nt"][i[g]]) * S.RATE[a] / 360
+    st = []
+    for side in ("両方", "買いだけ"):
+        for sl in (0, 0.02, 0.03, 0.05, 0.08, 0.10):
+            for sn, coins in S.SETS.items():
+                v = []
+                for a in coins:
+                    i, d, r = TR[a]
+                    q = d > 0 if side == "買いだけ" else np.ones(len(d), bool)
+                    y, m = nb_stop(X[a]["o"], X[a]["h"], X[a]["l"], i[q], d[q], 60, sl)
+                    v.append(np.stack([i[q], y - S.COST[a], m]))
+                v = np.concatenate(v, 1)
+                st.append(dict(銘柄=sn, 向き=side, 損切り=f"{100 * sl:g}%" if sl else "なし", 取引回数=v.shape[1], 一回の平均=r4(100 * v[1].mean()), t値=r4(tday((v[0] // S.DAY).astype(int), v[1]), 2), 合計パーセント=r4(100 * v[1].sum(), 1),
+                               勝率=r4(100 * (v[1] > 0).mean(), 1), 一番の負け=r4(100 * v[1].min(), 2), 途中の一番悪い所=r4(100 * v[2].min(), 2)))
+    S.writer("stop.csv", st)
+    tr = []
+    for a in TWO:
+        for i, d, r in zip(*TR[a]):
+            t = S.START + int(i) + 9 * 60
+            tr.append(dict(銘柄=a, 入った時_日本時間=str(t).replace("T", " "), 向き="買い" if d > 0 else "売り", 値段=r4(X[a]["o"][int(i)], 2), 直近4時間の5分の値幅パーセント=r4(100 * X[a]["u"][int(i) - 1], 3), 値動きパーセント_費用の後=r4(100 * (r - S.COST[a]), 3)))
+    tr.sort(key=lambda q: q["入った時_日本時間"])
+    S.writer("trades.csv", tr)
+    sz = []
+    for side in ("両方", "買いだけ"):
+        for sn, coins in S.SETS.items():
+            v = np.concatenate([np.stack([TR[a][0][q], TR[a][2][q], np.full(q.sum(), S.COST[a])]) for a in coins for q in [TR[a][1] > 0 if side == "買いだけ" else np.ones(len(TR[a][1]), bool)]], 1)
+            v = v[:, np.argsort(v[0], kind="stable")]
+            yr = (S.START + v[0].astype(np.int64)).astype("datetime64[Y]").astype(int) + 1970
+            for mult in (1, 3):
+                r = v[1] - mult * v[2]
+                for m in (0.25, 0.5, 1.0, 2.0):
+                    e = np.r_[1.0, np.cumprod(np.maximum(1 + m * r, 0))]
+                    dd = float((1 - e / np.maximum.accumulate(e)).max())
+                    mo = np.bincount(((S.START + v[0].astype(np.int64)).astype("datetime64[M]").astype(int) - 588), weights=m * r, minlength=95)
+                    sz.append(dict(銘柄=sn, 向き=side, 費用=f"{mult}倍", 量_資金の何倍=m, 一年の増え方_複利=r4(100 * (e[-1] ** (12 / 95) - 1), 1), 最大の落ち込み=r4(100 * dd, 1), 一番悪い1回=r4(100 * m * r.min(), 1), 一番悪い月=r4(100 * mo.min(), 1), プラスの年=sum(r[yr == y].sum() > 0 for y in range(2019, 2027)),
+                                   年2023から26の増え方=r4(100 * (np.prod(1 + m * r[yr >= 2023]) ** (12 / 47) - 1), 1), 安定度=r4(S.stab(mo), 2)))
+    S.writer("size.csv", sz)
+    import csv
+    q = list(csv.reader(open(os.path.join(HERE, "..", "research", "rank", "months.csv"), encoding="utf-8")))
+    j = q[0].index("RB2-BE-1|見た値")
+    rb = {k[0][:7]: float(k[j]) for k in q[1:] if k[j] != ""}
+    lab = [f"{2019 + i // 12}-{i % 12 + 1:02d}" for i in range(95)]
+    A = np.array([rb[k] for k in lab])
+    wm = {k["形"]: np.array([float(k[t]) for t in lab]) for k in csv.DictReader(open(os.path.join(OUT, "wf_months.csv"), encoding="utf-8"))}
+    co = []
+    for k, B in wm.items():
+        z = A / A.std(ddof=1) + B / B.std(ddof=1)
+        c = S.halves(z)
+        co.append(dict(形=k, 相関=r4(np.corrcoef(A, B)[0, 1], 3), RB2BE1だけ=r4(S.stab(A), 3), この形だけ=r4(S.stab(B), 3), 半分ずつ=r4(c[0], 3), 半分ずつ_2021から23=r4(c[1], 3), 半分ずつ_2024から26=r4(c[2], 3)))
+    S.writer("combo.csv", co)
+    for f in ("stop", "size", "combo"):
+        print(pd.read_csv(os.path.join(OUT, f + ".csv")).to_string(index=False))
+
+
 if __name__ == "__main__":
-    {"check": check, "run": run, "cb": cb}[sys.argv[2]]()
+    {"check": check, "run": run, "cb": cb, "wf": wf, "size": size}[sys.argv[2]]()
