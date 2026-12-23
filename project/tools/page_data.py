@@ -18,6 +18,9 @@
   research/dip_limit/dash_dip.json       荒れた日の朝9時・夜9時に下へ買い指値を置く9つの形（dip_limit/forms.csv・more_dec.csv・more_stress.csv・mix.csv）
   research/wild_all/dash_fall.json       BTC が荒れた日の急落買いと、比べた形（wild_all/main.csv・fair.csv・more_*.csv・use.csv・stop.csv。前の形は reb_exit/wf.csv）
   research/dip_limit/dash_wildyears.json 急落買いと買い指値の、年ごとの損益（wild_all/years.csv・dip_limit/more_years.csv と、それぞれの2026年12月）
+  research/index_dip/dash_index.json     株価指数の押し目買いの7つの形と、ナスダック100の急落買い（index_dip/vantage/ の real.csv・two.csv・use.csv・real_yen.csv と、index_fall/ の main.csv・ask.csv・rank.csv・more.csv・mix.csv）
+  research/index_dip/dash_indexmix.json  オススメの形に株価指数の押し目買いを足した時の見込み（index_dip/vantage/mix.csv・mix_dd.csv）
+  research/index_dip/dash_indexyears.json 上の2つの年ごとの損益（index_dip/vantage/years.csv・december.csv と index_fall/trades.csv）
 """
 import json
 import os
@@ -261,6 +264,61 @@ def fall():
     save(rows, "wild_all", "dash_fall.json")
 
 
+def index():
+    v = lambda f, *k: rd("index_dip", "vantage", f + ".csv").set_index(list(k))                 # noqa: E731
+    R, U, Y, D = rd("index_dip", "vantage", "real.csv"), v("use", "変えた所"), rd("index_dip", "vantage", "real_yen.csv"), rd("index_dip", "vantage", "december.csv")
+    Y = Y[Y["円の数え方"] == "今の値段に直す"].set_index("指数")
+    T = rd("index_dip", "vantage", "two.csv")
+    fake = {str(k)[0]: x for k, x in zip(T.iloc[:, 0], T[[c for c in T.columns if "95" in c][0]])}
+    two, lim = "S&P500 とナスダック100", {"二〇一九年から": 1.0, "二〇二一から二三年": 0.5, "二〇二四から二六年": 0.5, "費用2倍": 0.5}
+    say = {"二〇一九年から": "2019年から", "二〇二一から二三年": "2021〜23年", "二〇二四から二六年": "2024〜26年", "費用2倍": "費用2倍"}
+    how = {"A": "RSI(2)が10未満・200日平均の上", "B": "RSI(2)が10未満", "C": "1日の値幅の下20%で引けた", "D": "3日続けて下げた", "E": "7日間の安値"}
+    rows = []
+    for r in R.to_dict("records"):
+        k, nm = r["決まり"], r["形"]
+        miss = [say[c] for c, x in lim.items() if not (r["丸める前"] if c == "二〇一九年から" else r[c]) >= x]
+        if nm == two and not r["丸める前"] > fake[k]:
+            miss.append("ニセの95点")
+        assert miss, "★の形があるなら、カードの言葉を書き直す"
+        rows.append({"key": k if nm == two else {"S&P500 だけ": "B-SP", "ナスダック100だけ": "B-NAS"}[nm], "形": nm, "決まり": how[k], "注": {"A": "A・先に決めた本筋"}.get(k, k), "判定": "△" if r["丸める前"] >= 0.5 and r["費用2倍"] >= 0 else "×",
+                     "安定度": r2(r["丸める前"], 3), "見込み": r2(r["時刻7通りの平均"]), "チャート": r2(r["チャートの日足"]), "前の期間": r2(r["二〇二一から二三年"]), "後の期間": r2(r["二〇二四から二六年"]), "費用2倍": r2(r["費用2倍"]),
+                     "勝率": r2(r["勝率"], 1), "回数": int(r["回数"]), "届かなかった線": "・".join(miss)})
+    q = {r["key"]: r for r in rows}
+    assert q["B"]["安定度"] == 0.997 and len(rows) == 7
+    q["B"].update({"スワップなし": r2(U.loc["スワップなし", "二〇一九年から"]), "一日おくれ": r2(U.loc["1日おくれ", "二〇一九年から"]), "一年": r2(R["一年パーセント"][0], 1), "落ち込み": r2(R["落ち込みパーセント"][0], 1)})
+    q["B-SP"]["半パーセントの円"] = int(round(R["一年パーセント"][1] * 9750, -3))      # 97.5万円で1回0.5%の時
+    for k, i in (("B-SP", "S&P500"), ("B-NAS", "ナスダック100")):
+        y = Y.loc[i]
+        q[k].update({"一年の円": int(round(y["一年の円"], -2)), "直近の円": int(round(y["二〇二三年から一年の円"], -2)), "落ち込みの円": int(round(y["含み損も入れた落ち込みの円"], -2)), "一番の負けの円": int(round(y["一番の負けの円"], -2))})
+    M, A, K, P, X = (rd("index_fall", f + ".csv") for f in ("main", "ask", "rank", "more", "mix"))
+    m, a, x = M.iloc[0], A.iloc[0], X.set_index("足すもの")["見込みの安定度"]
+    k = K.iloc[0]
+    assert m["回数"] == a["回数"] == 86 and (rd("index_fall", "lines.csv")["判定"] == "○").all()
+    p = P.set_index("変えた所")
+    rows.append({"key": "FALL-NAS", "形": "ナスダック100の急落買い", "決まり": "5分足のRSI(14)が25未満・値幅0.25%以上", "注": "RL-NAS", "判定": "△", "安定度": r2(p.loc["本筋", "二〇一九年からの安定度"]), "回数": int(m["回数"]), "勝率": r2(m["勝率"], 1), "一回": r2(m["一回パーセント"], 3), "t値": r2(m["Rのt値"], 1),
+                 "本当の差で一回": r2(a["一回パーセント"], 3), "差のポイント": r2(a["差の真ん中ポイント"]), "差のパーセント": r2(a["差の真ん中パーセント"], 3), "一番の負け": r2(m["一番の負けパーセント"], 1), "足す前の見込み": r2(x["なし"]), "足した見込み": r2(x["（量2）"]), "夜中の回数": int(A.set_index("期間").loc["日本時間0〜5時", "回数"]),
+                 "十分おくれ": r2(p.loc["入るのが10分おくれ", "一回パーセント"], 3)})
+    save(rows, "index_dip", "dash_index.json")
+
+    X, W = rd("index_dip", "vantage", "mix.csv").set_index(["足すもの", "量"]), rd("index_dip", "vantage", "mix_dd.csv").set_index(["形", "足す量_B"])
+    rows = []
+    for key, nm, a, b in (("なし", "オススメの形だけ", ("なし", 0), ("B", 0)), ("SP1", "＋S&P500（1回0.5%）", ("B：S&P500だけ", 1), ("B：S&P500だけ", 1)), ("SP2", "＋S&P500（1回1%）", ("B：S&P500だけ", 2), ("B：S&P500だけ", 2)),
+                          ("B1", "＋2つの指数（1回0.5%ずつ）", ("B", 1), ("B", 1)), ("B2", "＋2つの指数（1回1%ずつ）", ("B", 2), ("B", 2))):
+        x, w = X.loc[a], W.loc[b]
+        assert key == "なし" or x["上がった通り"] == 144
+        rows.append({"key": key, "足すもの": nm, "見込み": r2(x["見込みの安定度"]), "前の期間": r2(x["二〇二一から二三年"]), "後の期間": r2(x["二〇二四から二六年"]), "年": r2(x["一年パーセント"], 1), "落ち込み": r2(w["落ち込みパーセント_含み損も"], 1), "悪い24時間": r2(w["いちばん悪い24時間"], 1)})
+    save(rows, "index_dip", "dash_indexmix.json")
+
+    Y, T = v("years", "形"), rd("index_fall", "trades.csv")
+    g = T.assign(R=(T["値動きパーセント"] / 100 - 0.0002) * T["量"], 年=T["入った時_UTC"].str[:4].astype(int)).groupby("年")["R"].agg(["size", "sum"])
+    assert abs(g["sum"].sum() / 86 - m["一回のR"]) < 1e-3, g["sum"].sum() / 86
+    rows = [{"key": str(y), "年": f"{y}年", "注": "11月まで" if y == 2026 else "", "押し目買い": None if y < 2019 else r2(Y.loc["S&P500 だけ", f"{y}年"], 4), "二つの指数": None if y < 2019 else r2(Y.loc[two, f"{y}年"], 4), "急落買い": r2(0.5 * g["sum"].get(y, 0), 4), "急落買いの回数": int(g["size"].get(y, 0))} for y in range(2018, 2027)]
+    d = D.set_index("指数")["R"]
+    assert list(d.index) == ["S&P500"]
+    rows.append({"key": "2026-12", "年": "2026年12月", "注": "21日まで", "押し目買い": r2(0.5 * d.sum(), 4), "二つの指数": r2(0.25 * d.sum(), 4), "急落買い": None, "急落買いの回数": None})
+    save(rows, "index_dip", "dash_indexyears.json")
+
+
 if __name__ == "__main__":
     plan()
     picks()
@@ -271,3 +329,4 @@ if __name__ == "__main__":
     gold()
     wild()
     fall()
+    index()

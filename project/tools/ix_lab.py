@@ -436,11 +436,15 @@ def december():
     d0 = os.path.join(YD, "dec")
     if not os.path.isdir(d0):
         return
+    rows = []
     for s, f in (("GSPC", "ESF_1h"), ("NDX", "NQF_1h")):
         j = json.load(open(os.path.join(d0, s + ".json")))["chart"]["result"][0]
         c = pd.Series(j["indicators"]["quote"][0]["close"], index=pd.to_datetime(j["timestamp"], unit="s", utc=True).tz_convert("America/New_York").tz_localize(None).normalize()).dropna()
         c = c[~c.index.duplicated()]
         R, m5 = rsi(c), c.rolling(5).mean()
+        q = j["indicators"]["quote"][0]
+        a = pd.DataFrame({k: q[k] for k in ("high", "low", "close")}, index=pd.to_datetime(j["timestamp"], unit="s", utc=True).tz_convert("America/New_York").tz_localize(None).normalize()).dropna()
+        w = (lambda z: z.close / atr(z))(a[~a.index.duplicated()])
         h = json.load(open(os.path.join(IDX, "yh", f + ".json")))
         H = pd.Series(h["indicators"]["quote"][0]["open"], index=pd.to_datetime(h["timestamp"], unit="s")).dropna()
         H = H[(H.index.hour == 0) & (H.index.minute == 0) & (H.index.dayofweek < 5)]
@@ -449,10 +453,13 @@ def december():
             nx = H[H.index >= t + pd.Timedelta(days=1)]
             if hold is not None and c[t] > m5[t] and len(nx):
                 out.append(f"{str(hold[0])[:10]} 買い → {str(nx.index[0])[:10]} 売り {100 * (nx.iloc[0] / hold[1] - 1):+.2f}%")
+                g = nx.iloc[0] / hold[1] - 1 - COST - SWAP * (nx.index[0] - hold[0]).days / 365
+                rows.append(dict(指数=IX[s], 買い=str(hold[0])[:10], 売り=str(nx.index[0])[:10], 値動きパーセント=r(100 * (nx.iloc[0] / hold[1] - 1), 3), 費用とスワップの後パーセント=r(100 * g, 3), R=r(g * hold[2], 4)))
                 hold = None
             if hold is None and R[t] < 10 and len(nx):
-                hold = (nx.index[0], nx.iloc[0])
+                hold = (nx.index[0], nx.iloc[0], w[t])
         print("12月", IX[s], out, "　持っている" if hold else "　持っていない", (str(hold[0])[:10], f"{100 * (H.iloc[-1] / hold[1] - 1):+.2f}%") if hold else "", "　最後の日足", str(c.index[-1])[:10], "RSI(2)", r(R.iloc[-1], 1))
+    writer("december.csv", rows)
 
 
 def mix():
@@ -500,16 +507,20 @@ def mix():
 # ---------------------------------------------------------------- Vantage の条件（最小0.1ロット）で、97.5万円から実際に持つ形
 def real():
     """売買の時刻7通りの平均と、S&P500 だけ・0.1ロットきざみで持った時の円"""
-    rows = []
-    for nm, c in (("S&P500 とナスダック100", MAIN), ("S&P500 だけ", ("GSPC",)), ("ナスダック100だけ", ("NDX",))):
-        z = {h: three(practical("B", hr=h, coins=c)[0])[0] for h in (0, 1, 2, 3, 6, 9, 12)}
-        v, q = practical("B", coins=c)
+    rows, Y = [], []
+    for nm, k, c in [("S&P500 とナスダック100", "B", MAIN), ("S&P500 だけ", "B", ("GSPC",)), ("ナスダック100だけ", "B", ("NDX",))] + [("S&P500 とナスダック100", k, MAIN) for k in "ACDE"]:
+        z = {h: stab(practical(k, hr=h, coins=c)[0][120:]) for h in (0, 1, 2, 3, 6, 9, 12)}
+        v, q = practical(k, coins=c)
         a = three(v)
-        rows.append(dict(形=nm, 回数=len(q), 一回パーセント=r(100 * q.g.mean(), 3), 二〇一九年から=a[0], 二〇二一から二三年=a[1], 二〇二四から二六年=a[2], 費用2倍=three(practical("B", cost=2 * COST, coins=c)[0])[0], チャートの日足=three(practical("B", chart=True, coins=c)[0])[0],
-                         時刻7通りの平均=r(np.mean(list(z.values()))), 一年パーセント=r(6 * v[120:].mean()), 落ち込みパーセント=r(0.5 * maxdd(v[120:]))))
-        print(nm, "売買の時刻ごと", {f"{h + 9}時": x for h, x in z.items()})
+        rows.append(dict(形=nm, 決まり=k, 回数=len(q), 一回パーセント=r(100 * q.g.mean(), 3), 勝率=r(100 * (q.g > 0).mean(), 1), 二〇一九年から=a[0], 丸める前=r(stab(v[120:]), 4), 二〇二一から二三年=a[1], 二〇二四から二六年=a[2], 費用2倍=three(practical(k, cost=2 * COST, coins=c)[0])[0],
+                         チャートの日足=three(practical(k, chart=True, coins=c)[0])[0], 時刻7通りの平均=r(np.mean(list(z.values()))), 一年パーセント=r(6 * v[120:].mean()), 落ち込みパーセント=r(0.5 * maxdd(v[120:]))))
+        print(nm, k, "売買の時刻ごと", {f"{h + 9}時": r(x) for h, x in z.items()})
+        if k == "B":
+            Y.append({"形": nm, **{f"{2019 + i}年": r(0.5 * v[120 + 12 * i:132 + 12 * i].sum(), 4) for i in range(8)}})      # 1R＝資金の0.5%の時の%
     print(pd.DataFrame(rows).to_string(index=False))
     writer("real.csv", rows)
+    print(pd.DataFrame(Y).to_string(index=False))
+    writer("years.csv", Y)
     _, q = practical("B")
     rows = []
     for s in MAIN:

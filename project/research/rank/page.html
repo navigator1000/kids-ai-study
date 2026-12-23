@@ -42,6 +42,9 @@
 .rk-steps li{padding:3px 0}
 .rk-go{font:inherit;font-size:var(--rk-small);padding:0;border:0;background:transparent;color:var(--color-fg);text-decoration:underline;text-underline-offset:.2em;cursor:pointer}
 .rk-next{display:flex;flex-wrap:wrap;gap:8px}
+.rk-toc{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:0 24px;margin:0 0 16px}
+.rk-toc .rk-go{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px;font-size:inherit;text-align:left;text-decoration:none;border-bottom:1px solid var(--color-border-line)}
+.rk-toc .rk-go:hover{text-decoration:underline}
 .rk-btn{font:inherit;font-size:var(--rk-small);padding:9px 16px;min-height:44px;border:1px solid var(--color-border-line);border-radius:var(--cds-radius);background:var(--color-panel);color:var(--color-fg);cursor:pointer}
 .rk details{margin-top:var(--cds-gap-md);border-top:1px solid var(--color-border-line)}
 .rk summary{cursor:pointer;padding:12px 0 0;font-size:var(--rk-text);font-weight:var(--rk-bold)}
@@ -528,7 +531,20 @@
   </section>
 
   <section class="rk-page" id="tab-other" role="tabpanel" aria-labelledby="rk-t-other" hidden>
-    <p class="rk-lead">ランキングとは別の攻め方を確かめた結果です。いちばん上が、スキャルピングで★の線を越えた形。ただし、いますぐ使うものは、この中にはありません。</p>
+    <p class="rk-lead">ランキングとは別の攻め方を確かめた結果です。読みたいものを選ぶと、その場所へ移ります。ただし、いますぐ使うものは、この中にはありません。</p>
+    <nav class="rk-toc" aria-label="別枠にあるもの">
+      <button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-fall">BTC が荒れた日の急落買い<span class="rk-badge rk-ok">★（仮）</span></button>
+      <button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-ixdip">株価指数の押し目買い<span class="rk-badge rk-warn">△</span></button>
+      <button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-ixfall">ナスダック100の急落買い<span class="rk-badge rk-warn">△</span></button>
+      <button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-dip">下へ買い指値を置く<span class="rk-badge rk-warn">△</span></button>
+      <button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-scalp">スキャルピング全体<span class="rk-badge rk-bad">×</span></button>
+      <button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-reb">荒れた時の逆張り（REB）<span class="rk-badge rk-warn">△</span></button>
+      <button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-rebmix">REB をオススメの形に足す<span class="rk-badge rk-warn">今は足さない</span></button>
+      <button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-gold">金のスキャルピング<span class="rk-badge rk-bad">×</span></button>
+      <button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-conf2">★の手法に「確率で量」を重ねる<span class="rk-badge rk-ok">★ 3個</span></button>
+      <button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-conf">予想の確率だけで売り買い<span class="rk-badge rk-bad">×</span></button>
+      <button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-big">少額で大きく勝つ<span class="rk-badge rk-ref">検証は終わり</span></button>
+    </nav>
 
     <section class="rk-card" id="rk-fall">
       <p class="rk-top" style="margin:0"><span class="rk-badge rk-ok">★（仮）</span></p>
@@ -581,6 +597,95 @@
           </table>
         </div>
         <p class="rk-cap">本命は、BTC の成績を見る前に決めた1つだけ。ほかは参考で、数字が良くても乗り換えません。「720通りの真ん中」は、足の区切り・始まりの時刻・選び直しの月を変えて数え直した値です（ETH を使う形では数えていません）。「5分遅れの真ん中」は、同じ720通りで注文が5分遅れた時の値。</p>
+      </details>
+    </section>
+
+    <section class="rk-card" id="rk-ixdip">
+      <p class="rk-top" style="margin:0"><span class="rk-badge rk-warn">△ ★の線にわずかに届かず</span></p>
+      <h2 style="margin-top:6px">株価指数の押し目買い</h2>
+      <p>S&amp;P500 とナスダック100が数日下げた所を朝9時に買い、戻ったら売る形です。2019年からの安定度は<b><span data-draw="num" data-source="index" data-field="安定度" data-where="key=B" data-fmt="n">—</span></b>で、★の線（1.0）にわずかに届きません。売買の時刻を7通り変えた平均は<b><span data-draw="num" data-source="index" data-field="見込み" data-where="key=B" data-fmt="2">—</span></b>なので、こちらを見込みと考えます。</p>
+      <p>1つだけで回すには弱い形。それでも、<b>オススメの形（RB2-BE-1）に足す相手としては、ここまででいちばん見込みが上がりました。</b></p>
+      <div class="rk-wrap">
+        <table class="rk-fit" data-source="indexmix" data-row-key="key">
+          <thead><tr>
+            <th class="rk-l" data-field="足すもの">回し方</th>
+            <th data-field="見込み">安定度の見込み</th>
+            <th data-field="年">1年の見込み</th>
+            <th data-field="落ち込み">落ち込み</th>
+            <th data-field="悪い24時間">いちばん悪い24時間</th>
+          </tr></thead>
+          <tbody data-draw="rk-ixmix"></tbody>
+        </table>
+      </div>
+      <p class="rk-cap">始まりの時刻と選び直しの月を変えた144通りの真ん中で、オススメの形は1R＝資金の1%。「1回0.5%」は、日足 ATR(14) 1つ分の動きが資金の0.5%になる量です。落ち込みには途中の含み損も入れました。144通りのすべてで、足した方が安定度は上がっています。</p>
+      <p><b>決まり</b></p>
+      <ul class="rk-list">
+        <li><b>買う</b><div>日足の終値で RSI(2) が10を割ったら、翌朝9時に買います。</div></li>
+        <li><b>売る</b><div>終値が5日平均の上に戻ったら、翌朝9時に閉じる。持つのは平均4.9日、長くて15日でした。</div></li>
+        <li><b>97.5万円なら S&amp;P500 だけ</b><div>1回0.5%なら約0.25ロット（2026年12月21日の荒れ具合）で、1年の見込みは約<span data-draw="num" data-source="index" data-field="半パーセントの円" data-where="key=B-SP" data-fmt="yen">—</span>円。ナスダック100は0.05ロットが必要になり、最小の0.1ロットでは大きすぎます。</div></li>
+      </ul>
+      <p><b>S&amp;P500 だけで回した時の、年ごとの損益</b></p>
+      <div class="rk-wrap">
+        <table class="rk-bars" data-source="indexyears" data-row-key="key">
+          <thead><tr><th class="rk-l" data-field="年">年</th><th class="rk-l">損益（資金に対する%）</th><th data-field="押し目買い"></th></tr></thead>
+          <tbody data-draw="rk-ix-a"></tbody>
+        </table>
+      </div>
+      <p class="rk-cap">1回0.5%の時。往復0.02%の費用と、年7.9%のスワップを引いた値です。</p>
+      <p><b>弱い所</b></p>
+      <ul class="rk-list">
+        <li><b>暴落の途中でも買う</b><div>2020年3月10日の買いは、S&amp;P500 が−13.4%、ナスダック100が−11.9%で終わりました。損切りを置かない形なので、同じことはまた起こり得ます。</div></li>
+        <li><b>スワップが重い</b><div>Vantage の買いのスワップは年7.9%（2026年12月24日の画面から計算）。スワップがなければ、安定度は<span data-draw="num" data-source="index" data-field="スワップなし" data-where="key=B" data-fmt="2">—</span>あります。前の日に年6.5%と置いて★（仮）としていた判定を、この数字で△に下げました。</div></li>
+        <li><b>先に決めた本筋ではない</b><div>本筋は、200日平均の上にある時だけ買う形。安定度は<span data-draw="num" data-source="index" data-field="安定度" data-where="key=A" data-fmt="2">—</span>でした。参考の中から選び直した形なので、その分は割り引いて見てください。</div></li>
+        <li><b>1日遅れると崩れる</b><div>売買を1日ずつ遅らせると、安定度は<span data-draw="num" data-source="index" data-field="一日おくれ" data-where="key=B" data-fmt="2">—</span>まで落ちます。</div></li>
+      </ul>
+      <details>
+        <summary>比べた7つの形</summary>
+        <div class="rk-wrap">
+          <table data-source="index" data-row-key="key">
+            <thead><tr>
+              <th class="rk-l rk-stick" data-field="形">形</th>
+              <th class="rk-l" data-field="判定">判定</th>
+              <th data-field="安定度">2019年から</th>
+              <th data-field="見込み">時刻7通りの平均</th>
+              <th data-field="前の期間">2021〜23年</th>
+              <th data-field="後の期間">2024〜26年</th>
+              <th data-field="費用2倍">費用2倍</th>
+              <th data-field="勝率">勝率</th>
+              <th data-field="回数">回数</th>
+              <th class="rk-l" data-field="届かなかった線">★に届かなかった線</th>
+            </tr></thead>
+            <tbody data-draw="rk-ixrows"></tbody>
+          </table>
+        </div>
+        <p class="rk-cap">判定は丸める前の数字で決めています。「ニセの95点」は、同じ回数・同じ長さで買う日だけをでたらめにした200組の、上位5%の線。売りの合図は、A と B が「5日平均の上に戻る」、ほかは形ごとに違います。</p>
+      </details>
+    </section>
+
+    <section class="rk-card" id="rk-ixfall">
+      <p class="rk-top" style="margin:0"><span class="rk-badge rk-warn">△ 効き目はあるが、回数が少ない</span></p>
+      <h2 style="margin-top:6px">ナスダック100の急落買い</h2>
+      <p>上の BTC の急落買いで見つけた動きが、株価指数にもあるかを確かめました。費用を引いた1回の平均は<b>+<span data-draw="num" data-source="index" data-field="一回" data-where="key=FALL-NAS" data-fmt="n">—</span>%</b>（<span data-draw="num" data-source="index" data-field="回数" data-where="key=FALL-NAS" data-fmt="0">—</span>回）。先に決めた4本の合格の線を全部通り、荒れた時のでたらめな買い4,000回で、これを超えたものはありません。ただし年に9回ほどしか出ず、ランキングの物差しでは安定度<span data-draw="num" data-source="index" data-field="安定度" data-where="key=FALL-NAS" data-fmt="2">—</span>の△です。</p>
+      <div class="rk-wrap">
+        <table class="rk-bars" data-source="indexyears" data-row-key="key">
+          <thead><tr><th class="rk-l" data-field="年">年</th><th class="rk-l">損益（資金に対する%）</th><th data-field="急落買い"></th></tr></thead>
+          <tbody data-draw="rk-ix-b"></tbody>
+        </table>
+      </div>
+      <p class="rk-cap">1R＝資金の0.5%の時。年の下の数字は、その年の取引の回数です。</p>
+      <ul class="rk-list">
+        <li><b>良い所：費用に強い</b><div>1回ずつ本当の売値と買値で数え直しても、平均は+<span data-draw="num" data-source="index" data-field="本当の差で一回" data-where="key=FALL-NAS" data-fmt="n">—</span>%。売値と買値の差は、真ん中で<span data-draw="num" data-source="index" data-field="差のポイント" data-where="key=FALL-NAS" data-fmt="2">—</span>ポイント（<span data-draw="num" data-source="index" data-field="差のパーセント" data-where="key=FALL-NAS" data-fmt="n">—</span>%）でした。どの取引も日をまたぐ前に閉じるので、スワップは付きません。</div></li>
+        <li><b>荒れた年にしか出ない</b><div>86回のうち53回が、2020年と2022年に集まっています。その2022年は、27回買ってほぼ±0。</div></li>
+        <li><b>6割が夜中</b><div><span data-draw="num" data-source="index" data-field="夜中の回数" data-where="key=FALL-NAS" data-fmt="0">—</span>回は日本時間の0〜5時でした。人の手で追うのはむずかしい時間です。</div></li>
+        <li><b>足しても伸びは小さい</b><div>オススメの形（RB2-BE-1）に足した時の安定度の見込みは、<span data-draw="num" data-source="index" data-field="足す前の見込み" data-where="key=FALL-NAS" data-fmt="2">—</span>から<span data-draw="num" data-source="index" data-field="足した見込み" data-where="key=FALL-NAS" data-fmt="2">—</span>です。</div></li>
+      </ul>
+      <details>
+        <summary>決まり</summary>
+        <ul class="rk-list">
+          <li><b>買う</b><div>5分足の RSI(14) が25を割った最初の足の、次の1分で買う。直近4時間の値幅（5分足の平均）が、値段の0.25%以上の時だけです。</div></li>
+          <li><b>出口</b><div>値幅の3倍で利確、5分足の RSI が50に戻る、4時間たつ、のうち早いもの。損切りは置きません。</div></li>
+          <li><b>選び直しなし</b><div>数字は全部、暗号資産の成績と値幅の大きさから決めました。ナスダック100の成績を見てから動かしたものはありません。</div></li>
+        </ul>
       </details>
     </section>
 
@@ -1282,12 +1387,27 @@ dash.calc('slip', {
       n.append(U.num('goldreb', '回数', r.key, String(r['回数'])), '回'); c.append(n); bar(tr, r['平均'], -0.3, 0.2, sum); td(tr, pct(r['平均'], 2, true));
     }
   });
-  for (const [draw, k, lo, hi] of [['rk-wild-a', '急落買い', -0.4, 1.3], ['rk-wild-b', '指値', -2, 7]]) U.rows(draw, 'wildyears', (tb, D) => {
-    for (const r of D) {
+  for (const [draw, src, k, lo, hi, cnt] of [['rk-wild-a', 'wildyears', '急落買い', -0.4, 1.3], ['rk-wild-b', 'wildyears', '指値', -2, 7], ['rk-ix-a', 'indexyears', '押し目買い', -0.6, 6], ['rk-ix-b', 'indexyears', '急落買い', -0.3, 1.7, '急落買いの回数']]) U.rows(draw, src, (tb, D) => {
+    for (const r of D.filter((x) => x[k] !== null)) {
       const now = r.key === '2026-12', tr = row(tb, r.key), c = td(tr, r['年'], 'rk-l');
       if (now) c.style.fontWeight = 'var(--rk-bold)';
-      if (r['注']) c.append(U.el('span', 'rk-sub', r['注']));
+      if (cnt) { const n = U.el('span', 'rk-sub'); n.append(U.num(src, cnt, r.key, String(r[cnt])), '回' + (r['注'] ? '・' + r['注'] : '')); c.append(n); }
+      else if (r['注']) c.append(U.el('span', 'rk-sub', r['注']));
       bar(tr, r[k], lo, hi, now); td(tr, pct(r[k], 1, true));
+    }
+  });
+  U.rows('rk-ixmix', 'indexmix', (tb, D) => {
+    for (const r of D) {
+      const tr = row(tb, r.key, r.key === 'SP1' ? 'rk-best' : '');
+      td(tr, r['足すもの'], 'rk-l'); td(tr, f(r['見込み'], 2), 'rk-big'); td(tr, pct(r['年'], 1, true)); td(tr, pct(r['落ち込み'], 1)); td(tr, pct(r['悪い24時間'], 1));
+    }
+  });
+  U.rows('rk-ixrows', 'index', (tb, D) => {
+    for (const r of D.filter((x) => x.key !== 'FALL-NAS')) {
+      const tr = row(tb, r.key);
+      name(tr, r['決まり'], r['形'] + '・' + r['注']); badge(tr, r['判定']); td(tr, f(r['安定度'], r['安定度'] < 1 && r['安定度'] >= 0.995 ? 3 : 2), 'rk-big');
+      for (const k of ['見込み', '前の期間', '後の期間', '費用2倍']) td(tr, f(r[k], 2));
+      td(tr, pct(r['勝率'], 1)); td(tr, r['回数'] + '回'); td(tr, r['届かなかった線'], 'rk-l rk-why');
     }
   });
   U.rows('rk-fallrows', 'fall', (tb, D) => {
