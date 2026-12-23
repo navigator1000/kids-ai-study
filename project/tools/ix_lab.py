@@ -7,6 +7,8 @@
   python3 -I -W ignore project/tools/ix_lab.py <日足> <指数> two     段階2：翌朝9時（日本時間）に売買した時の成績と、ランキングの物差し（S&P500 とナスダック100、2019年〜）
   python3 -I -W ignore project/tools/ix_lab.py <日足> <指数> old     B の確かめ：1990〜2008年（引けで売買）
   python3 -I -W ignore project/tools/ix_lab.py <日足> <指数> deep    条件を動かした96通り、5つの決まりを等分にした形、買っている日とふだんの日の差
+  python3 -I -W ignore project/tools/ix_lab.py <日足> <指数> wf      毎年1月に、その前までの成績だけで設定を選んだ時
+  python3 -I -W ignore project/tools/ix_lab.py <日足> <指数> use     B の使い方：条件を変えた表、チャートの日足で見た時、含み損、0.1ロットの円、2026年12月
   python3 -I -W ignore project/tools/ix_lab.py <日足> <指数> mix <暗号> <金> <時間足> <1分足>   オススメの形（RB2-BE-1）に足した時
 
 決まりは本や論文に出ている形のまま。買いだけ。
@@ -21,6 +23,7 @@ import json
 import lzma
 import os
 import sys
+from functools import lru_cache
 
 import numpy as np
 import pandas as pd
@@ -40,6 +43,7 @@ def r(v, k=2):
     return None if v is None or not np.isfinite(v) else round(float(v), k)
 
 
+@lru_cache(None)
 def load(s):
     j = json.load(open(os.path.join(YD, s + ".json")))["chart"]["result"][0]
     q = j["indicators"]["quote"][0]
@@ -177,6 +181,7 @@ def one():
 
 
 # ---------------------------------------------------------------- 段階2
+@lru_cache(None)
 def hourly(s):
     dt = np.dtype([("t", ">u4"), ("o", ">u4"), ("c", ">u4"), ("l", ">u4"), ("h", ">u4"), ("v", ">f4")])
     R = []
@@ -185,6 +190,17 @@ def hourly(s):
         a = a[a["v"] > 0]
         t0 = np.datetime64(f[-11:-4] + "-01T00", "h")
         R.append(pd.DataFrame({"o": a["o"] / 1000.0, "c": a["c"] / 1000.0}, index=t0 + (a["t"] // 3600).astype("timedelta64[h]")))
+    return pd.concat(R)
+
+
+@lru_cache(None)
+def full_hourly(s):
+    dt = np.dtype([("t", ">u4"), ("o", ">u4"), ("c", ">u4"), ("l", ">u4"), ("h", ">u4"), ("v", ">f4")])
+    R = []
+    for f in sorted(glob.glob(os.path.join(IDX, "h", DUK[s] + "_*.bi5"))):
+        a = np.frombuffer(lzma.decompress(open(f, "rb").read()), dt)
+        a = a[a["v"] > 0]
+        R.append(pd.DataFrame({k: a[k] / 1000.0 for k in "ohlc"}, index=np.datetime64(f[-11:-4] + "-01T00", "h") + (a["t"] // 3600).astype("timedelta64[h]")))
     return pd.concat(R)
 
 
@@ -202,11 +218,20 @@ def shift(d, tr, t):
     return np.stack([k[tr[:, 0]], k[tr[:, 1]]], 1)
 
 
-def practical(k, cost=COST, swap=SWAP, hr=0, late=0, coins=MAIN):
-    """月ごとの R（量は ATR(14) 1つ分＝1R、指数の数で割る）と、1回ずつの表"""
+def chart_days(s):
+    """チャートの日足（ニューヨーク17時区切り）の CFD の終値・高値・安値。日付はニューヨークの日"""
+    H = full_hourly(s)
+    t = pd.DatetimeIndex(H.index).tz_localize("UTC").tz_convert("America/New_York").tz_localize(None) + pd.Timedelta(hours=7)
+    g = H.groupby(t.normalize())
+    d = pd.DataFrame(dict(high=g.h.max(), low=g.l.min(), close=g.c.last(), n=g.c.size()))
+    return d[(d.n >= 6) & (d.index.dayofweek < 5)]
+
+
+def practical(k, cost=COST, swap=SWAP, hr=0, late=0, coins=MAIN, chart=False):
+    """月ごとの R（量は ATR(14) 1つ分＝1R、指数の数で割る）と、1回ずつの表。chart：合図を CFD の日足で見る"""
     v, rows = np.zeros(NM), []
     for s in coins:
-        d = load(s)
+        d = chart_days(s) if chart else load(s)
         t, px = morning(s, hr)
         tr = trades(d, k)
         w = (d.close / atr(d)).to_numpy()
@@ -323,6 +348,104 @@ def deep():
             print(IX[q], f"{y0}〜{y1}年 1日あたり", "　".join(o))
 
 
+def cands():
+    return [(n, lo, ma, up) for n in (2, 3, 4) for lo in (5, 10, 15, 20) for ma in (3, 5, 7, 10) for up in (True, False)] + list("CDE")
+
+
+def wf():
+    """99通り（RSI の96通りと C・D・E）から、毎年1月に、その前までの引けの成績（安定度）で上位 K 個を選び、その年は朝9時の売買で数える"""
+    D, KS = {q: load(q) for q in MAIN}, cands()
+    y0 = 1990
+    E = np.array([sum(monthly(D[z].close.to_numpy(), D[z].index.to_numpy(), trades(D[z], k), y0=y0, nm=(2027 - y0) * 12) for z in MAIN) / 2 for k in KS])
+    P = np.array([practical(k)[0][120:] for k in KS])
+    P2 = np.array([practical(k, cost=2 * COST)[0][120:] for k in KS])
+    rows, picks = [], []
+    for nm, back in (("1990年から全部", 99), ("直近10年", 10), ("直近5年", 5)):
+        for K in (1, 3, 10):
+            v, v2 = np.zeros(95), np.zeros(95)
+            for y in range(2019, 2027):
+                a, b = max((y - back - y0) * 12, 0), (y - y0) * 12
+                x = E[:, a:b]
+                top = np.argsort(-(x.mean(1) / x.std(1, ddof=1)))[:K]
+                m = slice((y - 2019) * 12, min((y - 2018) * 12, 95))
+                v[m], v2[m] = P[top][:, m].mean(0), P2[top][:, m].mean(0)
+                if K == 3:
+                    picks.append(dict(見る期間=nm, 年=y, 選んだ形="　".join(str(KS[i]) for i in top)))
+            q = lambda z: r(stab(z))          # noqa: E731
+            rows.append(dict(見る期間=nm, 上位=K, 二〇一九年から=q(v), 二〇二一から二三年=q(v[24:60]), 二〇二四から二六年=q(v[60:]), 費用2倍=q(v2), 一年パーセント=r(6 * v.mean()), 落ち込みパーセント=r(0.5 * maxdd(v))))
+    print(pd.DataFrame(rows).to_string(index=False))
+    writer("wf.csv", rows)
+    writer("wf_picks.csv", picks)
+    for q in picks[:8]:
+        print(q)
+
+
+def paths(q):
+    """1時間ごとの、閉じた取引と含み損の合計。資金の%（1R＝1%、1つの指数の1回が資金の0.5%＝オススメの形の1回と同じ）と、0.1ロットの円"""
+    eq, yen, big = {}, {}, {}
+    for s in MAIN:
+        H, w = full_hourly(s), q[q.s == s]
+        t, c, o = H.index.to_numpy(), H.c.to_numpy(), H.o.to_numpy()
+        px = float(c[-1])
+        a, y = np.zeros(len(t)), np.zeros(len(t))
+        for z in w.itertuples():
+            i, j = np.searchsorted(t, np.datetime64(z.t0)), np.searchsorted(t, np.datetime64(z.t1))
+            dd = (t[i:j] - t[i]).astype("timedelta64[h]").astype(float) / 24
+            u = c[i:j] / o[i] - 1 - COST - SWAP * dd / 365
+            a[i:j] += 0.5 * z.w * u
+            a[j:] += 0.5 * z.w * z.g
+            y[i:j] += u * px * 0.1 * 161.53
+            y[j:] += z.g * px * 0.1 * 161.53
+        eq[s], yen[s], big[s] = pd.Series(a, t), pd.Series(y, t), px
+    return eq, yen, big
+
+
+def use():
+    rows = []
+    for nm, kw in [("B（朝9時）", {}), ("合図を CFD のチャートの日足で見る", dict(chart=True)), ("1日おくれ", dict(late=1)), ("日本時間21時", dict(hr=12)), ("S&P500 だけ", dict(coins=("GSPC",))), ("ナスダック100だけ", dict(coins=("NDX",))), ("スワップなし", dict(swap=0.0)), ("スワップ年9%", dict(swap=0.09)), ("費用3倍", dict(cost=3 * COST)), ("費用5倍（往復0.1%）", dict(cost=5 * COST))]:
+        v, q = practical("B", **kw)
+        a = three(v)
+        rows.append(dict(変えた所=nm, 回数=len(q), 一回パーセント=r(100 * q.g.mean(), 3), 勝率=r(100 * (q.g > 0).mean(), 1), 二〇一九年から=a[0], 二〇二一から二三年=a[1], 二〇二四から二六年=a[2], 一年パーセント=r(6 * v[120:].mean()), 落ち込みパーセント=r(0.5 * maxdd(v[120:]))))
+    print(pd.DataFrame(rows).to_string(index=False))
+    writer("use.csv", rows)
+    v, q = practical("B")
+    print("年ごと（1R＝0.5%の時の%）", {2019 + i: r(0.5 * v[120 + 12 * i:132 + 12 * i].sum()) for i in range(8)}, "　負けの大きい5回", [(z.s, str(z.t0)[:10], r(100 * z.g, 1)) for z in q.nsmallest(5, "g").itertuples()], "　平均で持った日数", r(q.days.mean(), 1), "・いちばん長い", int(q.days.max()))
+    eq, yen, big = paths(q)
+    for nm, S2 in (("資金の%（1R＝1%）", eq), ("0.1ロットずつの円", yen)):
+        Z = pd.concat(S2, axis=1).sort_index().ffill().fillna(0)
+        Z = Z[Z.index >= "2019-01-01"].sum(axis=1)
+        dd = Z.cummax() - Z
+        mo = Z.resample("ME").last().diff().fillna(Z.resample("ME").last())
+        y23 = Z[Z.index >= "2023-01-01"]
+        print(nm, "1年", r(Z.iloc[-1] / (95 / 12), 1), "　2023年から1年", r((y23.iloc[-1] - y23.iloc[0]) / (47 / 12), 1), "　含み損も入れた落ち込み", r(dd.max(), 1), str(dd.idxmax())[:10], "　いちばん悪い月", r(mo.min(), 1), str(mo.idxmin())[:7])
+    print("今の値段", {IX[k]: v for k, v in big.items()}, "　0.1ロットの大きさ（円）", {IX[k]: round(v * 0.1 * 161.53) for k, v in big.items()})
+    december()
+
+
+def december():
+    """2026年12月（データの終わりの後）。日足は <日足>/dec/ に別に取ったもの、朝9時の値段は先物の1時間足"""
+    d0 = os.path.join(YD, "dec")
+    if not os.path.isdir(d0):
+        return
+    for s, f in (("GSPC", "ESF_1h"), ("NDX", "NQF_1h")):
+        j = json.load(open(os.path.join(d0, s + ".json")))["chart"]["result"][0]
+        c = pd.Series(j["indicators"]["quote"][0]["close"], index=pd.to_datetime(j["timestamp"], unit="s", utc=True).tz_convert("America/New_York").tz_localize(None).normalize()).dropna()
+        c = c[~c.index.duplicated()]
+        R, m5 = rsi(c), c.rolling(5).mean()
+        h = json.load(open(os.path.join(IDX, "yh", f + ".json")))
+        H = pd.Series(h["indicators"]["quote"][0]["open"], index=pd.to_datetime(h["timestamp"], unit="s")).dropna()
+        H = H[(H.index.hour == 0) & (H.index.minute == 0) & (H.index.dayofweek < 5)]
+        hold, out = None, []
+        for t in c.index[c.index >= "2026-11-27"]:
+            nx = H[H.index >= t + pd.Timedelta(days=1)]
+            if hold is not None and c[t] > m5[t] and len(nx):
+                out.append(f"{str(hold[0])[:10]} 買い → {str(nx.index[0])[:10]} 売り {100 * (nx.iloc[0] / hold[1] - 1):+.2f}%")
+                hold = None
+            if hold is None and R[t] < 10 and len(nx):
+                hold = (nx.index[0], nx.iloc[0])
+        print("12月", IX[s], out, "　持っている" if hold else "　持っていない", (str(hold[0])[:10], f"{100 * (H.iloc[-1] / hold[1] - 1):+.2f}%") if hold else "", "　最後の日足", str(c.index[-1])[:10], "RSI(2)", r(R.iloc[-1], 1))
+
+
 def mix():
     """オススメの形（RB2-BE-1）の144通りに、指数の押し目買いを足す。足す量1＝指数1つの1回が、オススメの形の1回と同じ大きさ"""
     sys.argv = [sys.argv[0]] + sys.argv[4:8]
@@ -331,6 +454,10 @@ def mix():
     D, rows = R.Data(), []
     V = {k: practical(k)[0][120:] * 2 for k in RULES}                    # 2つの指数の合計（1回＝1R の時の R）
     V["5つ等分"] = sum(V[k] for k in RULES) / 5
+    T = pd.read_csv(os.path.join(HERE, "..", "research", "wild_all", "trades.csv"))          # BTC の急落買い（RL-BTC-3）
+    m = (pd.to_datetime(T["入った時刻_UTC"]).dt.year - 2019) * 12 + pd.to_datetime(T["入った時刻_UTC"]).dt.month - 1
+    rl = np.bincount(m[(m >= 0) & (m < 95)], ((T["値動きパーセント"] / 100 - 0.000535) * T["量"] / 6)[(m >= 0) & (m < 95)], 95)
+    print("RL-BTC-3 だけの安定度", r(R.stab(rl)), "　B との相関", r(np.corrcoef(rl, V["B"])[0, 1]), "　2026年12月はふくまない")
     base = np.array([R.stab(v) for v in D.A.values()])
     for k in ("なし", "A", "B", "5つ等分"):
         for q in ((0,) if k == "なし" else (1, 2, 4)):
@@ -338,8 +465,24 @@ def mix():
             o = R.outlook(D, {m: x + np.zeros(95) for m in range(1, 13)})
             st = np.array([R.stab(v + x) for v in D.A.values()])
             rows.append(dict(足すもの=k, 量=q, 見込みの安定度=r(o[0]), 二〇二一から二三年=r(o[1]), 二〇二四から二六年=r(o[2]), 一年パーセント=r(o[3], 1), 月ごとの落ち込みパーセント=r(o[4], 1), 上がった通り=int((st > base).sum()), 相関=r(np.median([np.corrcoef(v, V[k])[0, 1] for v in D.A.values()])) if k != "なし" else None))
+    for k in ("なし", "A", "B", "5つ等分"):                                  # BTC の急落買い（量2）も一緒に
+        x = R.LAM * 2 * rl + (0 if k == "なし" else R.LAM * V[k])
+        o = R.outlook(D, {m: x + np.zeros(95) for m in range(1, 13)})
+        st = np.array([R.stab(v + x) for v in D.A.values()])
+        rows.append(dict(足すもの="BTC の急落買い（量2）" + ("" if k == "なし" else "＋" + k), 量=1, 見込みの安定度=r(o[0]), 二〇二一から二三年=r(o[1]), 二〇二四から二六年=r(o[2]), 一年パーセント=r(o[3], 1), 月ごとの落ち込みパーセント=r(o[4], 1), 上がった通り=int((st > base).sum())))
     print(pd.DataFrame(rows).to_string(index=False))
     writer("mix.csv", rows)
+    X = {c: R.C.load(c) for c in R.COINS}                                   # 含み損も入れた落ち込み（1分ごと。指数は1時間ごとの終値）
+    AP = [R.curve(*R.a_path(D, X, h)[:2]) for h in range(12)]
+    Z = pd.concat(paths(practical("B")[1])[0], axis=1).sort_index().ffill().fillna(0).sum(axis=1)
+    h0 = np.datetime64(R.C.T0, "m").astype("datetime64[h]")
+    I = np.repeat(Z.reindex(pd.DatetimeIndex(h0 + np.arange(len(AP[0]) // 60 + 1))).ffill().fillna(0).to_numpy(), 60)[:len(AP[0])]
+    rows = []
+    for q in (0, 1, 2):
+        z = np.array([R.dd24(e + q * I)[:2] for e in AP])
+        rows.append(dict(足す量_B=q, 落ち込みパーセント_含み損も=r(np.median(z[:, 0]), 1), 悪い時刻では=r(z[:, 0].max(), 1), いちばん悪い24時間=r(np.median(z[:, 1]), 1), 九時21時の落ち込み=r(z[0, 0], 1)))
+    print(pd.DataFrame(rows).to_string(index=False))
+    writer("mix_dd.csv", rows)
 
 
 # ---------------------------------------------------------------- 道具の確かめ
@@ -392,4 +535,4 @@ def check():
 
 
 if __name__ == "__main__":
-    dict(check=check, one=one, two=two, old=old, deep=deep, mix=mix)[sys.argv[3]]()
+    dict(check=check, one=one, two=two, old=old, deep=deep, wf=wf, use=use, mix=mix)[sys.argv[3]]()
