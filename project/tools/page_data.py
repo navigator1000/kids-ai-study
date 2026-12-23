@@ -12,6 +12,8 @@
   research/scalping2/dash_rebcoins.json  同じ決まりを13銘柄に当てた結果（scalping2/coins.csv・pool.csv）
   research/reb_combo/dash_rebmix.json    オススメの形に荒れた時の逆張りを足した時の見込み（reb_combo/stress.csv・forms.csv・extra.csv）
   research/reb_combo/dash_rebyears.json  足した分の年ごとの損益（reb_combo/b_years.csv）
+  research/scalping3/dash_gold.json      金のスキャルピング：先に決めた本命1本と、ほかのやり方ごとにいちばん良かった行（scalping3/main.csv・table.csv）
+  research/scalping3/dash_goldreb.json   荒れた時の逆張りを金に当てた時の1回の平均（scalping3/reb_gold.csv の5分足・値幅0.12%以上）
 """
 import json
 import os
@@ -153,6 +155,31 @@ def rebmix():
     save(rows, "reb_combo", "dash_rebyears.json")
 
 
+def gold():
+    M, T = rd("scalping3", "main.csv").iloc[0], rd("scalping3", "table.csv")
+    assert len(T) == 75 and not T["判定"].str.contains("★").any() and M["往復の費用パーセント"] == 0.02
+    q = T[(T["なかま"] == "PDHL") & (T["選ぶ数"] == 3)].iloc[0]
+    assert all(q[c] == M[c] for c in ("安定度_21か月", "二〇二五年", "二〇二六年", "費用2倍", "判定", "一回の動き_費用の前パーセント"))
+    B = T[T["なかま"] != "PDHL"].sort_values("安定度_21か月", ascending=False, kind="stable").groupby("なかま", sort=False).head(1)
+    B = pd.concat([B[B["年の取引回数"] > 0], B[B["年の取引回数"] == 0]])
+    names = (("21か月", "安定度_21か月", 1.0), ("2025年", "二〇二五年", 0.5), ("2026年", "二〇二六年", 0.5), ("費用2倍", "費用2倍", 0.5))
+    rows = []
+    for i, (_, r) in enumerate(pd.concat([q.to_frame().T, B]).iterrows()):
+        none = r["年の取引回数"] == 0
+        g = lambda c, n=2: None if none else r2(r[c], n)
+        rows.append({"key": "本命" if i == 0 else r["なかま"], "やり方": r["名前"], "選ぶ数": int(r["選ぶ数"]), "判定": r["判定"], "安定度": g("安定度_21か月"), "二〇二五年": g("二〇二五年"), "二〇二六年": g("二〇二六年"),
+                     "費用2倍": g("費用2倍"), "年": g("年の増え方パーセント", 1), "落ち込み": g("最大の落ち込みパーセント", 1), "一回の動き": g("一回の動き_費用の前パーセント", 3), "年の取引回数": int(r["年の取引回数"]),
+                     "届かなかった線": "選べる設定がなく、取引なし" if none else why(r, names)})
+    assert len(rows) == 25
+    save(rows, "scalping3", "dash_gold.json")
+    R = rd("scalping3", "reb_gold.csv")
+    R = R[(R["足"] == "5分") & (R["値幅の下限パーセント"] == 0.12)].set_index("期間")
+    rows = [{"key": k, "区分": n, "回数": int(R.loc[k, "回数"]), "平均": r2(R.loc[k, "費用を引いた後パーセント"], 3), "費用の前": r2(R.loc[k, "一回の動き_費用の前パーセント"], 3), "勝率": r2(R.loc[k, "勝率"], 0), "t値_費用の前": r2(R.loc[k, "t値"], 1)}
+            for k, n in (("2年まとめて", "まとめ"), ("2025年", "2025年"), ("2026年", "2026年"), ("買いだけ", "買い"), ("売りだけ", "売り"))]
+    assert rows[0]["回数"] == rows[1]["回数"] + rows[2]["回数"] == rows[3]["回数"] + rows[4]["回数"]
+    save(rows, "scalping3", "dash_goldreb.json")
+
+
 if __name__ == "__main__":
     plan()
     picks()
@@ -160,3 +187,4 @@ if __name__ == "__main__":
     scalping()
     reb()
     rebmix()
+    gold()

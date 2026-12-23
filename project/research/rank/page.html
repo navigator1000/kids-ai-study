@@ -626,6 +626,40 @@
       </details>
     </section>
 
+    <section class="rk-card" id="rk-gold">
+      <p class="rk-top" style="margin:0"><span class="rk-badge rk-warn">△ 1つだけ確かめ待ち</span></p>
+      <h2 style="margin-top:6px">費用の安い金でも★は0個。候補は荒れた時の逆張りだけ</h2>
+      <p>BTC と ETH の短い売買は費用に負けたので、費用の安い金（XAUUSD）で試しました。BTC と ETH で選んだ設定をそのまま使い、2025〜26年の21か月で数えています。本命だった「前の日の高値・安値を抜けたら乗る」形は、安定度が<span data-draw="num" data-source="gold" data-field="安定度" data-where="key=本命" data-fmt="2">—</span>で<b>×</b>。1回の動きが平均0.016%しかなく、往復0.02%の費用に届きません。ほかのやり方も合わせた75通りで、<b>★は0個</b>でした。</p>
+      <p><b>荒れた時の逆張りは、2025年も2026年もプラス。</b>上の REB と同じ決まりを、金の値動きが荒い時（直近4時間の5分ごとの値幅の平均が0.12%以上）だけ使った結果です。</p>
+      <div class="rk-wrap">
+        <table class="rk-bars" data-source="goldreb" data-row-key="key">
+          <thead><tr><th class="rk-l" data-field="区分">金</th><th class="rk-l">1回の平均（費用の後）</th><th data-field="平均"></th></tr></thead>
+          <tbody data-draw="rk-goldreb"></tbody>
+        </table>
+      </div>
+      <p><b>まだ使いません。</b>結果の表を見た後に気づいた形なので、偶然かもしれないからです。まだ見ていない2019〜2024年の金で確かめてから決めます。費用の0.02%も想定で、Vantage の金の売値と買値が両方見える画面が1枚あれば、本当の数字に替えられます。</p>
+      <details>
+        <summary>やり方ごとの一覧</summary>
+        <div class="rk-wrap">
+          <table data-source="gold" data-row-key="key">
+            <thead><tr>
+              <th class="rk-l rk-stick" data-field="やり方">やり方</th>
+              <th class="rk-l" data-field="判定">判定</th>
+              <th data-field="安定度">21か月</th>
+              <th data-field="二〇二五年">2025年</th>
+              <th data-field="二〇二六年">2026年</th>
+              <th data-field="費用2倍">費用2倍</th>
+              <th data-field="年">1年（%）</th>
+              <th data-field="年の取引回数">年の取引回数</th>
+              <th class="rk-l" data-field="届かなかった線">★に届かなかった線</th>
+            </tr></thead>
+            <tbody data-draw="rk-gold"></tbody>
+          </table>
+        </div>
+        <p class="rk-cap">いちばん上が、先に決めていた本命。ほかは、やり方ごとにいちばん良かった1行だけを載せています。数字は2025年2〜12月と2026年2〜11月の安定度で、1年は1R＝資金の0.5%の時。でたらめに入った時の★も、75通りで平均0.04個でした。</p>
+      </details>
+    </section>
+
     <section class="rk-card" id="rk-conf2">
       <p class="rk-top" style="margin:0"><span class="rk-badge rk-ok">★ 3個</span></p>
       <h2 style="margin-top:6px">★の手法に「確率で量」を重ねる</h2>
@@ -1136,6 +1170,21 @@ dash.calc('slip', {
       const sum = r.key === '2023から', tr = row(tb, r.key), c = td(tr, r['年'], 'rk-l'), n = U.el('span', 'rk-sub', '合図');
       if (sum) c.style.fontWeight = 'var(--rk-bold)';
       n.append(U.num('rebyears', '回数', r.key, String(r['回数'])), '回'); c.append(n); bar(tr, r['合計'], -2, 7, sum); td(tr, pct(r['合計'], 1, true));
+    }
+  });
+  U.rows('rk-gold', 'gold', (tb, D) => {
+    for (const r of D) {
+      const tr = row(tb, r.key);
+      name(tr, r['やり方'], (r.key === '本命' ? '先に決めた本命、' : '') + '上位' + r['選ぶ数'] + '個'); badge(tr, r['判定']);
+      for (const k of ['安定度', '二〇二五年', '二〇二六年', '費用2倍']) td(tr, f(r[k], 2), k === '安定度' ? 'rk-big' : '');
+      td(tr, sg(r['年'], 1)); td(tr, r['年の取引回数'].toLocaleString('ja-JP') + '回'); td(tr, r['届かなかった線'], 'rk-l rk-why');
+    }
+  });
+  U.rows('rk-goldreb', 'goldreb', (tb, D) => {
+    for (const r of D) {
+      const sum = r.key === '2年まとめて', tr = row(tb, r.key), c = td(tr, r['区分'], 'rk-l'), n = U.el('span', 'rk-sub');
+      if (sum) c.style.fontWeight = 'var(--rk-bold)';
+      n.append(U.num('goldreb', '回数', r.key, String(r['回数'])), '回'); c.append(n); bar(tr, r['平均'], 0, 0.2, sum); td(tr, pct(r['平均'], 3, true));
     }
   });
   U.rows('rk-rebrows', 'reb', (tb, D) => {
