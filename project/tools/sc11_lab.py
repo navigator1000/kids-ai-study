@@ -412,19 +412,21 @@ def ask():
     rows = []
     for z in q.itertuples():
         x, i = X[z.z], int(z.i)
-        e, j = x["o"][i], int(np.searchsorted(x["T"], z.t + z.H))
+        e = x["o"][i]
         if int(z.t) not in R:
             print("買値がない", np.datetime64(int(z.t), "m"))
             continue
         ea = R[int(z.t)][0]
-        rows.append(dict(t=str(np.datetime64(int(z.t), "m")), 年=int(year([z.t])[0]), 差のポイント=ea - e, 差のパーセント=100 * (ea / e - 1), 値動き=100 * z.g, 本当の差で=100 * ((1 + z.g) * e / ea - 1), w=z.w, day=z.t // DAY))
-        del j
+        rows.append(dict(t=str(np.datetime64(int(z.t), "m")), 年=int(year([z.t])[0]), 差のポイント=ea - e, 差のパーセント=100 * (ea / e - 1), 値動き=100 * z.g, 本当の差で=100 * ((1 + z.g) * e / ea - 1), w=z.w, day=z.t // DAY, 時=(int(z.t) // 60 + 9) % 24))
     D = pd.DataFrame(rows)
     m, t = G.tday(D["本当の差で"].to_numpy(), D.day.to_numpy())
     r, tr = G.tday((D["本当の差で"] / 100 * D.w).to_numpy(), D.day.to_numpy())
     out = [dict(期間="全部", 回数=len(D), 差の真ん中ポイント=r4(D["差のポイント"].median(), 2), 差の真ん中パーセント=r4(D["差のパーセント"].median(), 4), 差の平均パーセント=r4(D["差のパーセント"].mean(), 4), 差の最大パーセント=r4(D["差のパーセント"].max(), 3), 一回パーセント=r4(m, 3), 一回のR=r4(r, 4), Rのt値=r4(tr, 2))]
     for y, z in D.groupby("年"):
         out.append(dict(期間=f"{y}年", 回数=len(z), 差の真ん中ポイント=r4(z["差のポイント"].median(), 2), 差の真ん中パーセント=r4(z["差のパーセント"].median(), 4), 差の平均パーセント=r4(z["差のパーセント"].mean(), 4), 差の最大パーセント=r4(z["差のパーセント"].max(), 3), 一回パーセント=r4(z["本当の差で"].mean(), 3)))
+    h = D["時"]
+    for nm, z in (("日本時間0〜5時", D[h < 6]), ("日本時間7〜8時", D[(h >= 7) & (h < 9)]), ("日本時間9〜24時", D[h >= 9])):
+        out.append(dict(期間=nm, 回数=len(z), 差の真ん中ポイント=r4(z["差のポイント"].median(), 2), 差の真ん中パーセント=r4(z["差のパーセント"].median(), 4), 差の平均パーセント=r4(z["差のパーセント"].mean(), 4), 差の最大パーセント=r4(z["差のパーセント"].max(), 3), 一回パーセント=r4(z["本当の差で"].mean(), 3)))
     print(pd.DataFrame(out).to_string(index=False))
     S.writer("ask.csv", out)
 
