@@ -418,6 +418,10 @@ def use():
         mo = Z.resample("ME").last().diff().fillna(Z.resample("ME").last())
         y23 = Z[Z.index >= "2023-01-01"]
         print(nm, "1年", r(Z.iloc[-1] / (95 / 12), 1), "　2023年から1年", r((y23.iloc[-1] - y23.iloc[0]) / (47 / 12), 1), "　含み損も入れた落ち込み", r(dd.max(), 1), str(dd.idxmax())[:10], "　いちばん悪い月", r(mo.min(), 1), str(mo.idxmin())[:7])
+    for k in MAIN:                                                             # 97.5万円で、1回（ATR 1つ分）を資金の0.5%にする時のロット
+        d = load(k)
+        u = float(atr(d).iloc[-1]) * 161.53
+        print("97.5万円の時", IX[k], "ATR", r(u / 161.53, 1), "　", r(975_000 * 0.005 / u, 3), "ロット　持ち高", round(975_000 * 0.005 / u * float(d.close.iloc[-1]) * 161.53), "円　0.1ロットだと ATR 1つ分が資金の", r(100 * 0.1 * u / 975_000, 2), "%")
     print("今の値段", {IX[k]: v for k, v in big.items()}, "　0.1ロットの大きさ（円）", {IX[k]: round(v * 0.1 * 161.53) for k, v in big.items()})
     december()
 
@@ -454,12 +458,14 @@ def mix():
     D, rows = R.Data(), []
     V = {k: practical(k)[0][120:] * 2 for k in RULES}                    # 2つの指数の合計（1回＝1R の時の R）
     V["5つ等分"] = sum(V[k] for k in RULES) / 5
+    V["B：S&P500だけ"], V["B：ナスダック100だけ"] = (practical("B", coins=(c,))[0][120:] for c in MAIN)      # 片方しか持てない時
+    writer("monthly.csv", pd.DataFrame({k: v.round(6) for k, v in V.items()}).assign(月=[f"{2019 + i // 12}-{i % 12 + 1:02d}" for i in range(95)]))
     T = pd.read_csv(os.path.join(HERE, "..", "research", "wild_all", "trades.csv"))          # BTC の急落買い（RL-BTC-3）
     m = (pd.to_datetime(T["入った時刻_UTC"]).dt.year - 2019) * 12 + pd.to_datetime(T["入った時刻_UTC"]).dt.month - 1
     rl = np.bincount(m[(m >= 0) & (m < 95)], ((T["値動きパーセント"] / 100 - 0.000535) * T["量"] / 6)[(m >= 0) & (m < 95)], 95)
     print("RL-BTC-3 だけの安定度", r(R.stab(rl)), "　B との相関", r(np.corrcoef(rl, V["B"])[0, 1]), "　2026年12月はふくまない")
     base = np.array([R.stab(v) for v in D.A.values()])
-    for k in ("なし", "A", "B", "5つ等分"):
+    for k in ("なし", "A", "B", "5つ等分", "B：S&P500だけ", "B：ナスダック100だけ"):
         for q in ((0,) if k == "なし" else (1, 2, 4)):
             x = 0 if k == "なし" else R.LAM * q * V[k]
             o = R.outlook(D, {m: x + np.zeros(95) for m in range(1, 13)})

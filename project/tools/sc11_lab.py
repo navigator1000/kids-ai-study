@@ -6,6 +6,8 @@
   python3 -I -W ignore project/tools/sc11_lab.py <暗号> <金> <時間足> <1分足> check <指数> [市場]   道具の確かめ（指数の成績は出さない）
   python3 -I -W ignore project/tools/sc11_lab.py <暗号> <金> <時間足> <1分足> count <指数> [市場]   合図の回数と、合格の線を通る見込み（成績は見ない）
   python3 -I -W ignore project/tools/sc11_lab.py <暗号> <金> <時間足> <1分足> run   <指数> [市場]   本番
+  python3 -I -W ignore project/tools/sc11_lab.py <暗号> <金> <時間足> <1分足> ask   <指数> [市場]   後から足した確かめ：その時の本当の買値と売値で数え直す（<指数>/a に買値の1分足）
+  python3 -I -W ignore project/tools/sc11_lab.py <暗号> <金> <時間足> <1分足> mix   <指数> [市場]   後から足した確かめ：オススメの形・BTC の急落買い・指数の押し目買いと一緒に回した時、0.1ロットの円、2026年12月
 
 決まり：5分足の RSI(14) が25を割った最初の足で、次の1分の始値で買う。直近4時間の「5分間の値幅」の平均が値段の0.25%以上の時だけ。
 出口は「値幅の3倍で利確」「5分足の RSI が50に戻る」「4時間」「市場が閉まる」のうち、いちばん早いもの。損切りなし。買いだけ。
@@ -398,6 +400,86 @@ def run():
     S.writer("trades.csv", o.to_dict("records"))
 
 
+# ---------------------------------------------------------------- 後から足した確かめ（判定は変えない）
+def ask():
+    H, d, X = load(NAME)
+    q = trades(X)
+    R = {}
+    for f in glob.glob(os.path.join(IDX, "a", SYM[NAME] + "_*.bi5")):
+        b = G.bi5(f)
+        t0 = int(np.datetime64(f[-14:-4], "D").astype(int)) * DAY
+        R.update(zip((t0 + b["t"] // 60).tolist(), zip((b["o"] / 1000).tolist(), (b["c"] / 1000).tolist())))
+    rows = []
+    for z in q.itertuples():
+        x, i = X[z.z], int(z.i)
+        e, j = x["o"][i], int(np.searchsorted(x["T"], z.t + z.H))
+        if int(z.t) not in R:
+            print("買値がない", np.datetime64(int(z.t), "m"))
+            continue
+        ea = R[int(z.t)][0]
+        rows.append(dict(t=str(np.datetime64(int(z.t), "m")), 年=int(year([z.t])[0]), 差のポイント=ea - e, 差のパーセント=100 * (ea / e - 1), 値動き=100 * z.g, 本当の差で=100 * ((1 + z.g) * e / ea - 1), w=z.w, day=z.t // DAY))
+        del j
+    D = pd.DataFrame(rows)
+    m, t = G.tday(D["本当の差で"].to_numpy(), D.day.to_numpy())
+    r, tr = G.tday((D["本当の差で"] / 100 * D.w).to_numpy(), D.day.to_numpy())
+    out = [dict(期間="全部", 回数=len(D), 差の真ん中ポイント=r4(D["差のポイント"].median(), 2), 差の真ん中パーセント=r4(D["差のパーセント"].median(), 4), 差の平均パーセント=r4(D["差のパーセント"].mean(), 4), 差の最大パーセント=r4(D["差のパーセント"].max(), 3), 一回パーセント=r4(m, 3), 一回のR=r4(r, 4), Rのt値=r4(tr, 2))]
+    for y, z in D.groupby("年"):
+        out.append(dict(期間=f"{y}年", 回数=len(z), 差の真ん中ポイント=r4(z["差のポイント"].median(), 2), 差の真ん中パーセント=r4(z["差のパーセント"].median(), 4), 差の平均パーセント=r4(z["差のパーセント"].mean(), 4), 差の最大パーセント=r4(z["差のパーセント"].max(), 3), 一回パーセント=r4(z["本当の差で"].mean(), 3)))
+    print(pd.DataFrame(out).to_string(index=False))
+    S.writer("ask.csv", out)
+
+
+def mix():
+    H, d, X = load(NAME)
+    q = trades(X)
+    v = monthly(q)
+    here = os.path.join(HERE, "..", "research")
+    T = pd.read_csv(os.path.join(here, "wild_all", "trades.csv"))
+    m = (pd.to_datetime(T["入った時刻_UTC"]).dt.year - 2019) * 12 + pd.to_datetime(T["入った時刻_UTC"]).dt.month - 1
+    b = (m >= 0) & (m < 95)
+    rl = np.bincount(m[b], ((T["値動きパーセント"] / 100 - 0.000535) * T["量"] / 6)[b], 95)
+    dip = pd.read_csv(os.path.join(here, "index_dip", "monthly.csv"))["B"].to_numpy()
+    print("月ごとの相関：BTC の急落買い", r4(np.corrcoef(v, rl)[0, 1], 2), "　指数の押し目買い B", r4(np.corrcoef(v, dip)[0, 1], 2), "　BTC と同じ日に入った日", len(set(q.t // DAY) & set((pd.to_datetime(T["入った時刻_UTC"]) - pd.Timestamp("1970-01-01")).dt.days.tolist())), "/", len(np.unique(q.t // DAY)))
+    D, rows = M8.R.Data(), []
+    base = np.array([S.stab(a) for a in D.A.values()])
+    L = M8.R.LAM
+    for nm, x in (("なし", 0 * v), ("ナスダック100の急落買い（量1）", L * v), ("（量2）", 2 * L * v), ("（量4）", 4 * L * v), ("BTC の急落買い（量2）", 2 * L * rl), ("BTC の急落買い（量2）＋ナスダック100（量2）", 2 * L * (rl + v)), ("指数の押し目買い B（量1）", L * dip), ("B（量1）＋BTC の急落買い（量2）", L * dip + 2 * L * rl), ("B（量1）＋BTC（量2）＋ナスダック100（量2）", L * dip + 2 * L * (rl + v))):
+        o = M8.R.outlook(D, {k: x for k in range(1, 13)})
+        rows.append(dict(足すもの=nm, 見込みの安定度=r4(o[0], 2), 二〇二一から二三年=r4(o[1], 2), 二〇二四から二六年=r4(o[2], 2), 一年パーセント=r4(o[3], 1), 月ごとの落ち込みパーセント=r4(o[4], 1), 上がった通り=int((np.array([S.stab(a + x) for a in D.A.values()]) > base).sum())))
+    print(pd.DataFrame(rows).to_string(index=False))
+    S.writer("mix.csv", rows)
+    px = float(H.c.iloc[-1])
+    y = (q.g - COST).to_numpy() * px * 0.1 * 161.53
+    yy = year(q.t)
+    c = np.cumsum(y)
+    print("今の値段", px, "　0.1ロット", round(px * 0.1 * 161.53), "円　1年に", r4(y[yy >= 2019].sum() / (95 / 12), 0), "円　一番の負け", r4(y.min(), 0), "円　落ち込み", r4((np.maximum.accumulate(np.r_[0, c])[1:] - c).max(), 0), "円")
+    f = os.path.join(IDX, "yh", "NQF_5m.json")
+    J = json.load(open(f))
+    z = J["indicators"]["quote"][0]
+    K = pd.DataFrame(dict(t=np.array(J["timestamp"]) // 60, o=z["open"], h=z["high"], l=z["low"], c=z["close"])).dropna()
+    K = K[K.t % 5 == 0].reset_index(drop=True)
+    p = K.c.shift()
+    u = ((np.fmax(K.h, p) - np.fmin(K.l, p)).rolling(48).mean() / K.c).to_numpy()
+    r = S.rsi(K.c.to_numpy(float), 14)
+    free = 0
+    for k in np.flatnonzero((r < LO) & (np.r_[99.0, r[:-1]] >= LO) & (u >= GATE) & (np.arange(len(K)) > 120)):
+        i = k + 1
+        if i < free or i + 12 >= len(K):
+            continue
+        e, j = K.o[i], i
+        while True:
+            if K.h[j] / e - 1 > 3 * u[k]:
+                g = 3 * u[k]
+                break
+            if r[j] >= 50 or j - i >= 47 or K.t[j + 1] - K.t[j] > 15:
+                g = K.c[j] / e - 1
+                break
+            j += 1
+        free = j + 1
+        print("先物の5分足で見た2026年10〜12月の合図", np.datetime64(int(K.t[i]), "m"), "値幅", r4(100 * u[k], 2), "%　値動き", r4(100 * g, 2), "%", (j - i + 1) * 5, "分")
+    print("12月の5分足の値幅の最大", r4(100 * np.nanmax(u[K.t.to_numpy() >= MN("2026-12-01")]), 3), "%")
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    dict(days=days, check=check, count=count, run=run)[sys.argv[5]]()
+    dict(days=days, check=check, count=count, run=run, ask=ask, mix=mix)[sys.argv[5]]()
