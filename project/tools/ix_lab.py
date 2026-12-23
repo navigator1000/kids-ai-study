@@ -272,9 +272,11 @@ def two():
                 f += monthly(px, t.to_numpy(), np.stack([i, i + h], 1), W[s][i]) / len(MAIN)
             F.append(stab(f[120:]))
         f95 = float(np.quantile(F, 0.95))
-        star = a[0] >= 1 and a[1] >= 0.5 and a[2] >= 0.5 and c2 >= 0.5 and a[0] > f95
-        rows.append(dict(決まり=k, 回数=len(q), 一回パーセント=r(100 * q.g.mean(), 3), 勝率=r(100 * (q.g > 0).mean(), 1), 二〇一九年から=a[0], 二〇二一から二三年=a[1], 二〇二四から二六年=a[2], 費用2倍=c2, でたらめの95点=r(f95), 一年パーセント=r(6 * v[120:].mean()),
-                         落ち込みパーセント=r(0.5 * maxdd(v[120:])), 平均で持った日数=r(q.days.mean(), 1), 判定="★" if star else "△" if a[0] >= 0.5 and c2 >= 0 else "×"))
+        x = v[120:]
+        raw = (stab(x), stab(x[24:60]), stab(x[60:]), stab(practical(k, cost=2 * COST)[0][120:]))      # 判定は、丸める前の数字で（1.00と書かれても0.997なら★にしない）
+        star = raw[0] >= 1 and raw[1] >= 0.5 and raw[2] >= 0.5 and raw[3] >= 0.5 and raw[0] > f95
+        rows.append(dict(決まり=k, 回数=len(q), 一回パーセント=r(100 * q.g.mean(), 3), 勝率=r(100 * (q.g > 0).mean(), 1), 二〇一九年から=a[0], 丸める前=r(raw[0], 4), 二〇二一から二三年=a[1], 二〇二四から二六年=a[2], 費用2倍=c2, でたらめの95点=r(f95), 一年パーセント=r(6 * v[120:].mean()),
+                         落ち込みパーセント=r(0.5 * maxdd(v[120:])), 平均で持った日数=r(q.days.mean(), 1), 判定="★" if star else "△" if raw[0] >= 0.5 and raw[3] >= 0 else "×"))
     print(pd.DataFrame(rows).to_string(index=False))
     writer("two.csv", rows)
     rows = []
@@ -483,13 +485,14 @@ def mix():
     writer("mix.csv", rows)
     X = {c: R.C.load(c) for c in R.COINS}                                   # 含み損も入れた落ち込み（1分ごと。指数は1時間ごとの終値）
     AP = [R.curve(*R.a_path(D, X, h)[:2]) for h in range(12)]
-    Z = pd.concat(paths(practical("B")[1])[0], axis=1).sort_index().ffill().fillna(0).sum(axis=1)
+    Z = pd.concat(paths(practical("B")[1])[0], axis=1).sort_index().ffill().fillna(0)
     h0 = np.datetime64(R.C.T0, "m").astype("datetime64[h]")
-    I = np.repeat(Z.reindex(pd.DatetimeIndex(h0 + np.arange(len(AP[0]) // 60 + 1))).ffill().fillna(0).to_numpy(), 60)[:len(AP[0])]
+    minute = lambda v: np.repeat(v.reindex(pd.DatetimeIndex(h0 + np.arange(len(AP[0]) // 60 + 1))).ffill().fillna(0).to_numpy(), 60)[:len(AP[0])]      # noqa: E731
+    I, I1 = minute(Z.sum(axis=1)), minute(Z["GSPC"])
     rows = []
-    for q in (0, 1, 2):
-        z = np.array([R.dd24(e + q * I)[:2] for e in AP])
-        rows.append(dict(足す量_B=q, 落ち込みパーセント_含み損も=r(np.median(z[:, 0]), 1), 悪い時刻では=r(z[:, 0].max(), 1), いちばん悪い24時間=r(np.median(z[:, 1]), 1), 九時21時の落ち込み=r(z[0, 0], 1)))
+    for q, x, nm in ((0, I, "B"), (1, I, "B"), (2, I, "B"), (1, I1, "B：S&P500だけ"), (2, I1, "B：S&P500だけ")):
+        z = np.array([R.dd24(e + q * x)[:2] for e in AP])
+        rows.append(dict(形=nm, 足す量_B=q, 落ち込みパーセント_含み損も=r(np.median(z[:, 0]), 1), 悪い時刻では=r(z[:, 0].max(), 1), いちばん悪い24時間=r(np.median(z[:, 1]), 1), 九時21時の落ち込み=r(z[0, 0], 1)))
     print(pd.DataFrame(rows).to_string(index=False))
     writer("mix_dd.csv", rows)
 

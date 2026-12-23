@@ -381,8 +381,9 @@ def run():
         i = rng.integers(0, len(P), len(q))
         F.append(S.stab(np.bincount(np.clip(mm[i], -1, 95) + 1, (P[i, 1] - COST) * P[i, 2], 97)[1:96]))
     f95 = float(np.quantile(F, 0.95))
-    star = all(k[2] for k in ln) and A[0] >= 1 and A[1] >= 0.5 and A[2] >= 0.5 and A2[0] >= 0.5 and A[0] > f95
-    tri = A[0] >= 0.5 and A2[0] >= 0
+    raw = [S.stab(v), S.stab(v[24:60]), S.stab(v[60:]), S.stab(v2)]                             # 判定は、丸める前の数字で
+    star = all(k[2] for k in ln) and raw[0] >= 1 and min(raw[1:]) >= 0.5 and raw[0] > f95
+    tri = raw[0] >= 0.5 and raw[3] >= 0
     rows = [dict(形="本筋", 二〇一九年から=A[0], 二〇二一から二三年=A[1], 二〇二四から二六年=A[2], 費用2倍=A2[0], 費用3倍=three(monthly(q, 3))[0], でたらめの95点=r4(f95, 2), 一年パーセント=r4(6 * v.mean(), 2), 落ち込みパーセント=r4(0.5 * M8.R.maxdd(v), 2),
                  プラスの年=int(sum(v[i:i + 12].sum() > 0 for i in range(0, 95, 12))), 判定="★（仮）" if star else "△" if tri else "×")]
     S.writer("rank.csv", rows)
