@@ -11,6 +11,7 @@ BTC・ETH で選んだ設定を、選ぶ時に見ていない金でそのまま�
   python3 -I -W ignore project/tools/sc5_lab.py <暗号> <金> fakes 200  でたらめな入り（fakes.csv）
   python3 -I -W ignore project/tools/sc5_lab.py <暗号> <金> quotes     2025年の本当の売値・買値で、本番の形を1回ずつ動かす（quotes.csv）
   python3 -I -W ignore project/tools/sc5_lab.py <暗号> <金> rebg       後から足した確かめ：荒れた時の逆張り（REB）と同じ形を金で（reb_gold.csv）
+  python3 -I -W ignore project/tools/sc5_lab.py <暗号> <金> rebnear    後から足した確かめ：その周りの設定（reb_near.csv）
 
 時間の並び：平日だけをつなぎ、金曜の引け（ニューヨーク17時）の後ろに日曜の夜をつなぐ。1日は日本時間9時から24時間（1440分）。
 """
@@ -685,6 +686,61 @@ def rebg():
     print(pd.DataFrame(rows).to_string())
 
 
+def rebnear():
+    """後から足した確かめ：金の荒れた時の逆張りの、周りの設定・荒れ方の区切り・時間足に替えた形（reb_near.csv）"""
+    xs = {a: gbase(axis(a)) for a in SEGS}
+    for x in xs.values():                          # 荒れ方：u ÷ 前の30日（開いている時間で41,400分）の平均
+        u = x["u"][x["ix"]]
+        cs, i = np.r_[0.0, np.cumsum(u)], np.arange(len(u))
+        lo = np.maximum(i - 41400, 0)
+        x["rel"] = np.full(len(x["u"]), np.nan)
+        x["rel"][x["ix"]] = np.where(i >= 13800, u / np.maximum((cs[i] - cs[lo]) / np.maximum(i - lo, 1), 1e-12), np.nan)
+
+    def one(tf=5, n=14, lo=20, ph=0, H=60, u0=0.0012, dl=0, rel=(0, 99)):
+        R = []
+        for a, x in xs.items():
+            c = x["xc"]["c"][ph:]
+            r_ = S.rsi(c[:len(c) // tf * tf].reshape(-1, tf)[:, -1], n)
+            k, d = S.first(S.sign3(r_ < lo, r_ > 100 - lo))
+            k, free = x["ix"][(k + 1) * tf - 1 + ph], 0
+            for q, s_ in zip(k.tolist(), d.tolist()):
+                i = q + 1 + dl
+                if i < free or i + H + 1 >= len(x["can"]) or not x["can"][q + 1] or x["u"][q] < u0 or x["mon"][q] not in TM or x["real"][i + H] - x["real"][q] != 1 + dl + H:
+                    continue
+                if rel != (0, 99) and not rel[0] < x["rel"][q] <= rel[1]:
+                    continue
+                free = i + H
+                R.append((a, int(x["real"][i]) // DAY, s_, 100 * s_ * (x["o"][i + H] / x["o"][i] - 1)))
+        return pd.DataFrame(R, columns=["a", "day", "s", "g"])
+
+    def hourly(z0, w0):
+        """直前の1時間の動きが、ふだんの1時間の値幅の z0 倍以上、直近4時間の値幅が w0 倍以上の時、次の1時間に逆へ"""
+        R = []
+        for a, x in xs.items():
+            o = x["ix"][x["ok"][x["ix"]]]
+            H = pd.DataFrame(dict(h=x["h"][o], l=x["l"][o], c=x["c"][o], o=x["o"][o], hr=x["real"][o] // 60)).groupby("hr").agg(o=("o", "first"), h=("h", "max"), l=("l", "min"), c=("c", "last")).reset_index()
+            pc = H.c.shift()
+            tr = (np.fmax(H.h, pc) - np.fmin(H.l, pc)) / H.c
+            base = tr.rolling(690).mean().shift()
+            z, w, mv = (H.c / pc - 1) / base, tr.rolling(4).mean() / base, H.c / pc - 1
+            ok = (H.hr.shift(-1) - H.hr == 1) & (H.hr.shift(-2) - H.hr == 2) & (H.hr - H.hr.shift() == 1) & (z.abs() >= z0) & (w >= w0)
+            q = H[ok]
+            R.append(pd.DataFrame(dict(a=a, day=q.hr // 24, s=-np.sign(mv[ok]), g=-100 * np.sign(mv[ok]) * (H.o.shift(-2)[ok] / H.o.shift(-1)[ok] - 1))))
+        return pd.concat(R)
+
+    tt = lambda v, day: (lambda e: v.mean() / (np.sqrt((e ** 2).sum()) / len(v)))(np.bincount(np.unique(day, return_inverse=True)[1], v - v.mean())) if len(v) > 4 else np.nan      # noqa: E731
+    J = [("本番の形", "5分足・14本・20/80・60分", one())]
+    J += [("足の区切りをずらす", f"{p}分", one(ph=p)) for p in range(1, 5)] + [("足の長さ", f"{v}分足", one(tf=v)) for v in (1, 2, 3, 4, 6, 7, 10, 15)]
+    J += [("RSI の本数と線", f"{n}本 {v}/{100 - v}", one(n=n, lo=v)) for n in (7, 10, 14, 21) for v in (15, 20, 25, 30)] + [("持つ時間", f"{v}分", one(H=v)) for v in (10, 15, 20, 30, 45)] + [("入る遅れ", f"{v}分", one(dl=v)) for v in (1, 2, 3, 5, 10, 15)]
+    J += [("荒れの線", f"{v / 100:.2f}%", one(u0=v / 10000)) for v in (8, 9, 10, 11, 13, 14, 15, 16, 18)]
+    J += [("ふだんの値幅の何倍か（下限なし）", f"{a}〜{b}倍" if b < 99 else f"{a}倍より上", one(u0=0, rel=(a, b))) for a, b in ((0, 0.75), (0.75, 1), (1, 1.25), (1.25, 1.5), (1.5, 2), (2, 99.1))]
+    J += [("時間足に替える（1時間の動き・荒れ方）", f"{a}倍以上・{b}倍以上", hourly(a, b)) for a, b in ((1.0, 1.5), (1.5, 1.5), (1.5, 2.0), (2.0, 2.0), (3.0, 2.0))]
+    rows = [dict(変えた所=a, 中身=b, 回数=len(q), 一回の動き_費用の前パーセント=S.r4(q.g.mean()), t値=S.r4(tt(q.g.to_numpy(), q.day.to_numpy()), 2), 二〇二五年=S.r4(q.g[q.a == "XAU25"].mean()), 二〇二六年=S.r4(q.g[q.a == "XAU26"].mean()),
+                 買い=S.r4(q.g[q.s > 0].mean()), 売り=S.r4(q.g[q.s < 0].mean())) for a, b, q in J]
+    S.writer("reb_near.csv", rows)
+    print(pd.DataFrame(rows).to_string())
+
+
 # ---------------------------------------------------------------- 確かめ
 def check():
     rng = np.random.default_rng(5)
@@ -895,4 +951,4 @@ if __name__ == "__main__":
     if cmd == "fakes":
         fakes(int(sys.argv[4]))
     else:
-        {"picks": picks, "lines": lines, "check": check, "run": run, "quotes": quotes, "rebg": rebg}[cmd]()
+        {"picks": picks, "lines": lines, "check": check, "run": run, "quotes": quotes, "rebg": rebg, "rebnear": rebnear}[cmd]()
