@@ -7,6 +7,8 @@
   python3 -I -W ignore project/tools/ob_lab.py <暗号> <cache_bw> <古い1分足> <つなぎ先> check   今までの数字と合うか（古い期間の成績は出さない）
   python3 -I -W ignore project/tools/ob_lab.py <暗号> <cache_bw> <古い1分足> <つなぎ先> count   線を通る見込み（2019年からの成績と、古い期間のでたらめだけで数える）
   python3 -I -W ignore project/tools/ob_lab.py <暗号> <cache_bw> <古い1分足> <つなぎ先> run     本番
+  python3 -I -W ignore project/tools/ob_lab.py <暗号> <cache_bw> <古い1分足> <つなぎ先> more    後から足した確かめ：年とともに弱まっていないか、学びを2015年からにした時
+  python3 -I -W ignore project/tools/ob_lab.py <暗号> <cache_bw> <古い1分足> <つなぎ先> yahoo <Yahoo の BTC-USD の日足の JSON>   参考：2014年10月〜2015年7月の BTC、朝9時の回だけ
 
 数字の単位：月の損益は、1R＝資金の1%の時の%（9時の回と21時の回の合計。1回の取引は0.5R）。月の番号は2015年1月が0。
 """
@@ -410,9 +412,83 @@ def run():
     pd.DataFrame({"月": [f"{2017 + i // 12}-{i % 12 + 1:02d}" for i in range(119)], "9時と21時": A[0, 1].round(4), "144通りの真ん中": np.median(np.array(list(A.values())), axis=0).round(4)}).to_csv(os.path.join(OUT, "months.csv"), index=False)
 
 
+# ---------------------------------------------------------------- 後から足した確かめ（判定は変えない）
+def more():
+    d, rows = D(), []
+    # 1. 弱まっていないか：買いの144通りを全部同じ量で回した時（選び方の運が入らない）と、今の設定
+    ERA = [("2015年8月〜2017年7月", A0, A1), ("2017年8月〜2018年", A1, Y19), ("2019〜2020年", 48, 72), ("2021〜2023年", 72, 108), ("2024〜2026年", 108, END)]
+    buy = [t for t, st in enumerate(ST) if st[2] > 0]
+    cur = {h: int(d.last(h, 1)[0]) for h in (0, 12)}
+    TR = pd.concat([trades(NEW, h, t, COST, A0, END) for h, t in cur.items()], ignore_index=True)
+    AV = sum(d.N[h][buy].mean(axis=0) for h in (0, 12))
+    A24 = sum(d.N[h][buy].mean(axis=0) for h in range(24)) / 12
+    for n, a, b in ERA:
+        q = TR[(TR["月"] >= a) & (TR["月"] < b)]
+        w = [stab(sum(walk(d.N[g], d.N[g], m, W0, END, A0)[0][a - W0:b - W0] for g in (h, h + 12))) for h, m in HM] if a >= W0 else [np.nan]
+        v = [stab(pair(lambda g, m=m: d.pub(g, m)[0], h)[a - Y19:b - Y19]) for h, m in HM] if a >= Y19 else [np.nan]
+        rows.append(dict(時期=n, 今の設定の回数=len(q), 今の設定の一回のR=r4(q.R.mean(), 3), 今の設定の安定度=r4(stab(mon(q, a, b)), 2), 買い144通りの平均の安定度=r4(stab(AV[a:b]), 2), 買い144通りの一年=r4(AV[a:b].mean() * 12, 1),
+                         買い144通りの24の時刻の平均の安定度=r4(stab(A24[a:b]), 2), 毎年選び直す_144通りの真ん中=r4(med(v), 2) if a >= Y19 else "", 学びを2015年から_144通りの真ん中=r4(med(w), 2) if a >= W0 else ""))
+    print(write("decay.csv", rows).to_string())
+    rows = []
+    for n, y in (("9時と21時、買い144通りの平均", AV), ("24の時刻、買い144通りの平均", A24)):
+        for y0, a in ((2015, A0), (2017, W0), (2019, 48), (2021, 72), (2022, 84)):
+            x = np.arange(a, END)
+            b, c = np.polyfit(x, y[a:END], 1)
+            e = y[a:END] - b * x - c
+            se = np.sqrt((e ** 2).sum() / (len(x) - 2) / ((x - x.mean()) ** 2).sum())
+            rows.append(dict(平均のとり方=n, 数え始め=f"{y0}年", 一年ごとの変わり方=r4(144 * b, 2), t値=r4(b / se, 1), 一年の平均=r4(12 * y[a:END].mean(), 1), 安定度=r4(stab(y[a:END]), 2), 線をのばした2027年=r4(12 * (b * (END + 6) + c), 1)))
+    print(write("trend.csv", rows).to_string())
+    # 2. 学びの始まりを2015年8月に延ばした時
+    rows = []
+    for K in (1, 3, 5, 10):
+        for n, m0, R, R2 in (("2018年1月から（今まで）", 36, d.B, d.B2), ("2015年8月から", A0, d.N, d.N2)):
+            v = np.array([sum(walk(R[g], R[g], m, Y19, END, m0, K)[0] for g in (h, h + 12)) for h, m in HM])
+            u = np.array([sum(walk(R[g], R2[g], m, Y19, END, m0, K)[0] for g in (h, h + 12)) for h, m in HM])
+            f = lambda a, b, z=v: med([stab(q[a:b]) for q in z])      # noqa: E731
+            s1 = np.array([stab(q) for q in v])
+            rows.append(dict(形=f"RB2-BE-{K}", 学び=n, 二〇一九年から=r4(f(0, 95), 2), 九時と21時=r4(s1[0], 2), 下から10パーセント=r4(np.quantile(s1, .1), 2), 二〇一九から二〇年=r4(f(0, 24), 2), 二〇二一から二三年=r4(f(24, 60), 2), 二〇二四から二六年=r4(f(60, 95), 2),
+                             二〇二一年から=r4(f(24, 95), 2), 費用2倍=r4(f(0, 95, u), 2), 一年パーセント=r4(med(v.mean(1) * 12), 1), 二〇二一年からの一年パーセント=r4(med(v[:, 24:].mean(1) * 12), 1), 月で見た落ち込み=r4(med([(np.maximum.accumulate(np.r_[0, np.cumsum(q)]) - np.r_[0, np.cumsum(q)]).max() for q in v]), 1)))
+    print(write("learn.csv", rows).to_string())
+    rows = []
+    for h in (0, 12):
+        for y in range(2019, 2028):
+            b = min(12 * (y - 2015), END)
+            i, j = pick(d.B[h], b, 36, 3), pick(d.N[h], b, A0, 3)
+            rows.append(dict(始まり=f"{(h + 9) % 24}時", 年=y, 今まで=sname(int(i[0])), 学びを2015年から=sname(int(j[0])), 今までの2と3番目="、".join(sname(int(k)) for k in i[1:]), 学びを2015年からの2と3番目="、".join(sname(int(k)) for k in j[1:])))
+    print(write("learn_picks.csv", rows).to_string())
+
+
+def yahoo():
+    """参考：2014年10月〜2015年7月の BTC（下げ相場）。Yahoo の日足（UTC の1日＝朝9時の回）だけ。重なる期間で、コインベースの日足と成績を比べる"""
+    import json
+    setup()
+    r = json.load(open(sys.argv[6]))["chart"]["result"][0]
+    q = r["indicators"]["quote"][0]
+    y = pd.DataFrame({k: q[k] for k in ("open", "high", "low", "close")}, index=pd.to_datetime(r["timestamp"], unit="s").normalize()).dropna()
+    rows, buy = [], [t for t, st in enumerate(ST) if st[2] > 0 and st[3] == "なし"]
+    for nm, d in (("Yahoo の日足", y), ("コインベースの日足", day_load(NEW, "BTC"))):
+        f = VB.feats(d)
+        f["dow"], f["med"], f["mi"] = f["idx"].dayofweek.to_numpy(), np.zeros(len(d)), np.asarray((f["idx"].year - 2014) * 12 + f["idx"].month - 1)
+        F = {"BTC": f}
+        DR = L.dirs(F)
+        for lab, a, b in (("2014年10月〜2015年7月", 9, 19), ("2015年8月〜2017年7月", 19, 43)):
+            if nm[0] == "コ" and a == 9:
+                continue
+            i = (f["mi"] >= a) & (f["mi"] < b)
+            Z = {}
+            for t in buy:
+                R, hit = VS.base_vs(F, "BTC", ST[t], COST, DR)        # スワップは、入った日は全部払うとみなす（日足では時刻が分からない）
+                Z[t] = (R[i & hit], np.bincount(f["mi"][i] - a, R[i] * 0.5, b - a))
+            c = int(D().last(0, 1)[0])
+            v = np.mean([z[1] for z in Z.values()], axis=0)
+            rows.append(dict(値段=nm, 期間=lab, BTCの値動き=r4(100 * (f["c"][i][-1] / f["o"][i][0] - 1), 0), 今の設定の回数=len(Z[c][0]), 今の設定の一回のR=r4(Z[c][0].mean(), 3), 今の設定の合計=r4(Z[c][1].sum(), 1), 今の設定の安定度=r4(stab(Z[c][1]), 2),
+                             買い48通りの平均の一回のR=r4(np.mean([z[0].mean() for z in Z.values()]), 3), 買い48通りの平均の合計=r4(v.sum(), 1), 買い48通りの平均の安定度=r4(stab(v), 2), プラスの設定=sum(z[1].sum() > 0 for z in Z.values())))
+    print(write("yahoo.csv", rows).T.to_string())
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
-    dict(build=build, prep=prep, check=check, count=count, run=run)[sys.argv[5]]()
+    dict(build=build, prep=prep, check=check, count=count, run=run, more=more, yahoo=yahoo)[sys.argv[5]]()
 
 
 if __name__ == "__main__":
