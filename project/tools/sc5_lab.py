@@ -10,6 +10,7 @@ BTC・ETH で選んだ設定を、選ぶ時に見ていない金でそのまま�
   python3 -I -W ignore project/tools/sc5_lab.py <暗号> <金> run        本番と表（main.csv・table.csv・cross.csv・cost.csv・delay.csv・slip.csv・months.csv・all.csv）
   python3 -I -W ignore project/tools/sc5_lab.py <暗号> <金> fakes 200  でたらめな入り（fakes.csv）
   python3 -I -W ignore project/tools/sc5_lab.py <暗号> <金> quotes     2025年の本当の売値・買値で、本番の形を1回ずつ動かす（quotes.csv）
+  python3 -I -W ignore project/tools/sc5_lab.py <暗号> <金> rebg       後から足した確かめ：荒れた時の逆張り（REB）と同じ形を金で（reb_gold.csv）
 
 時間の並び：平日だけをつなぎ、金曜の引け（ニューヨーク17時）の後ろに日曜の夜をつなぐ。1日は日本時間9時から24時間（1440分）。
 """
@@ -507,6 +508,9 @@ def fakes(n):
     rng = np.random.default_rng(20261223)
     nd = {a: len(G[a]["o"]) // DAY for a in SEGS}
     A = np.zeros((n, len(pk), 5))
+    gr = groups(meta)
+    ck = [(g, K) for K in S.KS for g in gr]
+    C = np.zeros((n, len(ck), 5))                    # 片方の年で選び、もう片方で試す形（結果を見た後に足した）
     with pool4() as pool:
         for z in range(n):
             m2, R, _ = compute(pool, shifts={a: int(rng.integers(10, nd[a] - 10)) for a in SEGS})
@@ -514,9 +518,26 @@ def fakes(n):
             for i, p in enumerate(pk.values()):
                 _, a, b, h, s2 = score(Q, p)
                 A[z, i] = a, b, h, s2, verdict(a, b, h, s2) == "★（仮）"
+            i = 0
+            for K in S.KS:
+                for g, p in cross(Q, Q[:, 2], gr, K).items():
+                    assert ck[i] == (g, K)
+                    _, a, b, h, s2 = score(Q, p)
+                    C[z, i] = a, b, h, s2, verdict(a, b, h, s2) == "★（仮）"
+                    i += 1
             if z % 25 == 0:
                 print(z, f"{time.time() - t0:.0f}秒", flush=True)
     np.save(os.path.join(GOLD, "fakes.npy"), A)
+    np.save(os.path.join(GOLD, "fakes_cross.npy"), C)
+    xc, rows = pd.read_csv(os.path.join(OUT, "cross.csv")), []
+    for i, (g, K) in enumerate(ck):
+        v, r = C[:, i, 0], xc[(xc["なかま"] == g) & (xc["選ぶ数"] == K)].iloc[0]
+        rows.append(dict(なかま=g, 選ぶ数=K, 回数=n, 真ん中=S.r4(np.median(v), 2), 上から5パーセント=S.r4(np.quantile(v, 0.95), 2), 一番上=S.r4(v.max(), 2), 星になった割合=S.r4(100 * C[:, i, 4].mean(), 1),
+                         本物=r["安定度_21か月"], 本物以上の割合=S.r4(100 * (v >= r["安定度_21か月"]).mean(), 1)))
+    S.writer("fakes_cross.csv", rows)
+    st = C[:, :, 4].sum(1)
+    print("片方の年で選ぶ形：でたらめ1回あたりの★の数 平均", round(float(st.mean()), 2), "95%点", float(np.quantile(st, 0.95)), "一番多い", int(st.max()), "　本物", int((xc["判定"] == "★（仮）").sum()),
+          "　75行で一番高い安定度の95%点", round(float(np.quantile(C[:, :, 0].max(1), 0.95)), 2), "本物の一番上", xc["安定度_21か月"].max())
     tb = pd.read_csv(os.path.join(OUT, "table.csv"))
     rows = []
     for i, (g, K) in enumerate(pk):
@@ -617,6 +638,51 @@ def quotes():
     S.writer("quotes.csv", rows + det)
     for r in rows + det:
         print(r)
+
+
+def rebg():
+    """後から足した確かめ：第2部の「荒れた時の逆張り（REB）」と同じ形を金に当てる。RSI（14本）20/80 の逆向き、次の分に入り60分後に出る。
+    2025年は、入る時と出る時の本当の売値・買値でも数える（入るのは1秒・10秒・60秒後）"""
+    t = np.concatenate([np.load(q) for q in sorted(glob.glob(os.path.join(GOLD, "spot", "*_t.npy")))])
+    pr = np.concatenate([np.load(q) for q in sorted(glob.glob(os.path.join(GOLD, "spot", "*_p.npy")))])
+    xs = {a: gbase(axis(a)) for a in SEGS}
+    det = []
+    for tf in (5, 1):
+        for a, x in xs.items():
+            k, d = next((k, d) for q, k, d, _ in gsignals("RSI", tf, x) if q == "14本20/80")
+            for u0 in (0.0, 0.0006, 0.0009, 0.0012, 0.0015, 0.002, 0.0025):
+                free = 0
+                for q, s in zip(k.tolist(), (-d).tolist()):
+                    i = q + 1
+                    if i < free or i + 61 >= len(x["can"]) or not x["can"][i] or x["u"][q] < u0 or x["mon"][q] not in TM:
+                        continue
+                    free = i + 60
+                    r = dict(足=tf, 絞り=100 * u0, 期間=a, 月=int(x["mon"][q]), 日=int(x["real"][i]) // DAY, 向き=int(s), u=x["u"][q], w=x["w"][i], g=s * (x["o"][i + 60] / x["o"][i] - 1))
+                    if a == "XAU25":
+                        for dl in (1, 10, 60):
+                            j = np.searchsorted(t, [int(x["real"][i]) * 60000 + dl * 1000, int(x["real"][i + 60]) * 60000 + dl * 1000])
+                            ask, bid = pr[j, 0] * 0.001, pr[j, 1] * 0.001
+                            en, ex = (ask[0], bid[1]) if s > 0 else (bid[0], ask[1])
+                            r[f"本当_{dl}秒"] = s * (ex / en - 1)
+                            r[f"差_{dl}秒"] = float(((ask - bid) / bid).mean())
+                    det.append(r)
+    A = pd.DataFrame(det)
+    tt = lambda v, day: (lambda e: v.mean() / (np.sqrt((e ** 2).sum()) / len(v)))(np.bincount(np.unique(day, return_inverse=True)[1], v - v.mean())) if len(v) > 2 else np.nan      # noqa: E731
+    rows = []
+    for (tf, u0), z in A.groupby(["足", "絞り"], sort=False):
+        for nm, q in (("2年まとめて", z), ("2025年", z[z["期間"] == "XAU25"]), ("2026年", z[z["期間"] == "XAU26"]), ("買いだけ", z[z["向き"] > 0]), ("売りだけ", z[z["向き"] < 0])):
+            ms = TM if nm not in ("2025年", "2026年") else (T25 if nm == "2025年" else T26)
+            m = np.bincount(q["月"], (q.g - COSTG) * q.w, NM)[ms]
+            r = dict(足=f"{tf}分", 値幅の下限パーセント=S.r4(u0), 期間=nm, 回数=len(q), 日数=q["日"].nunique(), 一回の動き_費用の前パーセント=S.r4(100 * q.g.mean()), t値=S.r4(tt(q.g.to_numpy(), q["日"].to_numpy()), 2),
+                     費用を引いた後パーセント=S.r4(100 * (q.g.mean() - COSTG)), 勝率=S.r4(100 * (q.g > COSTG).mean(), 1), 安定度=S.r4(S.stab(m), 2), 動き割る値幅=S.r4(q.g.sum() / q.u.sum(), 2),
+                     **{f"本当の売値買値_{dl}秒後パーセント": "" for dl in (1, 10, 60)}, その時の買値引く売値パーセント="")
+            if nm == "2025年":
+                for dl in (1, 10, 60):
+                    r[f"本当の売値買値_{dl}秒後パーセント"] = S.r4(100 * q[f"本当_{dl}秒"].mean())
+                r["その時の買値引く売値パーセント"] = S.r4(100 * q["差_1秒"].mean())
+            rows.append(r)
+    S.writer("reb_gold.csv", rows)
+    print(pd.DataFrame(rows).to_string())
 
 
 # ---------------------------------------------------------------- 確かめ
@@ -829,4 +895,4 @@ if __name__ == "__main__":
     if cmd == "fakes":
         fakes(int(sys.argv[4]))
     else:
-        {"picks": picks, "lines": lines, "check": check, "run": run, "quotes": quotes}[cmd]()
+        {"picks": picks, "lines": lines, "check": check, "run": run, "quotes": quotes, "rebg": rebg}[cmd]()
