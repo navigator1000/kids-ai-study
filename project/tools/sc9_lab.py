@@ -356,7 +356,7 @@ def more():
         cut = ~day.isin(d.index[:5]).to_numpy()
         mae = [100 * (XS[r.a]["l"][int(r.i) + 1:int(r.i + r.H) + 1].min() / (XS[r.a]["o"][int(r.s)] * (1 - ENT[int(r.j)][0] * r.u)) - 1) if r.H > 1 else 0.0 for r in T.itertuples()]
         rows.append(dict(形=fname(*f), 安定度=r4(S.stab(x), 2), 取引=len(T), 年の回数_全部の設定で=r4(len(T) / 7.92, 0), 約定した日=len(d), 一回パーセント=r4(n.mean(), 2), 勝率=r4(100 * (n > 0).mean(), 0), 一番の負けパーセント=r4(n.min(), 1), 途中の含み損の最大パーセント=r4(min(mae), 1), 平均で持った時間=r4(T.H.mean() / 60, 1), 上位5日の割合=r4(100 * d.iloc[:5].sum() / d.sum(), 0), 上位5日を除いた安定度=r4(S.stab(np.bincount(T.m[cut].to_numpy() - S.M1, ((T.g - T.c) * T.w * T.q)[cut], 95)), 2)))
-        yr.append(dict(形=fname(*f), **{f"{2019 + y}年": r4(0.5 * x[12 * y:12 * y + 12].sum(), 2) for y in range(8)}))
+        yr.append(dict(形=fname(*f), **{f"{2019 + y}年": r4(0.5 * x[12 * y:12 * y + 12].sum(), 4) for y in range(8)}))
         z = {f"費用{m}倍": S.stab(ser(T, m)) for m in (3, 5, 10)}
         z |= {f"置くのが{d_}分遅れ": S.stab(ser(allt(pk, f[0], dl=d_))) for d_ in (5, 15, 30, 60)}
         z |= {f"指値より{100 * t:g}%下まで来ないと約定しない": S.stab(ser(allt(pk, f[0], thr=t))) for t in (0.001, 0.002, 0.005)}

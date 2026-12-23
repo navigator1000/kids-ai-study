@@ -9,6 +9,7 @@
   python3 -I -W ignore project/tools/sc10_lab.py <暗号> <金> <時間足> <1分足> fair    後から足した確かめ：4つの形を、同じ720通りで比べる（fair.csv・fair_pairs.csv）
   python3 -I -W ignore project/tools/sc10_lab.py <暗号> <金> <時間足> <1分足> more    後から足した確かめ：取引の中身・費用と遅れ・昔の BTC と ETH・12月・円・オススメの形との組み合わせ（more_*.csv）
   python3 -I -W ignore project/tools/sc10_lab.py <暗号> <金> <時間足> <1分足> use     後から足した確かめ：第8部の形・RSI の買いだけ・買いだけ＋線を、回した時の数字で並べる（use.csv）
+  python3 -I -W ignore project/tools/sc10_lab.py <暗号> <金> <時間足> <1分足> stop    後から足した確かめ：本番の形に、事故よけの損切りを置いた時（stop.csv）
   python3 -I -W ignore project/tools/sc10_lab.py <暗号> <金> <時間足> <1分足> path    後から足した確かめ：入りから出るまでの値段をコインベースに替える（path.csv）
 
 合図は第1部（sc_lab.py）の26なかま。線に触れて入るなかまも含めて、合図が確定した次の1分の始値で入る（線ちょうどの約定は使わない）。
@@ -571,7 +572,7 @@ def run():
     S.writer("lines.csv", [dict(合格の線=a, 結果=b, 判定="○" if c else "×") for a, b, c in ln])
     for q in ln:
         print("○" if q[2] else "×", *q[:2])
-    S.writer("years.csv", [dict(形=n, 安定度=r4(S.stab(v), 2), **{f"{2019 + y}年": r4(0.5 * v[12 * y:12 * y + 12].sum(), 2) for y in range(8)}) for n, v in (B | {"決まり選びも過去だけ": xm}).items()])
+    S.writer("years.csv", [dict(形=n, 安定度=r4(S.stab(v), 2), **{f"{2019 + y}年": r4(0.5 * v[12 * y:12 * y + 12].sum(), 4) for y in range(8)}) for n, v in (B | {"決まり選びも過去だけ": xm}).items()])
     S.writer("meta.csv", how)
     S.writer("picks.csv", [dict(年=2019 + y, 引き金=p, 順位=n + 1, 設定=sname(p, j), 出口=M8.xname(EY[y])) for p, k in zip(("RSI", "線"), pk) for y, js in enumerate(k) for n, j in enumerate(js)])
     np.savez(os.path.join(TMP, "main.npz"), x=x, reb=reb, xm=xm, F=F[:, FORM.index(MAIN)], dec=dr, rbuy=B["RSI（買いだけ）"], lbuy=B["線まで落ちたら買い"])
@@ -811,6 +812,25 @@ def use():
     print(pd.DataFrame(rows).T.to_string(header=False))
 
 
+def stop():
+    """事故よけの損切り（値幅の何倍に置くか）。設定の選び方は同じ。12月は2026年の設定のまま"""
+    S.OUT = OUT
+    TB, F = ready()
+    pk, base, xd, rows = F[MAIN][1], list(EY), decx("BTC"), []
+    for sl in (0, 5, 8, 12, 16, 20, 30):
+        EY[:] = [(e[0], sl or e[1], *e[2:]) for e in base]
+        t = years(pk)
+        v, g = mon(t), 100 * (t.g - t.c)
+        u = trades(xd, (np.array(pk[0][-1], int), np.array(pk[1][-1], int)), EY[-1])
+        u = u[u.i >= xd["i0"]]
+        d = float(((u.g - u.c) * u.w * u.q).sum())
+        rows.append(dict(損切り=f"値幅の{sl}倍" if sl else "置かない", 安定度=r4(S.stab(v), 2), 前半=r4(S.stab(v[24:60]), 2), 後半=r4(S.stab(v[60:]), 2), 一回パーセント=r4(g.mean(), 2), 一番の負けパーセント=r4(g.min(), 1), 損切りになった割合=r4(100 * (np.abs(t.g + sl * t.u) < 0.002).mean(), 1) if sl else 0.0, 損切りまでの距離の真ん中パーセント=r4(100 * sl * t.u.median(), 1),
+                         十二月のR=r4(d, 2), 十二月の円=int(round(((u.g - u.c) * 0.01 * xd["o"][u.i.to_numpy()] * M8.M7.FX).sum(), -2)), 十二月も入れた=r4(S.stab(np.r_[v, d]), 2)))
+    EY[:] = base
+    S.writer("stop.csv", rows)
+    print(pd.DataFrame(rows).to_string())
+
+
 def path():
     """合図は Binance のまま、入りから出るまでの値段だけをコインベースに替える（BTC・上位3個）"""
     import requests
@@ -1046,4 +1066,4 @@ def check2():
 
 
 if __name__ == "__main__":
-    dict(coins=coins, buys=buys, check=check, check2=check2, run=run, fair=fair, more=more, use=use, path=path)[sys.argv[5]]()
+    dict(coins=coins, buys=buys, check=check, check2=check2, run=run, fair=fair, more=more, use=use, stop=stop, path=path)[sys.argv[5]]()

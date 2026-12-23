@@ -16,7 +16,8 @@
   research/scalping3/dash_goldreb.json   荒れた時の逆張りを金に当てた時の1回の平均（scalping3/reb_gold.csv の5分足・値幅0.12%以上、まだ見ていなかった2019〜2024年は reb_gold/main.csv）
   research/reb_exit/dash_reb2.json       荒れた時の逆張りの出口を選び直した9つの形（reb_exit/wf.csv・shift.csv・dec_main.csv・deep_costs.csv・mix.csv）
   research/dip_limit/dash_dip.json       荒れた日の朝9時・夜9時に下へ買い指値を置く9つの形（dip_limit/forms.csv・more_dec.csv・more_stress.csv・mix.csv）
-  research/dip_limit/dash_wildyears.json 上の2つの形の、年ごとの損益（reb_exit/deep_years.csv・dip_limit/more_years.csv と、それぞれの2026年12月）
+  research/wild_all/dash_fall.json       BTC が荒れた日の急落買いと、比べた形（wild_all/main.csv・fair.csv・more_*.csv・use.csv・stop.csv。前の形は reb_exit/wf.csv）
+  research/dip_limit/dash_wildyears.json 急落買いと買い指値の、年ごとの損益（wild_all/years.csv・dip_limit/more_years.csv と、それぞれの2026年12月）
 """
 import json
 import os
@@ -231,10 +232,33 @@ def wild():
     assert (F["費用2倍"] >= 0).all() and (F["安定度_2019年から"] >= 0.5).all()
     save(rows, "dip_limit", "dash_dip.json")
 
-    A, B = rd("reb_exit", "deep_years.csv").set_index("形").loc["REB2-BTC-3"], rd("dip_limit", "more_years.csv").set_index("形").loc["DIP-BE-3"]
-    rows = [{"key": str(y), "年": f"{y}年", "注": "11月まで" if y == 2026 else "", "逆張り": r2(A[f"{y}年"]), "指値": r2(B[f"{y}年"])} for y in range(2019, 2027)]
-    rows.append({"key": "2026-12", "年": "2026年12月", "注": "見つけた後", "逆張り": r2(0.5 * D.loc["BTC・上位3個", "十二月のR"] * (1 + 1e-9)), "指値": r2(0.5 * E.loc["DIP-BE-3", "R"] * (1 + 1e-9))})      # 1R＝資金の0.5%。四捨五入が切り捨てにならないように
+    A, B = rd("wild_all", "years.csv").set_index("形").loc["RSI（買いだけ）＋線"], rd("dip_limit", "more_years.csv").set_index("形").loc["DIP-BE-3"]
+    rows = [{"key": str(y), "年": f"{y}年", "注": "11月まで" if y == 2026 else "", "急落買い": r2(A[f"{y}年"], 4), "指値": r2(B[f"{y}年"], 4)} for y in range(2019, 2027)]
+    rows.append({"key": "2026-12", "年": "2026年12月", "注": "見つけた後", "急落買い": r2(0.5 * rd("wild_all", "more_dec.csv").set_index("形").loc["RL-BTC-3", "十二月のR"] * (1 + 1e-9)), "指値": r2(0.5 * E.loc["DIP-BE-3", "R"] * (1 + 1e-9))})      # 1R＝資金の0.5%。四捨五入が切り捨てにならないように
     save(rows, "dip_limit", "dash_wildyears.json")
+
+
+def fall():
+    w = lambda f, k: rd("wild_all", f + ".csv").set_index(k)                              # noqa: E731
+    M, D, C, U, T, X = w("main", "形"), w("more_dec", "形"), w("more_cost", "条件"), w("use", "形"), w("stop", "損切り"), rd("wild_all", "more_mix.csv")
+    F = rd("wild_all", "fair.csv").set_index(["形", "上位"])
+    old = rd("reb_exit", "wf.csv").set_index("形").loc["REB2-BTC-3"]
+    assert (rd("wild_all", "lines.csv")["判定"] == "○").all() and len(rd("wild_all", "lines.csv")) == 9
+    L = [("RL-BTC-3", "BTC、RSI＋線、上位3個", "RL-BTC-3・先に決めた本命", ("RSI の買いだけ＋線", 3)), ("RL-BTC-10", "BTC、RSI＋線、上位10個", "RL-BTC-10", ("RSI の買いだけ＋線", 10)),
+         ("RBUY-BTC-3", "BTC、RSI だけ、上位3個", "RBUY-BTC-3", ("RSI の買いだけ", 3)), ("LBUY-BTC-3", "BTC、線だけ、上位3個", "LBUY-BTC-3", ("線だけ", 3)),
+         ("RL-BE-3", "BTC と ETH、RSI＋線、上位3個", "RL-BE-3", None), ("RL-ETH-3", "ETH、RSI＋線、上位3個", "RL-ETH-3", None), ("REB2-BTC-3", "前の形（BTC、RSI で売りもやる）", "REB2-BTC-3・今回と入れ替え", ("第8部の形（売りもやる）", 3))]
+    rows = []
+    for k, n, sub, z in L:
+        r = old if k == "REB2-BTC-3" else M.loc[k]
+        mid, late = (r2(F.loc[z, "真ん中"]), r2(F.loc[z, "五分遅れ"])) if z else (None, None)
+        y = why(r, NAMES) or ("数え方を変えた時の2019年から" if mid is not None and mid < 1 else "") or ("" if k in ("RL-BTC-3", "REB2-BTC-3") else "本命ではない（参考）")
+        rows.append({"key": k, "名前": n, "注": sub, "判定": "△" if y else "★", "安定度": r2(r["安定度_2019年から"]), "真ん中": mid, "遅れの真ん中": late, "前の期間": r2(r["前半_2021から23"]), "後の期間": r2(r["後半_2024から26"]), "費用2倍": r2(r["費用2倍"]), "届かなかった線": y})
+    rows.sort(key=lambda r: -r["安定度"])
+    d, u, x = D.loc["RL-BTC-3"], U.loc["RSI の買いだけ＋線"], X[X["足す量"] == 2].set_index("回し方")["見込みの安定度"]
+    rows[0].update({"十二月も入れた": r2(d["十二月も足して"]), "十二月の回数": int(d["取引"]), "十二月の勝ち": int(d["勝ち"]), "十二月の円": int(d["円"]), "費用5倍": r2(C.loc["費用5倍", "安定度"]), "足す前の見込み": r2(X["見込みの安定度"].iloc[0]), "足した見込み": r2(x["＋RL-BTC-3"]),
+                    "一年の取引": int(u["一年の取引"]), "一年の円": int(u["一年の円_2023年から"]), "含み損の最大": r2(-u["含み損の最大パーセント"], 1), "近い損切り": r2(T.loc["値幅の5倍", "安定度"]), "遠い損切り": r2(T.loc["値幅の20倍", "安定度"])})
+    assert rows[0]["key"] == "RL-BTC-3" and [r["key"] for r in rows if r["判定"] == "★"] == ["RL-BTC-3", "REB2-BTC-3"]
+    save(rows, "wild_all", "dash_fall.json")
 
 
 if __name__ == "__main__":
@@ -246,3 +270,4 @@ if __name__ == "__main__":
     rebmix()
     gold()
     wild()
+    fall()
