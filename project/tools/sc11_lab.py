@@ -8,6 +8,7 @@
   python3 -I -W ignore project/tools/sc11_lab.py <暗号> <金> <時間足> <1分足> run   <指数> [市場]   本番
   python3 -I -W ignore project/tools/sc11_lab.py <暗号> <金> <時間足> <1分足> ask   <指数> [市場]   後から足した確かめ：その時の本当の買値と売値で数え直す（<指数>/a に買値の1分足）
   python3 -I -W ignore project/tools/sc11_lab.py <暗号> <金> <時間足> <1分足> mix   <指数> [市場]   後から足した確かめ：オススメの形・BTC の急落買い・指数の押し目買いと一緒に回した時、0.1ロットの円、2026年12月
+  python3 -I -W ignore project/tools/sc11_lab.py <暗号> <金> <時間足> <1分足> three <指数>          第13部の判定：3つの指数を同じ大きさ（1R）で一緒に回した時（3つの run の後で。index_fall/three/ に書く）
 
 決まり：5分足の RSI(14) が25を割った最初の足で、次の1分の始値で買う。直近4時間の「5分間の値幅」の平均が値段の0.25%以上の時だけ。
 出口は「値幅の3倍で利確」「5分足の RSI が50に戻る」「4時間」「市場が閉まる」のうち、いちばん早いもの。損切りなし。買いだけ。
@@ -377,7 +378,7 @@ def run():
     A, A2 = three(v), three(v2)
     mm = mon(P[:, 0])
     F = []
-    for _ in range(200):
+    for _ in range(2000):                             # 200組だと95%点が±0.06ぶれるので、第13部の前に増やした
         i = rng.integers(0, len(P), len(q))
         F.append(S.stab(np.bincount(np.clip(mm[i], -1, 95) + 1, (P[i, 1] - COST) * P[i, 2], 97)[1:96]))
     f95 = float(np.quantile(F, 0.95))
@@ -434,6 +435,71 @@ def ask():
     S.writer("ask.csv", out)
 
 
+def three_markets():
+    """第13部の判定（計画書 index_fall2.md）。3つとも4本の線を通り、合わせた月ごとの R が★の線を全部満たした時だけ★（仮）"""
+    ALL = ("NAS100", "SP500", "JPN225")
+    here = os.path.join(HERE, "..", "research")
+    L = {a: pd.read_csv(os.path.join(OUT, "" if a == "NAS100" else a, "lines.csv")) for a in ALL}
+    ok = {a: bool((L[a]["判定"] == "○").all()) and len(L[a]) == 4 for a in ALL}
+    Q, V, V2, V3, P = {}, {}, {}, {}, {}
+    mo = lambda q, c, k: np.bincount((m := mon(q.t))[(b := (m >= 0) & (m < 95))], ((q.g - k * c) * q.w)[b], 95)      # noqa: E731
+    for a in ALL:
+        g, c = MK[a]
+        _, _, X = load(a, g)
+        q = trades(X, gate=g)
+        T = pd.read_csv(os.path.join(OUT, "" if a == "NAS100" else a, "trades.csv"))
+        assert len(q) == len(T) and np.allclose(100 * q.g, T["値動きパーセント"], atol=6e-5), a          # run と同じ取引か
+        Q[a], V[a], V2[a], V3[a], P[a] = q, mo(q, c, 1), mo(q, c, 2), mo(q, c, 3), pool(X, gate=g)
+        print(a, "4本の線", "全部通過" if ok[a] else "不通過", "　", len(q), "回")
+    rng, rows = np.random.default_rng(20261224), []
+    for nm, use in [("3つ一緒", ALL), ("ナスダック100と S&P500", ALL[:2]), ("ナスダック100と日経225", (ALL[0], ALL[2])), ("ナスダック100だけ", ALL[:1]), ("S&P500 だけ", ALL[1:2]), ("日経225だけ", ALL[2:])]:
+        v, v2, v3 = (sum(z[a] for a in use) for z in (V, V2, V3))
+        F = []
+        for _ in range(2000):                         # 荒れた時のでたらめな買い：市場ごとに同じ回数
+            x = np.zeros(95)
+            for a in use:
+                p = P[a][rng.integers(0, len(P[a]), len(Q[a]))]
+                x += np.bincount(np.clip(mon(p[:, 0]), -1, 95) + 1, (p[:, 1] - MK[a][1]) * p[:, 2], 97)[1:96]
+            F.append(S.stab(x))
+        f95 = float(np.quantile(F, 0.95))
+        raw = [S.stab(v), S.stab(v[24:60]), S.stab(v[60:]), S.stab(v2)]                          # 判定は丸める前の数字で
+        star = all(ok[a] for a in use) and raw[0] >= 1 and min(raw[1:]) >= 0.5 and raw[0] > f95
+        z = pd.concat([Q[a].assign(n=(Q[a].g - MK[a][1]), m=a) for a in use])
+        r, t = G.tday((z.n * z.w).to_numpy(), z.t.to_numpy() // DAY)
+        rows.append(dict(形=nm, 回数=len(z), 一回のR=r4(r, 4), 日ごとのt値=r4(t, 2), 二〇一九年から=r4(raw[0], 2), 丸める前=r4(raw[0], 4), 二〇二一から二三年=r4(raw[1], 2), 二〇二四から二六年=r4(raw[2], 2), 費用2倍=r4(raw[3], 2), 費用3倍=r4(S.stab(v3), 2), でたらめの95点=r4(f95, 2),
+                         一年パーセント=r4(6 * v.mean(), 2), 落ち込みパーセント=r4(0.5 * M8.R.maxdd(v), 2), 動きのあった月=int((v != 0).sum()), 判定="★（仮）" if star else "△" if raw[0] >= 0.5 and raw[3] >= 0 else "×", 使い道="判定" if len(use) == 3 else "参考"))
+    S.OUT = os.path.join(OUT, "three")
+    os.makedirs(S.OUT, exist_ok=True)
+    S.writer("rank.csv", rows)
+    print(pd.DataFrame(rows).to_string(index=False))
+    # 同じ日に入った割合と、月ごとの相関
+    D = {a: set((Q[a].t // DAY).tolist()) for a in ALL}
+    rows = []
+    for a, b in ((ALL[0], ALL[1]), (ALL[0], ALL[2]), (ALL[1], ALL[2])):
+        rows.append(dict(組=f"{a}・{b}", 同じ日=len(D[a] & D[b]), 日数の少ない方=min(len(D[a]), len(D[b])), 月ごとの相関=r4(np.corrcoef(V[a], V[b])[0, 1], 2)))
+    print("どれかに入った日", len(set.union(*D.values())), "　2つ以上に入った日", sum(sum(x in D[a] for a in ALL) >= 2 for x in set.union(*D.values())))
+    S.writer("overlap.csv", rows)
+    print(pd.DataFrame(rows).to_string(index=False))
+    Y = [dict(年=f"{y}年", **{a: int((year(Q[a].t) == y).sum()) for a in ALL}, **{a + "_R": r4(float(((Q[a].g - MK[a][1]) * Q[a].w)[year(Q[a].t) == y].sum()), 3) for a in ALL}) for y in range(2017, 2027)]
+    S.writer("years.csv", Y)
+    print(pd.DataFrame(Y).to_string(index=False))
+    # オススメの形・BTC の急落買い・S&P500 の押し目買い（本当のスワップで数えた月ごとの R）と一緒に回した時
+    T = pd.read_csv(os.path.join(here, "wild_all", "trades.csv"))
+    m = (pd.to_datetime(T["入った時刻_UTC"]).dt.year - 2019) * 12 + pd.to_datetime(T["入った時刻_UTC"]).dt.month - 1
+    b = (m >= 0) & (m < 95)
+    rl = np.bincount(m[b], ((T["値動きパーセント"] / 100 - 0.000535) * T["量"] / 6)[b], 95)
+    dip = pd.read_csv(os.path.join(here, "index_dip", "vantage", "monthly.csv"))["B：S&P500だけ"].to_numpy()
+    O, rows, K = M8.R.Data(), [], M8.R.LAM
+    base = np.array([S.stab(a) for a in O.A.values()])
+    v = sum(V.values())
+    for nm, x in (("なし", 0 * v), ("3つの指数の急落買い（1回0.5%）", K * v), ("3つの指数の急落買い（1回1%）", 2 * K * v), ("S&P500 と日経225だけ（1回0.5%）", K * (V["SP500"] + V["JPN225"])), ("BTC の急落買い（1回1%を6つに分ける）", 2 * K * rl), ("BTC ＋3つの指数の急落買い", 2 * K * rl + K * v),
+                  ("S&P500 の押し目買い（1回0.5%）", K * dip), ("S&P500 の押し目買い＋BTC ＋3つの指数の急落買い", K * dip + 2 * K * rl + K * v)):
+        o = M8.R.outlook(O, {k: x for k in range(1, 13)})
+        rows.append(dict(足すもの=nm, 見込みの安定度=r4(o[0], 2), 二〇二一から二三年=r4(o[1], 2), 二〇二四から二六年=r4(o[2], 2), 一年パーセント=r4(o[3], 1), 月ごとの落ち込みパーセント=r4(o[4], 1), 上がった通り=int((np.array([S.stab(a + x) for a in O.A.values()]) > base).sum())))
+    S.writer("mix.csv", rows)
+    print(pd.DataFrame(rows).to_string(index=False))
+
+
 def mix():
     H, d, X = load(NAME)
     q = trades(X)
@@ -487,4 +553,4 @@ def mix():
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    dict(days=days, check=check, count=count, run=run, ask=ask, mix=mix)[sys.argv[5]]()
+    dict(days=days, check=check, count=count, run=run, ask=ask, mix=mix, three=three_markets)[sys.argv[5]]()

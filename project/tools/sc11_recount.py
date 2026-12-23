@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""第11部（ナスダック100の5分足の急落買い）の取引の数え直し。計画書の決まりだけから、道具の部品を使わずに別に書いた。
+"""第11部・第13部（株価指数の5分足の急落買い）の取引の数え直し。計画書の決まりだけから、道具の部品を使わずに別に書いた。
 
-使い方：python3 -I project/tools/sc11_recount.py <指数> <1分足を取る日の一覧> <trades.csv>
+使い方：python3 -I project/tools/sc11_recount.py <指数> <1分足を取る日の一覧> <trades.csv> [銘柄 荒れの線 往復の費用]
+後ろの3つを省くとナスダック100（USATECHIDXUSD 0.0025 0.0002）。S&P500 は USA500IDXUSD 0.0016 0.0002、日経225は JPNIDXJPY 0.0030 0.0004
 """
 import csv
 import datetime as dt
@@ -12,7 +13,7 @@ import struct
 import sys
 
 IDX, LIST, TR = sys.argv[1:4]
-SYM = "USATECHIDXUSD"
+SYM, LINE, FEE = (sys.argv[4], float(sys.argv[5]), float(sys.argv[6])) if len(sys.argv) > 6 else ("USATECHIDXUSD", 0.0025, 0.0002)
 
 
 def read(f):
@@ -98,7 +99,7 @@ for run in runs:
         d = d - dt.timedelta(days=2) if d and d.weekday() == 6 else d
         if d not in atr:                                 # 祝日などで日足がない日は入らない
             continue
-        if i < 500 or i < free or i + 61 >= n or u[k] < 0.0025 or not (K[i] and K[k]) or T[i + 60] - T[k] != 61:
+        if i < 500 or i < free or i + 61 >= n or u[k] < LINE or not (K[i] and K[k]) or T[i + 60] - T[k] != 61:
             continue
         e, t = O[i], i
         while True:
@@ -119,5 +120,5 @@ A = [(dt.datetime.fromisoformat(q["入った時_UTC"]), float(q["値動きパー
 B = {q[0]: q for q in out}
 both = [(a, B[a[0]]) for a in A if a[0] in B]
 print("道具", len(A), "回　数え直し", len(out), "回　両方", len(both), "回　値動き・値幅・量・持った分が同じ", sum(abs(a[1] - b[1]) < 2e-4 and abs(a[2] - b[2]) < 2e-4 and abs(a[3] - b[3]) < 2e-3 and a[4] == b[4] for a, b in both), "回")
-R = [(b[1] / 100 - 0.0002) * b[3] for b in out]
-print("数え直しの1回の平均", round(sum(b[1] for b in out) / len(out) - 0.02, 3), "%　", round(sum(R) / len(R), 4), "R")
+R = [(b[1] / 100 - FEE) * b[3] for b in out]
+print("数え直しの1回の平均", round(sum(b[1] for b in out) / len(out) - 100 * FEE, 3), "%　", round(sum(R) / len(R), 4), "R")
