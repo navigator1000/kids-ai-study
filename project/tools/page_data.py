@@ -18,7 +18,7 @@
   research/dip_limit/dash_dip.json       荒れた日の朝9時・夜9時に下へ買い指値を置く9つの形（dip_limit/forms.csv・more_dec.csv・more_stress.csv・mix.csv）
   research/wild_all/dash_fall.json       BTC が荒れた日の急落買いと、比べた形（wild_all/main.csv・fair.csv・more_*.csv・use.csv・stop.csv。前の形は reb_exit/wf.csv）
   research/dip_limit/dash_wildyears.json 急落買いと買い指値の、年ごとの損益（wild_all/years.csv・dip_limit/more_years.csv と、それぞれの2026年12月）
-  research/index_dip/dash_index.json     株価指数の押し目買いの7つの形と、ナスダック100の急落買い（index_dip/vantage/ の real.csv・two.csv・use.csv・real_yen.csv と、index_fall/ の main.csv・ask.csv・rank.csv・more.csv・mix.csv）
+  research/index_dip/dash_index.json     株価指数の押し目買いの7つの形と、ナスダック100の急落買い（index_dip/vantage/ の real.csv・two.csv・use.csv・real_yen.csv、dip_combo/ の old.csv・old_years.csv・old_mix.csv と、index_fall/ の main.csv・ask.csv・rank.csv・more.csv・mix.csv）
   research/index_dip/dash_indexmix.json  オススメの形に株価指数の押し目買いを足した時の見込み（index_dip/vantage/mix.csv・mix_dd.csv）
   research/index_dip/dash_indexyears.json 上の2つの年ごとの損益（index_dip/vantage/years.csv・december.csv と index_fall/trades.csv）
 """
@@ -287,6 +287,11 @@ def index():
     assert q["B"]["安定度"] == 0.997 and len(rows) == 7
     q["B"].update({"スワップなし": r2(U.loc["スワップなし", "二〇一九年から"]), "一日おくれ": r2(U.loc["1日おくれ", "二〇一九年から"]), "一年": r2(R["一年パーセント"][0], 1), "落ち込み": r2(R["落ち込みパーセント"][0], 1)})
     q["B-SP"]["半パーセントの円"] = int(round(R["一年パーセント"][1] * 9750, -3))      # 97.5万円で1回0.5%の時
+    O, Y0 = rd("dip_combo", "old.csv"), rd("dip_combo", "old_years.csv").set_index("年")      # 1990年からの S&P500（第14部）
+    k = "荒れ具合で決める（1回0.5%）"
+    O = O[(O["決まり"] == "B") & (O["量"] == k) & (O["スワップ"] == "年7.9%")].set_index("期間")
+    W = rd("dip_combo", "old_mix.csv").set_index("量").loc[k]
+    q["B-SP"].update({"二〇一八年": r2(Y0.loc[2018, "B・" + k], 1), "三十七年の円": int(round(O.loc["全部", "一年パーセント"] * 9750, -3)), "三十七年の見込み": r2(W["真ん中"]), "上がった時期": int(W["もとの形より上がった割合"])})
     for k, i in (("B-SP", "S&P500"), ("B-NAS", "ナスダック100")):
         y = Y.loc[i]
         q[k].update({"一年の円": int(round(y["一年の円"], -2)), "直近の円": int(round(y["二〇二三年から一年の円"], -2)), "落ち込みの円": int(round(y["含み損も入れた落ち込みの円"], -2)), "一番の負けの円": int(round(y["一番の負けの円"], -2))})

@@ -4,6 +4,8 @@
 使い方（<日足>・<指数> は ix_lab.py、<暗号>・<金>・<時間足>・<1分足> は rc_lab.py と同じ場所）
   python3 -I -W ignore project/tools/dc_lab.py <日足> <指数> check <暗号> <金> <時間足> <1分足>   道具の確かめ（新しい線の数字は出さない）
   python3 -I -W ignore project/tools/dc_lab.py <日足> <指数> run   <暗号> <金> <時間足> <1分足>   合格の線と、参考の表
+  python3 -I -W ignore project/tools/dc_lab.py <日足> <指数> old   <暗号> <金> <時間足> <1分足>   後から足した確かめ：1990年からの下げ相場（引けで売買）、1日で20%落ちた時
+  python3 -I -W ignore project/tools/dc_lab.py <日足> <指数> fake  <暗号> <金> <時間足> <1分足>   後から足した確かめ：でたらめを144通りの真ん中で比べる、落ち込みをそろえた時の利益
 """
 import os
 import sys
@@ -258,5 +260,79 @@ def run():
     writer("trades.csv", [{"買い": str(k.t0)[:10], "売り": str(k.t1)[:10], "値動きパーセント_費用とスワップの後": r4(100 * k.g, 3), "R": r4(k.g * k.w, 4), "日数": int(k.days)} for k in q.itertuples()])
 
 
+# ---------------------------------------------------------------- 後から足した確かめ（判定は変えない）
+def old():
+    """S&P500 だけ、1990年から引けで売買（朝9時の値段は2017年からしかない）。費用0.02%。値は、97.5万円の資金に対する%
+    量は3通り：荒れ具合で決める（1回0.5%）、いつも同じ（今の値段の0.25ロット＝資金の約3割）、荒れ具合で決めて上限0.3ロット"""
+    d = I.load("GSPC")
+    t, c = d.index, d.close.to_numpy()
+    y0, n = 1990, (2026 - 1990) * 12 + 11
+    one = float(I.full_hourly("GSPC").c.iloc[-1]) * I.YEN / 975_000              # 1ロットの大きさ（資金の何倍か、今の値段）
+    a = (d.close / I.atr(d)).to_numpy()
+    size = {"荒れ具合で決める（1回0.5%）": 0.005 * a, "いつも0.25ロット": np.where(np.isfinite(a), 0.25 * one, np.nan), "荒れ具合で決めて、上限0.3ロット": np.minimum(0.005 * a, 0.3 * one)}
+    rows, V = [], {}
+    for k in "BA":
+        tr = I.trades(d, k)
+        tr = tr[t[tr[:, 0]].year >= y0]
+        g = c[tr[:, 1]] / c[tr[:, 0]] - 1
+        for nm, w in size.items():
+            if k == "A" and "0.5%" not in nm:
+                continue
+            for sw in (0.079, 0.032):
+                v = V[k, nm, sw] = 100 * I.monthly(c, t.to_numpy(), tr, w[tr[:, 0]], swap=sw, y0=y0, nm=n)
+                yr = np.array([v[12 * q:12 * q + 12].sum() for q in range(37)])
+                for lb, y1, y2 in (("1990〜99年", 1990, 1999), ("2000〜08年", 2000, 2008), ("2009〜18年", 2009, 2018), ("2019〜26年", 2019, 2026), ("全部", 1990, 2026)):
+                    z = (t[tr[:, 0]].year >= y1) & (t[tr[:, 0]].year <= y2)
+                    x = v[12 * (y1 - y0):min(12 * (y2 + 1 - y0), n)]
+                    b = yr[y1 - y0:y2 + 1 - y0]
+                    rows.append(dict(決まり=k, 量=nm, スワップ=f"年{100 * sw:g}%", 期間=lb, 回数=int(z.sum()), 一回パーセント_費用の前=r4(100 * g[z].mean(), 3), 勝率=r4(100 * (g[z] > 0).mean(), 1), 安定度=r4(S.stab(x), 2), 一年パーセント=r4(12 * x.mean(), 2), 落ち込みパーセント=r4(I.maxdd(x), 2),
+                                     いちばん悪い年=int(y1 + b.argmin()), その年のパーセント=r4(b.min(), 2), マイナスの年=int((b < 0).sum()), 一番の負けパーセント=r4(100 * g[z].min(), 1)))
+    writer("old.csv", rows)
+    T = pd.DataFrame(rows)
+    print(T[(T.スワップ == "年7.9%") | (T.期間 == "2009〜18年")].drop(columns=["スワップ"]).assign(スワップ=T.スワップ).to_string(index=False))
+    writer("old_years.csv", [{"年": y0 + i, **{f"{k}・{nm}": r4(v[12 * i:12 * i + 12].sum(), 2) for (k, nm, sw), v in V.items() if sw == 0.079}} for i in range(37)])
+    # 2019年からの95か月を、過去の別の95か月に替えて、もとの形に足す（相関はほぼ0なので、月をそのまま並べる）
+    G["A"] = list(R.Data().A.values())
+    base, rows = med144(np.zeros(95)), []
+    more = {("B", "いつも0.1ロット", 0.079): 0.4 * V["B", "いつも0.25ロット", 0.079], ("B", "いつも0.2ロット", 0.079): 0.8 * V["B", "いつも0.25ロット", 0.079]}
+    for (k, nm, sw), v in {**V, **more}.items():
+        if sw == 0.079 and k == "B":
+            z = np.array([med144(v[q:q + 95]) for q in range(0, n - 95 + 1, 3)])
+            y = np.array([v[q:q + 95].mean() * 12 for q in range(0, n - 95 + 1, 3)])
+            rows.append(dict(量=nm, もとの形だけ=r4(base, 2), 二〇一九年からの95か月_引け=r4(z[-1], 2), 真ん中=r4(np.median(z), 2), 下から10パーセント=r4(np.quantile(z, 0.1), 2), いちばん低い=r4(z.min(), 2), いちばん低い始まり=f"{y0 + int(z.argmin()) * 3 // 12}年{int(z.argmin()) * 3 % 12 + 1}月", もとの形より上がった割合=r4(100 * (z > base).mean(), 0), 一年パーセントの真ん中=r4(np.median(y), 2), いちばん悪い年のパーセント=r4(min(v[12 * q:12 * q + 12].sum() for q in range(37)), 2)))
+    writer("old_mix.csv", rows)
+    print(pd.DataFrame(rows).to_string(index=False))
+    h, px = I.morning("GSPC")                          # 朝9時の値段で数えた2018年（今までの表に入っていない年）
+    tr = I.trades(d, "B")
+    m = I.shift(d, tr, h)
+    z = (m[:, 0] > 0) & (m[:, 1] < len(h)) & (d.index[tr[:, 0]] >= h[0])
+    m, u = m[z], a[tr[z][:, 0]]
+    g = px[m[:, 1]] / px[m[:, 0]] - 1 - I.COST - I.SWAP * (h[m[:, 1]] - h[m[:, 0]]).days.to_numpy() / 365
+    e = h[m[:, 0]].year == 2018
+    print(f"朝9時の値段で数えた2018年（値段がある{str(h[0])[:10]}から）：{int(e.sum())}回　{100 * 0.005 * (g * u)[e].sum():+.2f}%")
+    lot = 975_000 * 0.005 / (float(I.atr(d).iloc[-1]) * I.YEN)
+    print(f"1日で20%落ちた時：今の荒れ具合の{lot:.2f}ロットなら約{lot * one * 0.2 * 975_000:,.0f}円（97.5万円の{100 * lot * one * 0.2:.1f}%）。0.1ロットなら約{0.1 * one * 0.2 * 975_000:,.0f}円（{100 * 0.1 * one * 0.2:.1f}%）")
+
+
+def med144(b):
+    return float(np.median([S.stab(a + b) for a in G["A"]]))
+
+
+def ftask(seed):
+    rng, F = np.random.default_rng(seed), G["F"]
+    return [med144(L * F.months(F.draw(rng))) for _ in range(125)]
+
+
+def fake():
+    D = R.Data()
+    v, q = dip()
+    G.update(A=list(D.A.values()), F=Fake(q))
+    with get_context("fork").Pool(4) as p:
+        z = np.array([a for b in p.map(ftask, range(500, 508), chunksize=1) for a in b])
+    me = med144(L * v)
+    print(f"見込み（144通りの真ん中）で比べる：本物{me:.3f}、でたらめ1,000組の真ん中{np.median(z):.3f}・95%点{np.quantile(z, 0.95):.3f}・いちばん上{z.max():.3f}、本物以上は{int((z >= me).sum())}組")
+    writer("fake144.csv", [dict(本物=r4(me, 3), でたらめの真ん中=r4(np.median(z), 3), 九五点=r4(np.quantile(z, 0.95), 3), いちばん上=r4(z.max(), 3), 本物以上の組=int((z >= me).sum()), 組=len(z))])
+
+
 if __name__ == "__main__":
-    dict(check=check, run=run)[CMD]()
+    dict(check=check, run=run, old=old, fake=fake)[CMD]()
