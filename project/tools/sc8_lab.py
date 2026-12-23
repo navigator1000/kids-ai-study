@@ -11,6 +11,7 @@
   python3 -I -W ignore project/tools/sc8_lab.py <暗号> <金> <時間足> <1分足> old     確かめ4：2015〜2017年の BTC と ETH（old_*.csv）
   python3 -I -W ignore project/tools/sc8_lab.py <暗号> <金> <時間足> <1分足> cbpath  BTC の2つの形の、入りから出るまでの値段をコインベースに替える（cbpath.csv。後から足した確かめ）
   python3 -I -W ignore project/tools/sc8_lab.py <暗号> <金> <時間足> <1分足> use     BTC の使い方：手で回す時の遅れ・決まった1つの設定・荒れている時間（use_*.csv。後から足した確かめ）
+  python3 -I -W ignore project/tools/sc8_lab.py <暗号> <金> <時間足> <1分足> mix     オススメの形（RB2-BE-1）に BTC の2つの形を足す（mix.csv・use_mae.csv。後から足した確かめ）
   python3 -I -W ignore project/tools/sc8_lab.py <暗号> <金> <時間足> <1分足> asklist 金の買値の1分足を取る日の一覧（<1分足>/list_ask.txt。成績は出さない）
   python3 -I -W ignore project/tools/sc8_lab.py <暗号> <金> <時間足> <1分足> run     確かめ1：金の2019〜2024年
   python3 -I -W ignore project/tools/sc8_lab.py <暗号> <金> <時間足> <1分足> three   確かめ3：3つの市場で一緒に（wf と run の後）
@@ -622,6 +623,55 @@ def use():
     print(pd.DataFrame(rows).to_string())
 
 
+def allt(pk, ey, dl=0, awake=False):
+    """BTC の、毎年選んだ設定の取引を全部（q＝その年の1つ分の重み）"""
+    return pd.concat([tlist("BTC", int(j), ey[q], S.M1 + 12 * q, min(S.M1 + 12 * q + 12, S.NM), dl, awake).assign(q=1 / len(ks)) for q, ks in enumerate(pk) for j in ks], ignore_index=True)
+
+
+def mix():
+    """足す量 1＝BTC の1回が、オススメの形の1回と同じ大きさ（資金の0.5%）。上位3個なら1つの設定はその3分の1"""
+    S.OUT = OUT
+    ey, _ = exit_years()
+    wprep()
+    TB, D, rows, mae = {e: table(e) for e in set(ey)}, R.Data(), [], []
+    PK = {K: walk(TB, ey, "BTC", K)[2] for K in (3, 10)}
+    AP = [R.a_path(D, XW, h)[:2] for h in range(12)]
+    A0 = [R.dd24(R.curve(*p)) for p in AP]
+    for n, K, dl, aw in (("オススメの形だけ", 3, 0, False), ("＋BTC・上位3個", 3, 0, False), ("＋BTC・上位10個", 10, 0, False), ("＋BTC・上位3個（2分以内・7〜24時だけ）", 3, 2, True), ("＋BTC・上位10個（2分以内・7〜24時だけ）", 10, 2, True)):
+        T = allt(PK[K], ey, dl, aw)
+        x = np.bincount(T.m.to_numpy() - S.M1, (T.g - T.c) * T.w * T.q, 95)
+        x2 = x - np.bincount(T.m.to_numpy() - S.M1, T.c * T.w * T.q, 95)
+        tr = np.c_[np.zeros(len(T)), T.i, T.H, T.side, T.g, T.w * T.q]
+        for q in ((0,) if n[0] != "＋" else (1, 2, 4)):
+            lam = R.LAM * q
+            o = R.outlook(D, {m: lam * x for m in range(1, 13)})
+            st = np.array([R.stab(v + lam * x) - R.stab(v) for v in D.A.values()])
+            B = R.b_path(tr, XW, lam)
+            z = [R.dd24(R.curve(a + B[0], b + B[1])) for a, b in AP] if q else A0
+            rows.append(dict(回し方=n, 足す量=q, 見込みの安定度=r4(o[0], 2), 二〇二一から二三年=r4(o[1], 2), 二〇二四から二六年=r4(o[2], 2), 一年パーセント=r4(o[3], 1), 二〇二三から二六年の一年=r4(o[5], 1), 落ち込み_閉じた取引=r4(o[4], 1), 落ち込み_含み損も入れて=r4(np.median([v[0] for v in z]), 1), いちばん悪い24時間=r4(np.median([v[1] for v in z]), 1),
+                             九時21時の安定度=r4(R.stab(D.A[0, 1] + lam * x), 2), 九時21時の落ち込み_含み損も=r4(z[0][0], 1), 費用2倍の安定度=r4(float(np.median([R.stab(v + lam * x2) for v in D.A2.values()])), 2), 一四四通りで上がった数=int((st > 0).sum())))
+    S.writer("mix.csv", rows)
+    print(pd.DataFrame(rows).to_string())
+    x = XW["BTC"]
+    Y = 0.01 * M7.LOT["BTC"][1] * M7.FX
+    for K, pk in PK.items():                                   # 0.01ロットずつ入れた時の含み損（その分のいちばん悪い値段で）
+        T = allt(pk, ey)
+        a = int(T.i.min())
+        n = int((T.i + T.H).max()) + 1 - a
+        op, re, wo = np.zeros(n), np.zeros(n), []
+        for q in T.itertuples():
+            i, j = int(q.i), int(q.i + q.H)
+            v = q.side * ((x["l"] if q.side > 0 else x["h"])[i:j] / x["o"][i] - 1) - q.c
+            wo.append(v.min())
+            op[i - a:j - a] += v * Y
+            re[j - a:] += (q.g - q.c) * Y
+        i23 = int((np.datetime64("2023-01-01", "m") - S.START).astype(int)) - a
+        f = lambda o, r: int(round(float((np.maximum.accumulate(np.r_[0.0, r])[1:] - r - o).max()), -2))      # noqa: E731
+        mae.append(dict(形=f"BTC・上位{K}個（1つの設定に0.01ロット）", 一回の含み損の最大パーセント=r4(100 * min(wo), 1), まとめた含み損の最大の円=int(round(op.min(), -2)), 含み損も入れた落ち込みの円=f(op, re), 二〇二三年からの落ち込みの円=f(op[i23:], re[i23:] - re[i23 - 1])))
+    S.writer("use_mae.csv", mae)
+    print(pd.DataFrame(mae).to_string())
+
+
 def make(x):
     """1分足（ohlcv と ok）に、量・値幅・入れる印を付ける。C.load と同じ式"""
     atr = S.days_atr(x)[4]
@@ -1008,4 +1058,4 @@ def check():
 
 
 if __name__ == "__main__":
-    {"coins": coins, "check": check, "wf": wf, "shift": shift, "deep": deep, "cbget": cbget, "old": old, "cbpath": cbpath, "use": use, "asklist": asklist, "run": run, "three": three}[sys.argv[5]]()
+    {"coins": coins, "check": check, "wf": wf, "shift": shift, "deep": deep, "cbget": cbget, "old": old, "cbpath": cbpath, "use": use, "mix": mix, "asklist": asklist, "run": run, "three": three}[sys.argv[5]]()
