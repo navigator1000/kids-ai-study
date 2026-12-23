@@ -9,6 +9,7 @@
   python3 -I -W ignore project/tools/ob_lab.py <暗号> <cache_bw> <古い1分足> <つなぎ先> run     本番
   python3 -I -W ignore project/tools/ob_lab.py <暗号> <cache_bw> <古い1分足> <つなぎ先> more    後から足した確かめ：年とともに弱まっていないか、学びを2015年からにした時
   python3 -I -W ignore project/tools/ob_lab.py <暗号> <cache_bw> <古い1分足> <つなぎ先> yahoo <Yahoo の BTC-USD の日足の JSON>   参考：2014年10月〜2015年7月の BTC、朝9時の回だけ
+  python3 -I -W ignore project/tools/ob_lab.py <暗号> <cache_bw> <古い1分足> <つなぎ先> dec <12月の1分足の場所>   2026年12月の途中経過
 
 数字の単位：月の損益は、1R＝資金の1%の時の%（9時の回と21時の回の合計。1回の取引は0.5R）。月の番号は2015年1月が0。
 """
@@ -29,6 +30,7 @@ DST, BW, CBO, NEW = sys.argv[1:5]
 VB, TL, L, P, SW, VS = T1.VB, T1.TL, T1.L, T1.P, T1.SW, T1.VS
 OUT = os.path.join(HERE, "..", "research", "old_breakout")
 COINS = ("BTC", "ETH")
+BAR15 = pd.Timedelta(minutes=15)
 CUT = pd.Timestamp("2017-08-17 04:00")                 # Binance の15分足の始まり
 START = {"BTC": pd.Timestamp("2015-08-03"), "ETH": pd.Timestamp("2016-07-01")}   # 入ってよい最初の日。ETH は取引のある分が少ない2016年6月までを使わない
 NMO = 144                                              # 2015年1月〜2026年12月
@@ -37,6 +39,7 @@ W0, W1 = 24, 48                                        # 2017年1月〜2018年12
 Y19, END = 48, 143                                     # 2019年1月〜2026年11月
 ST = P.family("RB", 2)
 COST = dict(T1.V.COST)
+LAST = "2026-12-01"
 r4 = lambda x, n=4: round(float(x), n)                 # noqa: E731
 
 
@@ -83,7 +86,7 @@ def build():
 def day_load(cache, a):
     df = pd.read_csv(os.path.join(cache, f"{a}.csv"), index_col=0, parse_dates=True)
     df = df[(df[["open", "high", "low", "close"]] > 0).all(axis=1)]
-    return df[~df.index.duplicated()].sort_index()[lambda x: x.index < "2026-12-01"]
+    return df[~df.index.duplicated()].sort_index()[lambda x: x.index < LAST]
 
 
 def bars(cache, a, h, last):
@@ -355,6 +358,7 @@ def run():
     y18 = np.array([v[12:].sum() for v in E.values()])
     A = {hm: np.r_[E[hm], pub[hm]] for hm in HM}
     full, p95 = (np.array([stab(v) for v in q.values()]) for q in (A, pub))
+    np.save(os.path.join(NEW, "a144.npy"), np.array(list(A.values())))      # 2017年1月〜2026年11月の144通り（dc_lab.py の ten が使う）
     L5 = [("1", "今の設定を2015年8月〜2017年7月に当てて、安定度0.5以上", stab(x1), stab(x1) >= 0.5),
           ("2", "毎年選び直す決まりの2017〜18年、144通りの真ん中が0.5以上", med(e), med(e) >= 0.5),
           ("3", "1と2が、費用2倍でもプラス", min(stab(x12), med(e2)), min(stab(x12), med(e2)) > 0),
@@ -486,9 +490,51 @@ def yahoo():
     print(write("yahoo.csv", rows).T.to_string())
 
 
+def dec():
+    """2026年12月の途中経過（まだ見ていない、いちばん新しい期間）。sys.argv[6]＝{BTC,ETH}_1020.npy と、その続きの1分足（k/）がある場所"""
+    import json
+    global LAST
+    d, src, tmp = D(), sys.argv[6], NEW + "_dec"
+    os.makedirs(tmp, exist_ok=True)
+    end = None
+    for a in COINS:
+        q = np.load(os.path.join(src, f"{a}_1020.npy"))
+        k = [[int(v[0]) // 60000, *map(float, v[1:5])] for f in sorted(glob.glob(os.path.join(src, "k", f"{a}_*.json"))) for v in json.load(open(f))]
+        q = pd.DataFrame(np.vstack([q, k]), columns=["t", "open", "high", "low", "close"]).drop_duplicates("t", keep="last").sort_values("t")
+        assert (np.diff(q.t) == 1).all(), a
+        m = agg(q.set_index(pd.to_datetime(q.t.astype("int64"), unit="m"))[["open", "high", "low", "close"]].iloc[:-1], "15min")
+        old = pd.read_csv(os.path.join(NEW, f"{a}_15m.csv"), index_col=0, parse_dates=True)
+        j = old.join(m, rsuffix="_n", how="inner")
+        assert len(j) > 3000 and np.abs(j.close / j.close_n - 1).max() < 1e-9 and np.abs(j.high / j.high_n - 1).max() < 1e-9      # 重なる期間は、今までの値段と同じ
+        n = pd.concat([old[old.index >= "2025-01-01"], m[m.index > old.index[-1]]])
+        n.index.name = "t"
+        n.to_csv(os.path.join(tmp, f"{a}_15m.csv"))
+        agg(n, "1D").to_csv(os.path.join(tmp, f"{a}.csv"))
+        end = n.index[-1] if end is None else min(end, n.index[-1])
+    rows, LAST = [], "2027-01-01"
+    for h in range(24):
+        t = int(d.last(h, 1)[0])
+        q = trades(tmp, h, t, COST, 143, 144)
+        q = q[pd.to_datetime(q["日"]) + pd.Timedelta(hours=h + 24) <= end + BAR15]       # 24時間たった取引だけ
+        rows.append(q.assign(設定=sname(t), h=h))
+    T = pd.concat(rows, ignore_index=True)
+    print("ここまでの値段", end, "（UTC）　BTC", [r4(v, 0) for v in agg(pd.read_csv(os.path.join(tmp, "BTC_15m.csv"), index_col=0, parse_dates=True)["2026-12-01":], "1D").iloc[[0, -1]][["open", "close"]].to_numpy().ravel()[[0, 3]]])
+    q = T[T.h.isin([0, 12])]
+    print(q.drop(columns=["月", "h"]).round(4).to_string())
+    P = [0.5 * T[T.h.isin([h, h + 12])].R.sum() for h in range(12)]
+    print(f"オススメの形の12月：{len(q)}回、合計 {0.5 * q.R.sum():+.2f}%（1R＝1%）。始まりの時刻12組：真ん中 {med(P):+.2f}%、いちばん下 {min(P):+.2f}%、いちばん上 {max(P):+.2f}%、プラス {sum(v > 0 for v in P)}組")
+    q.drop(columns=["月", "h"]).round(6).to_csv(os.path.join(OUT, "december.csv"), index=False)
+    for h in (0, 12):                       # 12月のここまでを足して選び直すと、2027年の設定はどうなるか（確定は1月）
+        v = months(tmp, h)[0][:, 143]
+        for n, X, m0 in (("今までの学び", d.B[h], 36), ("学びを2015年8月から", d.N[h], A0)):
+            Y = X.copy()
+            Y[:, 143] = v
+            print(f"　2027年の設定（{(h + 9) % 24}時、{n}）：", "、".join(sname(int(k)) for k in pick(Y, 144, m0, 3)))
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
-    dict(build=build, prep=prep, check=check, count=count, run=run, more=more, yahoo=yahoo)[sys.argv[5]]()
+    dict(build=build, prep=prep, check=check, count=count, run=run, more=more, yahoo=yahoo, dec=dec)[sys.argv[5]]()
 
 
 if __name__ == "__main__":

@@ -6,6 +6,7 @@
   python3 -I -W ignore project/tools/dc_lab.py <日足> <指数> run   <暗号> <金> <時間足> <1分足>   合格の線と、参考の表
   python3 -I -W ignore project/tools/dc_lab.py <日足> <指数> old   <暗号> <金> <時間足> <1分足>   後から足した確かめ：1990年からの下げ相場（引けで売買）、1日で20%落ちた時
   python3 -I -W ignore project/tools/dc_lab.py <日足> <指数> fake  <暗号> <金> <時間足> <1分足>   後から足した確かめ：でたらめを144通りの真ん中で比べる、落ち込みをそろえた時の利益
+  python3 -I -W ignore project/tools/dc_lab.py <日足> <指数> ten   <暗号> <金> <時間足> <1分足> <a144.npy>   後から足した確かめ：2017年からの119か月で一緒に回した時（a144.npy は ob_lab.py run が作る）
 """
 import os
 import sys
@@ -16,7 +17,7 @@ import pandas as pd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-CMD, REST = sys.argv[3], sys.argv[4:8]
+CMD, REST, A144 = sys.argv[3], sys.argv[4:8], sys.argv[8] if len(sys.argv) > 8 else None
 sys.argv[3] = "x+v"                                   # スワップは Vantage の年7.9%
 import ix_lab as I  # noqa: E402
 sys.argv = [sys.argv[0]] + REST
@@ -314,6 +315,33 @@ def old():
     print(f"1日で20%落ちた時：今の荒れ具合の{lot:.2f}ロットなら約{lot * one * 0.2 * 975_000:,.0f}円（97.5万円の{100 * lot * one * 0.2:.1f}%）。0.1ロットなら約{0.1 * one * 0.2 * 975_000:,.0f}円（{100 * 0.1 * one * 0.2:.1f}%）")
 
 
+def ten():
+    """2017年1月〜2026年11月（119か月）で、オススメの形の144通り（第15部の ob_lab.py run が作る a144.npy）に S&P500 を足す。S&P500 は引けで売買、スワップ年7.9%"""
+    A = np.load(A144)
+    assert A.shape == (144, 119)
+    d = I.load("GSPC")
+    one = float(I.full_hourly("GSPC").c.iloc[-1]) * I.YEN / 975_000
+    a, tr = (d.close / I.atr(d)).to_numpy(), I.trades(d, "B")
+    tr = tr[d.index[tr[:, 0]].year >= 2017]
+    f = lambda w: 100 * I.monthly(d.close.to_numpy(), d.index.to_numpy(), tr, np.broadcast_to(w, a.shape)[tr[:, 0]], swap=0.079, y0=2017, nm=119)      # noqa: E731
+    W = {"なし": np.zeros(119), "いつも0.1ロット": f(0.1 * one), "いつも0.2ロット": f(0.2 * one), "荒れ具合で決めて、上限0.3ロット": f(np.minimum(0.005 * a, 0.3 * one)), "荒れ具合で決める（1回0.5%）": f(0.005 * a)}
+    o = pd.read_csv(os.path.join(OUT, "old_years.csv")).set_index("年")
+    assert abs(W["荒れ具合で決める（1回0.5%）"][12:24].sum() - o.loc[2018, "B・荒れ具合で決める（1回0.5%）"]) < 0.01
+    med, dd = (lambda v: float(np.median(v))), (lambda x: float((np.maximum.accumulate(np.r_[0, np.cumsum(x)]) - np.r_[0, np.cumsum(x)]).max()))      # noqa: E731
+    rows, ys = [], []
+    for nm, v in W.items():
+        X = A + v
+        rows.append(dict(足す量=nm, 二〇一七年から=r4(med([S.stab(x) for x in X]), 2), 二〇一九年から=r4(med([S.stab(x[24:]) for x in X]), 2), 二〇二一年から=r4(med([S.stab(x[48:]) for x in X]), 2), 九時と21時_二〇一七年から=r4(S.stab(X[0]), 2), 上がった通り=int(sum(S.stab(x) > S.stab(y) for x, y in zip(X, A))),
+                         一年パーセント=r4(med(X.mean(1) * 12), 1), 二〇二一年からの一年パーセント=r4(med(X[:, 48:].mean(1) * 12), 1), 月で見た落ち込み=r4(med([dd(x) for x in X]), 1), 二〇一八年=r4(med(X[:, 12:24].sum(1)), 1), 二〇一八年の下から10パーセント=r4(np.quantile(X[:, 12:24].sum(1), 0.1), 1), 月の損益の相関=r4(np.corrcoef(np.median(A, axis=0), v)[0, 1], 2) if v.any() else ""))
+    for i in range(10):
+        q = slice(12 * i, 12 * i + 12)
+        ys.append({"年": 2017 + i, "オススメの形": r4(med(A[:, q].sum(1)), 1), **{f"S&P500・{k}": r4(v[q].sum(), 1) for k, v in W.items() if v.any()}, "一緒（1回0.5%）": r4(med((A + W["荒れ具合で決める（1回0.5%）"])[:, q].sum(1)), 1), "一緒（0.1ロット）": r4(med((A + W["いつも0.1ロット"])[:, q].sum(1)), 1)})
+    writer("ten.csv", rows)
+    writer("ten_years.csv", ys)
+    print(pd.DataFrame(rows).T.to_string())
+    print(pd.DataFrame(ys).to_string(index=False))
+
+
 def med144(b):
     return float(np.median([S.stab(a + b) for a in G["A"]]))
 
@@ -335,4 +363,4 @@ def fake():
 
 
 if __name__ == "__main__":
-    dict(check=check, run=run, old=old, fake=fake)[CMD]()
+    dict(check=check, run=run, old=old, fake=fake, ten=ten)[CMD]()
