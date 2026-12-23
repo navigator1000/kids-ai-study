@@ -13,6 +13,7 @@
   python3 -I -W ignore project/tools/sc8_lab.py <暗号> <金> <時間足> <1分足> use     BTC の使い方：手で回す時の遅れ・決まった1つの設定・荒れている時間（use_*.csv。後から足した確かめ）
   python3 -I -W ignore project/tools/sc8_lab.py <暗号> <金> <時間足> <1分足> mix     オススメの形（RB2-BE-1）に BTC の2つの形を足す（mix.csv・use_mae.csv。後から足した確かめ）
   python3 -I -W ignore project/tools/sc8_lab.py <暗号> <金> <時間足> <1分足> chart   ふつうのチャートの ATR と RSI だけで、同じ合図になるか（use_chart.csv。後から足した確かめ）
+  python3 -I -W ignore project/tools/sc8_lab.py <暗号> <金> <時間足> <1分足> dec     2026年12月（データの終わりの後）の BTC を取り、2026年の設定の合図を並べる（dec_*.csv。後から足した確かめ）
   python3 -I -W ignore project/tools/sc8_lab.py <暗号> <金> <時間足> <1分足> asklist 金の買値の1分足を取る日の一覧（<1分足>/list_ask.txt。成績は出さない）
   python3 -I -W ignore project/tools/sc8_lab.py <暗号> <金> <時間足> <1分足> run     確かめ1：金の2019〜2024年
   python3 -I -W ignore project/tools/sc8_lab.py <暗号> <金> <時間足> <1分足> three   確かめ3：3つの市場で一緒に（wf と run の後）
@@ -776,6 +777,59 @@ def old():
         print(q)
 
 
+def dec():
+    """2026年12月1日〜22日。設定は2026年1月に選んだもの"""
+    import requests
+    from concurrent.futures import ThreadPoolExecutor
+    S.OUT, t0, t1 = OUT, MN("2026-11-01"), MN("2026-12-23")
+    f = os.path.join(CBD, "dec_BTC.npy")
+    os.makedirs(CBD, exist_ok=True)
+
+    def get(t):
+        for k in range(6):
+            q = requests.get("https://data-api.binance.vision/api/v3/klines", params=dict(symbol="BTCUSDT", interval="1m", startTime=t * 60000, endTime=(t + 999) * 60000, limit=1000), headers={"User-Agent": "Mozilla/5.0"}, timeout=30)
+            if q.status_code == 200:
+                return [(int(v[0]) // 60000, *map(float, v[1:5])) for v in q.json()]
+            time.sleep(1 + k)
+        raise RuntimeError(q.status_code)
+
+    if not os.path.exists(f):
+        with ThreadPoolExecutor(4) as ex:
+            np.save(f, np.array([q for v in ex.map(get, range(t0, t1, 1000)) for q in v]))
+    q = np.load(f)
+    q = q[(q[:, 0] >= t0) & (q[:, 0] < t1)]
+    assert (q[:, 0] == np.arange(t0, t1)).all()               # 1分も抜けていない
+    x = {k: q[:, j + 1].copy() for j, k in enumerate("ohlc")}
+    x["ok"], x["v"], x["b"] = np.ones(len(q), bool), np.zeros(len(q)), np.zeros(len(q))
+    x = make(x)
+    x["sig"] = {(tf, lo): C.signal(x, tf, 14, lo) for tf in (5, 15) for lo in (15, 20, 25)}
+    XW.clear()
+    wprep()
+    ey, _ = exit_years()
+    TB = {e: table(e) for e in set(ey)}
+    rows, li, p0 = [], [], x["o"][30 * DAY]
+    for K in (3, 10):
+        h, _, pk = walk(TB, ey, "BTC", K)
+        ents = [ENT[j] for j in pk[-1]]
+        z = oldt(x, ents, ey[-1])
+        z = z[z[:, 1] >= 30 * DAY]                            # 12月だけ
+        co = S.COST["BTC"]
+        n, g = (z[:, 2] - co), ((z[:, 2] - co) * z[:, 3] / K).sum()
+        hh = np.r_[h, g]
+        rows.append(dict(形=f"BTC・上位{K}個", 取引=len(z), 勝ち=int((n > 0).sum()), 合計パーセント=r4(100 * n.sum(), 1), 一回の平均パーセント=r4(100 * n.mean(), 2), 十二月のR=r4(g, 2), 過去95か月でこれより悪い月=int((h < g).sum()), 過去のいちばん悪い月のR=r4(h.min(), 2), 円_1つの設定に0_01ロット=int(round(0.01 * M7.FX * (n * x["o"][z[:, 1].astype(int)]).sum(), -2)),
+                         安定度_11月まで=r4(S.stab(h), 2), 安定度_12月も入れて=r4(S.stab(hh), 2), 後半_11月まで=r4(S.stab(h[60:]), 2), 後半_12月も入れて=r4(S.stab(hh[60:]), 2), 二〇二六年のR_11月まで=r4(h[84:].sum(), 2)))
+        if K == 3:
+            for v in z[np.argsort(z[:, 1])]:
+                i = int(v[1])
+                li.append(dict(設定=" ".join(map(str, ("{}分足 {}/{} 荒れ{:g}% {}".format(ents[int(v[0])][0], ents[int(v[0])][1], 100 - ents[int(v[0])][1], 100 * ents[int(v[0])][2], ents[int(v[0])][3]),))), 入った時刻_日本時間=str(np.datetime64(t0 + i + 540, "m")).replace("T", " "), 向き="買い" if v[4] > 0 else "売り", 入った値段=round(x["o"][i]), 費用の後パーセント=r4(100 * (v[2] - co), 2), 持った分=int(v[5]), 途中の含み損パーセント=r4(100 * min(v[4] * ((x["l"] if v[4] > 0 else x["h"])[i:i + int(v[5])] / x["o"][i] - 1)), 1)))
+    S.writer("dec_main.csv", rows)
+    S.writer("dec_trades.csv", li)
+    print(pd.DataFrame(rows).T.to_string(header=False))
+    print(pd.DataFrame(li).to_string())
+    c = x["c"][30 * DAY:]
+    print("BTC 12月1日の始値", round(p0), "いちばん安い所", round(x["l"][30 * DAY:].min()), "12月22日の終わり", round(c[-1]))
+
+
 # ---------------------------------------------------------------- 確かめ1：金
 def pool(X, e=NEW, gate=None):
     """荒れた時に入れる分すべての、買いと売りの結果 [時刻, 買いの値動き, 売りの値動き, 量]"""
@@ -1080,4 +1134,4 @@ def check():
 
 
 if __name__ == "__main__":
-    {"coins": coins, "check": check, "wf": wf, "shift": shift, "deep": deep, "cbget": cbget, "old": old, "cbpath": cbpath, "use": use, "mix": mix, "chart": chart, "asklist": asklist, "run": run, "three": three}[sys.argv[5]]()
+    {"coins": coins, "check": check, "wf": wf, "shift": shift, "deep": deep, "cbget": cbget, "old": old, "cbpath": cbpath, "use": use, "mix": mix, "chart": chart, "dec": dec, "asklist": asklist, "run": run, "three": three}[sys.argv[5]]()
