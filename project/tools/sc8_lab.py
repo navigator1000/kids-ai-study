@@ -12,6 +12,7 @@
   python3 -I -W ignore project/tools/sc8_lab.py <暗号> <金> <時間足> <1分足> cbpath  BTC の2つの形の、入りから出るまでの値段をコインベースに替える（cbpath.csv。後から足した確かめ）
   python3 -I -W ignore project/tools/sc8_lab.py <暗号> <金> <時間足> <1分足> use     BTC の使い方：手で回す時の遅れ・決まった1つの設定・荒れている時間（use_*.csv。後から足した確かめ）
   python3 -I -W ignore project/tools/sc8_lab.py <暗号> <金> <時間足> <1分足> mix     オススメの形（RB2-BE-1）に BTC の2つの形を足す（mix.csv・use_mae.csv。後から足した確かめ）
+  python3 -I -W ignore project/tools/sc8_lab.py <暗号> <金> <時間足> <1分足> chart   ふつうのチャートの ATR と RSI だけで、同じ合図になるか（use_chart.csv。後から足した確かめ）
   python3 -I -W ignore project/tools/sc8_lab.py <暗号> <金> <時間足> <1分足> asklist 金の買値の1分足を取る日の一覧（<1分足>/list_ask.txt。成績は出さない）
   python3 -I -W ignore project/tools/sc8_lab.py <暗号> <金> <時間足> <1分足> run     確かめ1：金の2019〜2024年
   python3 -I -W ignore project/tools/sc8_lab.py <暗号> <金> <時間足> <1分足> three   確かめ3：3つの市場で一緒に（wf と run の後）
@@ -672,6 +673,27 @@ def mix():
     print(pd.DataFrame(mae).to_string())
 
 
+def chart():
+    """2026年の BTC の上位3個の設定で、荒れの測り方だけを5分足の ATR に替える（成績の比べ用。同じ期間で選んだ設定なので、見込みではない）"""
+    S.OUT = OUT
+    wprep()
+    x, rows = XW["BTC"], []
+    b, u0 = S.bars(x, 5), x["u"].copy()
+    top = [(5, 25, 0.004, "買いだけ"), (15, 15, 0.004, "両方"), (15, 15, 0.003, "両方")]
+    pc = np.r_[np.nan, b["c"][:-1]]
+    tr = np.fmax(b["h"], pc) - np.fmin(b["l"], pc)
+    wild = lambda n: pd.Series(np.nan_to_num(tr)).ewm(alpha=1 / n, adjust=False).mean().to_numpy()      # noqa: E731
+    A = None
+    for n, a in (("この道具の測り方", None), ("5分足の ATR(48)・単純平均", S.rmean(tr, 48)), ("5分足の ATR(48)・ふつうの設定（ワイルダー式）", wild(48)), ("5分足の ATR(14)・ふつうの設定（ワイルダー式）", wild(14))):
+        x["u"] = u0 if a is None else np.r_[np.zeros(4), np.repeat(np.nan_to_num(a / b["c"]), 5)][:len(u0)]
+        T = pd.concat([tlist("BTC", ENT.index(e), NEW, S.M1, S.NM) for e in top], ignore_index=True)
+        A = T if A is None else A
+        rows.append(dict(荒れの測り方=n, 取引=len(T), 同じ合図=len(set(zip(A.j, A.i)) & set(zip(T.j, T.i))), 一回パーセント=r4(100 * (T.g - T.c).mean(), 2), 勝率=r4(100 * (T.g > T.c).mean(), 0), 安定度=r4(S.stab(np.bincount(T.m.to_numpy() - S.M1, (T.g - T.c) * T.w / 3, 95)), 2)))
+    x["u"] = u0
+    S.writer("use_chart.csv", rows)
+    print(pd.DataFrame(rows).to_string())
+
+
 def make(x):
     """1分足（ohlcv と ok）に、量・値幅・入れる印を付ける。C.load と同じ式"""
     atr = S.days_atr(x)[4]
@@ -1058,4 +1080,4 @@ def check():
 
 
 if __name__ == "__main__":
-    {"coins": coins, "check": check, "wf": wf, "shift": shift, "deep": deep, "cbget": cbget, "old": old, "cbpath": cbpath, "use": use, "mix": mix, "asklist": asklist, "run": run, "three": three}[sys.argv[5]]()
+    {"coins": coins, "check": check, "wf": wf, "shift": shift, "deep": deep, "cbget": cbget, "old": old, "cbpath": cbpath, "use": use, "mix": mix, "chart": chart, "asklist": asklist, "run": run, "three": three}[sys.argv[5]]()
