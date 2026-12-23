@@ -13,7 +13,10 @@
   research/reb_combo/dash_rebmix.json    オススメの形に荒れた時の逆張りを足した時の見込み（reb_combo/stress.csv・forms.csv・extra.csv）
   research/reb_combo/dash_rebyears.json  足した分の年ごとの損益（reb_combo/b_years.csv）
   research/scalping3/dash_gold.json      金のスキャルピング：先に決めた本命1本と、ほかのやり方ごとにいちばん良かった行（scalping3/main.csv・table.csv）
-  research/scalping3/dash_goldreb.json   荒れた時の逆張りを金に当てた時の1回の平均（scalping3/reb_gold.csv の5分足・値幅0.12%以上）
+  research/scalping3/dash_goldreb.json   荒れた時の逆張りを金に当てた時の1回の平均（scalping3/reb_gold.csv の5分足・値幅0.12%以上、まだ見ていなかった2019〜2024年は reb_gold/main.csv）
+  research/reb_exit/dash_reb2.json       荒れた時の逆張りの出口を選び直した9つの形（reb_exit/wf.csv・shift.csv・dec_main.csv・deep_costs.csv・mix.csv）
+  research/dip_limit/dash_dip.json       荒れた日の朝9時・夜9時に下へ買い指値を置く9つの形（dip_limit/forms.csv・more_dec.csv・more_stress.csv・mix.csv）
+  research/dip_limit/dash_wildyears.json 上の2つの形の、年ごとの損益（reb_exit/deep_years.csv・dip_limit/more_years.csv と、それぞれの2026年12月）
 """
 import json
 import os
@@ -174,10 +177,64 @@ def gold():
     save(rows, "scalping3", "dash_gold.json")
     R = rd("scalping3", "reb_gold.csv")
     R = R[(R["足"] == "5分") & (R["値幅の下限パーセント"] == 0.12)].set_index("期間")
-    rows = [{"key": k, "区分": n, "回数": int(R.loc[k, "回数"]), "平均": r2(R.loc[k, "費用を引いた後パーセント"], 3), "費用の前": r2(R.loc[k, "一回の動き_費用の前パーセント"], 3), "勝率": r2(R.loc[k, "勝率"], 0), "t値_費用の前": r2(R.loc[k, "t値"], 1)}
-            for k, n in (("2年まとめて", "まとめ"), ("2025年", "2025年"), ("2026年", "2026年"), ("買いだけ", "買い"), ("売りだけ", "売り"))]
-    assert rows[0]["回数"] == rows[1]["回数"] + rows[2]["回数"] == rows[3]["回数"] + rows[4]["回数"]
+    U = rd("reb_gold", "main.csv").set_index("期間")
+    row = lambda k, n, q, big: {"key": k, "区分": n, "回数": int(q["回数"]), "平均": r2(q["費用を引いた後パーセント"], 4), "費用の前": r2(q["一回の動き_費用の前パーセント"], 4), "勝率": r2(q["勝率"], 0), "まとめ": big}
+    rows = [row("見ていない6年", "2019〜24年", U.loc["2019〜2024年（見ていない年）"], 1)] + [row(f"{y}年", f"{y}年", U.loc[f"{y}年"], 0) for y in range(2019, 2025)]
+    rows += [row("2年まとめて", "2025〜26年", R.loc["2年まとめて"], 1)] + [row(k, k, R.loc[k], 0) for k in ("2025年", "2026年")]
+    assert rows[0]["回数"] == sum(r["回数"] for r in rows[1:7]) == 118 and rows[7]["回数"] == rows[8]["回数"] + rows[9]["回数"] == 136
+    assert not (rd("reb_gold", "lines.csv")["判定"] == "○").all()
     save(rows, "scalping3", "dash_goldreb.json")
+
+
+NAMES = (("2019年から", "安定度_2019年から", 1.0), ("2021〜23年", "前半_2021から23", 0.5), ("2024〜26年", "後半_2024から26", 0.5), ("費用2倍", "費用2倍", 0.5))
+WHO = {"BTC": "BTC", "ETH": "ETH", "BE": "BTC・ETH"}
+
+
+def wild():
+    W, H, D, C = (rd("reb_exit", f + ".csv").set_index("形") for f in ("wf", "shift", "dec_main", "deep_costs"))
+    X = rd("reb_exit", "mix.csv")
+    M = X[X["足す量"] == 2].set_index("回し方")["見込みの安定度"]
+    rows = []
+    for i, (f, r) in enumerate(W.sort_values("安定度_2019年から", ascending=False, kind="stable").iterrows()):
+        _, a, k = f.split("-")
+        h, y = H.loc[f], why(r, NAMES)
+        mid = {"安定度_2019年から": h["見込み_60通りの真ん中"], "前半_2021から23": h["前半の真ん中"], "後半_2024から26": h["後半の真ん中"], "費用2倍": h["費用2倍の真ん中"]}
+        star = r["判定"].startswith("★") and not why(mid, NAMES)      # 60通りの真ん中でも線を越えた形だけを★（仮）のまま残す
+        q = {"key": f, "順位": i + 1, "形": f, "銘柄": WHO[a], "選ぶ数": int(k), "判定": "★" if star else "△", "安定度": r2(r["安定度_2019年から"]), "前の期間": r2(r["前半_2021から23"]), "後の期間": r2(r["後半_2024から26"]),
+             "費用2倍": r2(r["費用2倍"]), "費用3倍": r2(r["費用3倍"]), "五分遅れ": r2(r["五分遅れ"]), "真ん中": r2(h["見込み_60通りの真ん中"]), "年の取引回数": int(r["年の回数"]),
+             "届かなかった線": "" if star else y or "数え方を変えた時の" + why(mid, NAMES)}
+        n = f"BTC・上位{k}個"
+        if a == "BTC" and n in D.index:
+            d = D.loc[n]
+            q.update({"十二月も入れた": r2(d["安定度_12月も入れて"]), "十二月の回数": int(d["取引"]), "十二月の勝ち": int(d["勝ち"]), "十二月の円": int(d["円_1つの設定に0_01ロット"]), "費用5倍": r2(C.loc[f, "費用5倍"]), "足した見込み": r2(M[f"＋{n}"])})
+        rows.append(q)
+    assert [r["key"] for r in rows if r["判定"] == "★"] == ["REB2-BTC-10", "REB2-BTC-3"]
+    save(rows, "reb_exit", "dash_reb2.json")
+
+    F, E, T, X = rd("dip_limit", "forms.csv").set_index("形"), rd("dip_limit", "more_dec.csv"), rd("dip_limit", "more_stress.csv").set_index("形"), rd("dip_limit", "mix.csv")
+    E = E[E["銘柄"] == "合計"].set_index("形")
+    M = X[X["足す量"] == 1].set_index("回し方")["見込みの安定度"]
+    rows = []
+    for i, (f, r) in enumerate(F.sort_values("安定度_2019年から", ascending=False, kind="stable").iterrows()):
+        _, a, k = f.split("-")
+        y = why(r, NAMES + (("ニセの95点", "安定度_2019年から", r["ニセの95点"]),))
+        q = {"key": f, "順位": i + 1, "形": f, "銘柄": WHO[a], "選ぶ数": int(k), "本命": int(f == "DIP-BE-3"), "判定": "△", "安定度": r2(r["安定度_2019年から"]), "前の期間": r2(r["前半_2021から23"]), "後の期間": r2(r["後半_2024から26"]), "費用2倍": r2(r["費用2倍"]),
+             "費用3倍": r2(r["費用3倍"]), "ニセの95点": r2(r["ニセの95点"]), "真ん中": r2(r["一四四通りの真ん中"]), "年の取引回数": int(r["年の回数"]), "届かなかった線": y}
+        if f in E.index:
+            q.update({"十二月のR": r2(E.loc[f, "R"]), "十二月も入れた": r2(E.loc[f, "安定度_12月も入れて"])})
+        if f == "DIP-BE-3":
+            assert not y and q["十二月も入れた"] < 1 and (rd("dip_limit", "lines.csv")["判定"] == "○").all()
+            q.update({"六十分遅れ": r2(T.loc[f, "置くのが60分遅れ"]), "足した見込み": r2(M["＋DIP-BE-3"]), "足す前の見込み": r2(X["見込みの安定度"].iloc[0]), "届かなかった線": "2026年12月を足すと、2019年から"})
+        elif not y:
+            q["届かなかった線"] = "本命ではない（参考）"
+        rows.append(q)
+    assert (F["費用2倍"] >= 0).all() and (F["安定度_2019年から"] >= 0.5).all()
+    save(rows, "dip_limit", "dash_dip.json")
+
+    A, B = rd("reb_exit", "deep_years.csv").set_index("形").loc["REB2-BTC-3"], rd("dip_limit", "more_years.csv").set_index("形").loc["DIP-BE-3"]
+    rows = [{"key": str(y), "年": f"{y}年", "注": "11月まで" if y == 2026 else "", "逆張り": r2(A[f"{y}年"]), "指値": r2(B[f"{y}年"])} for y in range(2019, 2027)]
+    rows.append({"key": "2026-12", "年": "2026年12月", "注": "見つけた後", "逆張り": r2(0.5 * D.loc["BTC・上位3個", "十二月のR"] * (1 + 1e-9)), "指値": r2(0.5 * E.loc["DIP-BE-3", "R"] * (1 + 1e-9))})      # 1R＝資金の0.5%。四捨五入が切り捨てにならないように
+    save(rows, "dip_limit", "dash_wildyears.json")
 
 
 if __name__ == "__main__":
@@ -188,3 +245,4 @@ if __name__ == "__main__":
     reb()
     rebmix()
     gold()
+    wild()

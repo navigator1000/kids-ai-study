@@ -208,7 +208,7 @@
         <li><b>★の上から6個（<span data-draw="num" data-source="top_stars" data-field="順位_上" data-where="key=★の上から6個" data-fmt="0">—</span>〜<span data-draw="num" data-source="top_stars" data-field="順位_下" data-where="key=★の上から6個" data-fmt="0">—</span>位）</b><div>朝9時に始めた時だけ良く見えていました。始まりの時刻を変えると、安定度は<span data-draw="num" data-source="top_stars" data-field="今_低" data-where="key=★の上から6個" data-fmt="2">—</span>〜<span data-draw="num" data-source="top_stars" data-field="今_高" data-where="key=★の上から6個" data-fmt="2">—</span>から<span data-draw="num" data-source="top_stars" data-field="見込み_低" data-where="key=★の上から6個" data-fmt="2">—</span>〜<span data-draw="num" data-source="top_stars" data-field="見込み_高" data-where="key=★の上から6個" data-fmt="2">—</span>へ下がります。</div></li>
         <li><b>時刻を変えても★だった2個（RB2-BE-5・RB2-BE-10）</b><div>いちばん丈夫な形で、安定度の見込みは<span data-draw="num" data-source="ranking" data-field="見込み" data-where="key=RB2-BE-5|見た値" data-fmt="2">—</span>と<span data-draw="num" data-source="ranking" data-field="見込み" data-where="key=RB2-BE-10|見た値" data-fmt="2">—</span>。オススメの形との差は小さいのに、要る資金が5倍と10倍になります。</div></li>
         <li><b>ETH だけで回す形（RB2-ETH-3・5・10）</b><div>始める資金はオススメの形の半分以下で済み、安定度の見込みもほぼ同じです。ただ1年の見込みは<span data-draw="num" data-source="ranking" data-field="見込み_年" data-where="key=RB2-ETH-5|見た値" data-fmt="s1">—</span>%と、オススメの形（<span data-draw="num" data-source="ranking" data-field="見込み_年" data-where="key=RB2-BE-1|見た値" data-fmt="s1">—</span>%）の半分に届きません（どちらも1R＝0.5%）。値段の小さな違いで★が外れやすいのも弱い所です。</div></li>
-        <li><b>荒れた時の逆張り（REB、△）</b><div>スキャルピングの検証で見つけた、いちばん新しい候補です。荒れた時の Vantage のスプレッドを確かめるまでは使いません。<button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-reb">くわしく見る</button></div></li>
+        <li><b>BTC が荒れた日の逆張り（★（仮））</b><div>スキャルピングの検証で初めて★の線を越えた、いちばん新しい候補です。2026年12月に負けていて、荒れた時の Vantage のスプレッドも確かめていないので、まだ使いません。<button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-reb2">くわしく見る</button></div></li>
       </ul>
     </section>
 
@@ -528,7 +528,97 @@
   </section>
 
   <section class="rk-page" id="tab-other" role="tabpanel" aria-labelledby="rk-t-other" hidden>
-    <p class="rk-lead">ランキングとは別の攻め方を確かめた結果です。いますぐ使うものは、この中にはありません。</p>
+    <p class="rk-lead">ランキングとは別の攻め方を確かめた結果です。いちばん上が、スキャルピングで初めて★の線を越えた形。ただし、いますぐ使うものは、この中にはありません。</p>
+
+    <section class="rk-card" id="rk-reb2">
+      <p class="rk-top" style="margin:0"><span class="rk-badge rk-ok">★（仮）</span></p>
+      <h2 style="margin-top:6px">BTC が荒れた日の逆張り</h2>
+      <p>スキャルピングで初めて★の線を越えた形です。2019年からの安定度は<b><span data-draw="num" data-source="reb2" data-field="安定度" data-where="key=REB2-BTC-3" data-fmt="2">—</span></b>。見つけた後の2026年12月に負けましたが、足しても<b><span data-draw="num" data-source="reb2" data-field="十二月も入れた" data-where="key=REB2-BTC-3" data-fmt="2">—</span></b>で線（1.0）の上に残りました。確かめるまで見ていなかった2015〜17年の BTC でも、1回の平均は費用の後で+0.98%です。<b>それでも、まだ使いません。</b>理由は下に並べました。</p>
+      <div class="rk-wrap">
+        <table class="rk-bars" data-source="wildyears" data-row-key="key">
+          <thead><tr><th class="rk-l" data-field="年">年</th><th class="rk-l">損益（資金に対する%）</th><th data-field="逆張り"></th></tr></thead>
+          <tbody data-draw="rk-wild-a"></tbody>
+        </table>
+      </div>
+      <p class="rk-cap">1R＝資金の0.5%の時。毎年1月に、それまでの成績で上位3個の設定を選び直しています。</p>
+      <p><b>2026年の決まり</b></p>
+      <ul class="rk-list">
+        <li><b>買い</b><div>5分足の RSI(14) が25を割り、値幅が0.4%以上の時。</div></li>
+        <li><b>買いか売り</b><div>15分足の RSI(14) が15を割ったら買い、85を超えたら売り。値幅0.3%以上と0.4%以上の2通りで見ます。</div></li>
+        <li><b>出口</b><div>値幅の3倍で利確、5分足の RSI が50に戻る、4時間たつ、のうち早いもの。損切りは置きません。</div></li>
+      </ul>
+      <p class="rk-cap">「値幅」は、5分足の ATR(48) を値段で割ったもの。直近4時間の荒れ具合を表します。</p>
+      <p><b>まだ使わない理由</b></p>
+      <ul class="rk-list">
+        <li><b>荒れた時のスプレッドが分からない</b><div>費用が5倍になっても安定度は<span data-draw="num" data-source="reb2" data-field="費用5倍" data-where="key=REB2-BTC-3" data-fmt="2">—</span>残りますが、Vantage がどこまで広げるかは見たことがありません。BTC が1時間に3%ほど動いている時に、買値と売値が両方見える画面が1枚あれば確かめられます。</div></li>
+        <li><b>合図から3分以内に入る必要がある</b><div>5分遅れると、安定度は<span data-draw="num" data-source="reb2" data-field="五分遅れ" data-where="key=REB2-BTC-3" data-fmt="2">—</span>まで落ちます。</div></li>
+        <li><b>見つけた直後の12月に負けた</b><div>22日までで<span data-draw="num" data-source="reb2" data-field="十二月の回数" data-where="key=REB2-BTC-3" data-fmt="0">—</span>回中<span data-draw="num" data-source="reb2" data-field="十二月の勝ち" data-where="key=REB2-BTC-3" data-fmt="0">—</span>勝。0.01ロットずつなら約<span data-draw="num" data-source="reb2" data-field="十二月の円" data-where="key=REB2-BTC-3" data-fmt="ayen">—</span>円の負けです。</div></li>
+        <li><b>途中の含み損が大きい</b><div>1回で17.7%まで沈んだことがあります。近い損切りを置くと、成績のほうが崩れました。</div></li>
+        <li><b>利益は小さい</b><div>0.01ロットずつだと、2023年からは年1.2万円ほどです。オススメの形（RB2-BE-1）に足した時の安定度の見込みは、0.94から<span data-draw="num" data-source="reb2" data-field="足した見込み" data-where="key=REB2-BTC-3" data-fmt="2">—</span>に上がります。</div></li>
+      </ul>
+      <details>
+        <summary>比べた9つの形</summary>
+        <div class="rk-wrap">
+          <table data-source="reb2" data-row-key="key">
+            <thead><tr>
+              <th class="rk-l rk-stick" data-field="形">形</th>
+              <th class="rk-l" data-field="判定">判定</th>
+              <th data-field="安定度">2019年から</th>
+              <th data-field="真ん中">60通りの真ん中</th>
+              <th data-field="前の期間">2021〜23年</th>
+              <th data-field="後の期間">2024〜26年</th>
+              <th data-field="費用2倍">費用2倍</th>
+              <th data-field="五分遅れ">5分遅れ</th>
+              <th data-field="年の取引回数">年の回数</th>
+              <th class="rk-l" data-field="届かなかった線">★に届かなかった線</th>
+            </tr></thead>
+            <tbody data-draw="rk-reb2rows"></tbody>
+          </table>
+        </div>
+        <p class="rk-cap">先に本命と決めていたのは「BTC と ETH、上位1個」で、△でした。★（仮）は9つの中から残った形なので、その分は割り引いて見てください。「60通りの真ん中」は、足の区切りと選び直しの月を変えて数え直した値です。BTC の上位10個は0.01ロットずつでも最大76万円分を持つことになり、97.5万円の資金には重すぎます。年の回数は、設定1つあたりの数です。</p>
+      </details>
+    </section>
+
+    <section class="rk-card" id="rk-dip">
+      <p class="rk-top" style="margin:0"><span class="rk-badge rk-warn">△ 12月に線を割った</span></p>
+      <h2 style="margin-top:6px">荒れた日の朝9時・夜9時に、下へ買い指値を置く</h2>
+      <p>画面に張り付かずに、上の逆張りと同じ「急落の後の戻り」を取る形です。朝9時と夜9時に BTC と ETH の値幅が0.4%以上なら、値幅の6〜8倍下に買いの指値を置きます。約定したら値幅の5〜8倍で利確し、残りは次の日の同じ時刻に閉じます。</p>
+      <p>先に決めた6本の合格の線は全部通りました（安定度<span data-draw="num" data-source="dip" data-field="安定度" data-where="key=DIP-BE-3" data-fmt="2">—</span>）。ところが直後の2026年12月が過去でいちばん悪い月になり、足すと<b><span data-draw="num" data-source="dip" data-field="十二月も入れた" data-where="key=DIP-BE-3" data-fmt="2">—</span></b>。★の線（1.0）を割ったので、△にしています。</p>
+      <div class="rk-wrap">
+        <table class="rk-bars" data-source="wildyears" data-row-key="key">
+          <thead><tr><th class="rk-l" data-field="年">年</th><th class="rk-l">損益（資金に対する%）</th><th data-field="指値"></th></tr></thead>
+          <tbody data-draw="rk-wild-b"></tbody>
+        </table>
+      </div>
+      <p class="rk-cap">1R＝資金の0.5%の時。本命の「BTC と ETH、上位3個」を、毎年1月に選び直した値です。</p>
+      <ul class="rk-list">
+        <li><b>良い所：遅れても崩れない</b><div>注文を置くのが60分遅れても、安定度は<span data-draw="num" data-source="dip" data-field="六十分遅れ" data-where="key=DIP-BE-3" data-fmt="2">—</span>でした。</div></li>
+        <li><b>1回の負けが大きい</b><div>2020年3月12日の急落では、ETH の1回が−42%。損切りを5〜20%下に置くと、安定度は0.34〜0.79に落ちます。</div></li>
+        <li><b>朝9時・夜9時は運の良い組だった</b><div>始まりの時刻と選び直しの月を変えた144通りの真ん中は<span data-draw="num" data-source="dip" data-field="真ん中" data-where="key=DIP-BE-3" data-fmt="2">—</span>です。</div></li>
+        <li><b>足しても伸びは小さい</b><div>オススメの形（RB2-BE-1）に足した時の安定度の見込みは、<span data-draw="num" data-source="dip" data-field="足す前の見込み" data-where="key=DIP-BE-3" data-fmt="2">—</span>から<span data-draw="num" data-source="dip" data-field="足した見込み" data-where="key=DIP-BE-3" data-fmt="2">—</span>です。</div></li>
+      </ul>
+      <details>
+        <summary>比べた9つの形</summary>
+        <div class="rk-wrap">
+          <table data-source="dip" data-row-key="key">
+            <thead><tr>
+              <th class="rk-l rk-stick" data-field="形">形</th>
+              <th class="rk-l" data-field="判定">判定</th>
+              <th data-field="安定度">2019年から</th>
+              <th data-field="真ん中">144通りの真ん中</th>
+              <th data-field="前の期間">2021〜23年</th>
+              <th data-field="後の期間">2024〜26年</th>
+              <th data-field="費用2倍">費用2倍</th>
+              <th data-field="ニセの95点">ニセの95点</th>
+              <th data-field="年の取引回数">年の回数</th>
+              <th class="rk-l" data-field="届かなかった線">★に届かなかった線</th>
+            </tr></thead>
+            <tbody data-draw="rk-diprows"></tbody>
+          </table>
+        </div>
+        <p class="rk-cap">本命は、BTC と ETH の成績を見る前に決めた1つだけ。ほかの8つは参考で、数字が良くても乗り換えません。「ニセの95点」は、荒れの日をでたらめにずらした200回の上位5%の線、年の回数は設定1つあたりの数です。</p>
+      </details>
+    </section>
 
     <section class="rk-card" id="rk-scalp">
       <p class="rk-top" style="margin:0"><span class="rk-badge rk-bad">× 使わない</span></p>
@@ -558,8 +648,8 @@
     </section>
 
     <section class="rk-card" id="rk-reb">
-      <p class="rk-top" style="margin:0"><span class="rk-badge rk-warn">△ 確かめ待ち</span></p>
-      <h2 style="margin-top:6px">荒れた時の逆張り（REB）だけは、見込みがある</h2>
+      <p class="rk-top" style="margin:0"><span class="rk-badge rk-warn">△ もとになった形</span></p>
+      <h2 style="margin-top:6px">荒れた時の逆張り（REB）：1時間で決済する形</h2>
       <p>直近4時間の値動きが荒い時（5分ごとの値幅の平均が0.51%以上）に限って、5分足の RSI が20を割ったら買い、80を超えたら売り、1時間後に決済します。この決まりを見つける時に使っていない11銘柄で試すと、10銘柄で利益が出ました。</p>
       <div class="rk-wrap">
         <table class="rk-bars" data-source="rebcoins" data-row-key="key">
@@ -567,7 +657,7 @@
           <tbody data-draw="rk-rebbars"></tbody>
         </table>
       </div>
-      <p><b>まだ使いません。</b>荒れた時の Vantage のスプレッドを見たことがないからです。ETH は、今の約2.5ドルが約6.8ドルまで広がると、最近の利益が消えます。BTC か ETH が1時間に3%ほど動いている時に、買値と売値が両方見える画面が1枚あれば確かめられます。</p>
+      <p><b>この形は使いません。</b>出口を選び直して BTC だけにした形（いちばん上のカード）のほうが良いからです。荒れた時の Vantage のスプレッドも、まだ見たことがありません。ETH は、今の約2.5ドルが約6.8ドルまで広がると、最近の利益が消えます。BTC か ETH が1時間に3%ほど動いている時に、買値と売値が両方見える画面が1枚あれば確かめられます。</p>
       <details>
         <summary>BTC と ETH で毎年選び直した9つの形</summary>
         <div class="rk-wrap">
@@ -627,17 +717,17 @@
     </section>
 
     <section class="rk-card" id="rk-gold">
-      <p class="rk-top" style="margin:0"><span class="rk-badge rk-warn">△ 1つだけ確かめ待ち</span></p>
-      <h2 style="margin-top:6px">費用の安い金でも★は0個。候補は荒れた時の逆張りだけ</h2>
+      <p class="rk-top" style="margin:0"><span class="rk-badge rk-bad">× 使わない</span></p>
+      <h2 style="margin-top:6px">費用の安い金でも、使える形はなかった</h2>
       <p>BTC と ETH の短い売買は費用に負けたので、費用の安い金（XAUUSD）で試しました。BTC と ETH で選んだ設定をそのまま使い、2025〜26年の21か月で数えています。本命だった「前の日の高値・安値を抜けたら乗る」形は、安定度が<span data-draw="num" data-source="gold" data-field="安定度" data-where="key=本命" data-fmt="2">—</span>で<b>×</b>。1回の動きが平均0.016%しかなく、往復0.02%の費用に届きません。ほかのやり方も合わせた75通りで、<b>★は0個</b>でした。</p>
-      <p><b>荒れた時の逆張りは、2025年も2026年もプラス。</b>上の REB と同じ決まりを、金の値動きが荒い時（直近4時間の5分ごとの値幅の平均が0.12%以上）だけ使った結果です。</p>
+      <p><b>候補だった荒れた時の逆張りも、不合格でした。</b>REB と同じ決まりを、金の値動きが荒い時（直近4時間の5分ごとの値幅の平均が0.12%以上）だけ使う形です。2025〜26年は1回の平均が<span data-draw="num" data-source="goldreb" data-field="平均" data-where="key=2年まとめて" data-fmt="s2">—</span>%でしたが、まだ見ていなかった2019〜24年で確かめると<span data-draw="num" data-source="goldreb" data-field="平均" data-where="key=見ていない6年" data-fmt="s2">—</span>%しかなく、偶然の範囲でした。</p>
       <div class="rk-wrap">
         <table class="rk-bars" data-source="goldreb" data-row-key="key">
           <thead><tr><th class="rk-l" data-field="区分">金</th><th class="rk-l">1回の平均（費用の後）</th><th data-field="平均"></th></tr></thead>
           <tbody data-draw="rk-goldreb"></tbody>
         </table>
       </div>
-      <p><b>まだ使いません。</b>結果の表を見た後に気づいた形なので、偶然かもしれないからです。まだ見ていない2019〜2024年の金で確かめてから決めます。費用の0.02%も想定で、Vantage の金の売値と買値が両方見える画面が1枚あれば、本当の数字に替えられます。</p>
+      <p>先に決めた4本の線のうち3本を外したので、候補から外しました。出口を選び直しても、BTC と ETH に金を足して3つで回しても、★の線には届いていません（3つ一緒で0.88）。</p>
       <details>
         <summary>やり方ごとの一覧</summary>
         <div class="rk-wrap">
@@ -905,7 +995,7 @@ dash.calc('slip', {
   const U = window.rkUI;
   const FMT = {
     n: (v) => String(v), 0: (v) => U.f(v, 0), 1: (v) => U.f(v, 1), 2: (v) => U.f(v, 2),
-    s0: (v) => U.sg(v, 0), s1: (v) => U.sg(v, 1), s2: (v) => U.sg(v, 2), a1: (v) => U.f(Math.abs(v), 1), yen: (v) => Number(v).toLocaleString('ja-JP'),
+    s0: (v) => U.sg(v, 0), s1: (v) => U.sg(v, 1), s2: (v) => U.sg(v, 2), a1: (v) => U.f(Math.abs(v), 1), yen: (v) => Number(v).toLocaleString('ja-JP'), ayen: (v) => Math.abs(Number(v)).toLocaleString('ja-JP'),
   };
   dash.draw('num', (el) => {
     const q = el.dataset, D = dash.data(q.source);
@@ -1182,9 +1272,25 @@ dash.calc('slip', {
   });
   U.rows('rk-goldreb', 'goldreb', (tb, D) => {
     for (const r of D) {
-      const sum = r.key === '2年まとめて', tr = row(tb, r.key), c = td(tr, r['区分'], 'rk-l'), n = U.el('span', 'rk-sub');
+      const sum = r['まとめ'] === 1, tr = row(tb, r.key), c = td(tr, r['区分'], 'rk-l'), n = U.el('span', 'rk-sub');
       if (sum) c.style.fontWeight = 'var(--rk-bold)';
-      n.append(U.num('goldreb', '回数', r.key, String(r['回数'])), '回'); c.append(n); bar(tr, r['平均'], 0, 0.2, sum); td(tr, pct(r['平均'], 3, true));
+      n.append(U.num('goldreb', '回数', r.key, String(r['回数'])), '回'); c.append(n); bar(tr, r['平均'], -0.3, 0.2, sum); td(tr, pct(r['平均'], 2, true));
+    }
+  });
+  for (const [draw, k, lo, hi] of [['rk-wild-a', '逆張り', -0.4, 1.3], ['rk-wild-b', '指値', -2, 7]]) U.rows(draw, 'wildyears', (tb, D) => {
+    for (const r of D) {
+      const now = r.key === '2026-12', tr = row(tb, r.key), c = td(tr, r['年'], 'rk-l');
+      if (now) c.style.fontWeight = 'var(--rk-bold)';
+      if (r['注']) c.append(U.el('span', 'rk-sub', r['注']));
+      bar(tr, r[k], lo, hi, now); td(tr, pct(r[k], 1, true));
+    }
+  });
+  for (const [draw, src, main, cols] of [['rk-reb2rows', 'reb2', 'REB2-BE-1', ['安定度', '真ん中', '前の期間', '後の期間', '費用2倍', '五分遅れ']], ['rk-diprows', 'dip', 'DIP-BE-3', ['安定度', '真ん中', '前の期間', '後の期間', '費用2倍', 'ニセの95点']]]) U.rows(draw, src, (tb, D) => {
+    for (const r of D) {
+      const tr = row(tb, r.key);
+      name(tr, r['銘柄'].replace('・', ' と ') + '、上位' + r['選ぶ数'] + '個', r['形'] + (r.key === main ? '・先に決めた本命' : '')); badge(tr, r['判定'], r['判定'] === '★' ? '★（仮）' : undefined);
+      for (const k of cols) td(tr, f(r[k], 2), k === '安定度' ? 'rk-big' : '');
+      td(tr, r['年の取引回数'] + '回'); td(tr, r['届かなかった線'] || '—', 'rk-l rk-why');
     }
   });
   U.rows('rk-rebrows', 'reb', (tb, D) => {
