@@ -6,6 +6,10 @@
   python3 -I -W ignore project/tools/sc10_lab.py <暗号> <金> <時間足> <1分足> buys    同じ11銘柄で、買いだけにした時・線まで落ちたら買う形・始まりの時刻を比べる（buy_*.csv）
   python3 -I -W ignore project/tools/sc10_lab.py <暗号> <金> <時間足> <1分足> check   道具の確かめ（BTC・ETH の成績は出さない。check2 は本番の部品）
   python3 -I -W ignore project/tools/sc10_lab.py <暗号> <金> <時間足> <1分足> run     本番：BTC と ETH（main.csv・lines.csv・years.csv・picks.csv・variants.csv）
+  python3 -I -W ignore project/tools/sc10_lab.py <暗号> <金> <時間足> <1分足> fair    後から足した確かめ：4つの形を、同じ720通りで比べる（fair.csv・fair_pairs.csv）
+  python3 -I -W ignore project/tools/sc10_lab.py <暗号> <金> <時間足> <1分足> more    後から足した確かめ：取引の中身・費用と遅れ・昔の BTC と ETH・12月・円・オススメの形との組み合わせ（more_*.csv）
+  python3 -I -W ignore project/tools/sc10_lab.py <暗号> <金> <時間足> <1分足> use     後から足した確かめ：第8部の形・RSI の買いだけ・買いだけ＋線を、回した時の数字で並べる（use.csv）
+  python3 -I -W ignore project/tools/sc10_lab.py <暗号> <金> <時間足> <1分足> path    後から足した確かめ：入りから出るまでの値段をコインベースに替える（path.csv）
 
 合図は第1部（sc_lab.py）の26なかま。線に触れて入るなかまも含めて、合図が確定した次の1分の始値で入る（線ちょうどの約定は使わない）。
 荒れの線・損切り・利確の単位は、合図の時の「5分間の値幅」の直近4時間の平均（値段に対する割合）。損切りは、その0.2倍だけ余分にすべるとみなす。
@@ -576,6 +580,294 @@ def run():
     print(round(time.time() - t0), "秒")
 
 
+# ---------------------------------------------------------------- 後から足した確かめ（判定は変えない）
+def vtask2(v):
+    """BTC の表。(引き金, 区切りか始まりの時, 出口, 遅れ)。両方＝第8部の入り方84通り"""
+    p, z, e, dl = v
+    x = X2["BTC"]
+    if p == "線":
+        return v, table(x, x["ln"][z], GB, e, dl)
+    s5, s15 = M8.SHF[z]
+    y = M8.at(x, s5)
+    sg = [M8.sig(y, tf, lo, s5 if tf == 5 else s15) for tf, lo in RS]
+    b = table(y, [k[d > 0].astype(np.int64) for k, d in sg], GB, e, dl)
+    if p == "RSI":
+        return v, b
+    w = np.zeros((len(RS) * len(GB), 3, S.NM))
+    for j, (k, d) in enumerate(sg):
+        for n, g in enumerate(GB):
+            i, q, *_ = play1(y, k, d.astype(np.int64), g, e, dl)
+            for c, u in enumerate((q * y["w"][i], y["w"][i], np.ones(len(i)))):
+                w[j * len(GB) + n, c] = np.bincount(y["mon"][i], weights=u, minlength=S.NM)
+    return v, np.concatenate([w, b])
+
+
+def fair():
+    S.OUT, t0 = OUT, time.time()
+    prep()
+    E = exits()
+    ex = lambda z, b: M8.GRID[E[z, b]]                                                    # noqa: E731
+    use = [(p, z, e, dl) for dl in (0, 5) for p, z, e in sorted({(p, z, ex(z, b)) for p in ("RSI", "両方") for z in range(5) for b in range(S.M1, S.NM)} | {("線", h, ex(0, b)) for h in range(24) for b in range(S.M1, S.NM)}, key=str)]
+    with get_context("fork").Pool(4) as p:
+        T = dict(p.map(vtask2, use, chunksize=4))
+    print("表", len(use), "枚まで", round(time.time() - t0), "秒", flush=True)
+    co = S.COST["BTC"]
+    net = lambda v, m=1.0: v[:, 0] - m * co * v[:, 1]                                     # noqa: E731
+    KIND = (("費用1倍", 1.0, 0), ("費用2倍", 2.0, 0), ("費用5倍", 5.0, 0), ("5分遅れ", 1.0, 5))
+    D = {}
+    for K in (3, 10):
+        for m in range(1, 13):
+            bs = R.anchors(m) + [S.NM]
+            for p, zs in (("RSI", range(5)), ("両方", range(5)), ("線", range(12))):
+                for z in zs:
+                    q = 0 if p == "線" else z
+                    f = (lambda b, dl=0, z=z: np.concatenate([T["線", z, ex(0, b), dl], T["線", z + 12, ex(0, b), dl]])) if p == "線" else (lambda b, dl=0, z=z, p=p: T[p, z, ex(z, b), dl])
+                    for nm, u, dl in KIND:
+                        D[p, K, m, z, nm] = follow(lambda b: net(f(b)), lambda b: f(b)[:, 2], lambda b: net(f(b, dl), u), K, bs)[0]
+    names = {"第8部の形（売りもやる）": lambda *a: D["両方", a[0], a[1], a[2], a[4]], "RSI の買いだけ": lambda *a: D["RSI", a[0], a[1], a[2], a[4]], "線だけ": lambda *a: D["線", a[0], a[1], a[3], a[4]], "RSI の買いだけ＋線": lambda *a: (D["RSI", a[0], a[1], a[2], a[4]] + D["線", a[0], a[1], a[3], a[4]]) / 2}
+    rows, P, V = [], [], {}
+    for K in (3, 10):
+        for n, f in names.items():
+            for nm, *_ in KIND:
+                V[K, n, nm] = np.array([R.three(f(K, m, z, h, nm)) for z in range(5) for h in range(12) for m in range(1, 13)])
+            a = V[K, n, "費用1倍"]
+            rows.append(dict(形=n, 上位=K, 真ん中=r4(np.median(a[:, 0]), 2), 下から1割=r4(np.quantile(a[:, 0], 0.1), 2), 上から1割=r4(np.quantile(a[:, 0], 0.9), 2), 前半の真ん中=r4(np.median(a[:, 1]), 2), 後半の真ん中=r4(np.median(a[:, 2]), 2), 費用2倍=r4(np.median(V[K, n, "費用2倍"][:, 0]), 2), 費用5倍=r4(np.median(V[K, n, "費用5倍"][:, 0]), 2), 五分遅れ=r4(np.median(V[K, n, "5分遅れ"][:, 0]), 2), 一より上の割合=r4(100 * (a[:, 0] >= 1).mean(), 0), 朝9時夜9時の組の真ん中=r4(np.median(a[:, 0].reshape(5, 12, 12)[:, 0]), 2)))
+        for n in list(names)[1:]:
+            for nm in ("費用1倍", "5分遅れ"):
+                d = V[K, n, nm][:, 0] - V[K, "第8部の形（売りもやる）", nm][:, 0]
+                P.append(dict(比べる形=n, 上位=K, 条件=nm, 第8部の形より上=int((d > 0).sum()), 全部=len(d), 差の真ん中=r4(np.median(d), 2)))
+    S.writer("fair.csv", rows)
+    S.writer("fair_pairs.csv", P)
+    print(pd.DataFrame(rows).to_string())
+    print(pd.DataFrame(P).to_string())
+    print(round(time.time() - t0), "秒")
+
+
+def ready():
+    """本番と同じ選び直しをして、(月ごとの成績, 年ごとの設定) を返す"""
+    EY[:] = [M8.GRID[j] for j in exits()[0, S.M1::12]]
+    prep()
+    TB = tabs(EY)
+    return TB, {q: ser(TB, *q)[:2] for q in FORM}
+
+
+def years(pk, a="BTC", dl=0, awake=False, sh=0):
+    """本番の形の、2019年から2026年11月までの取引の一覧"""
+    out = []
+    for y in range(8):
+        t = trades(X2[a], (pk[0][y], pk[1][y]), EY[y], dl, sh)
+        m = X2[a]["mon"][t.i]
+        out.append(t[(m >= BS[y]) & (m < BS[y + 1])])
+    t = pd.concat(out, ignore_index=True)
+    t["m"] = X2[a]["mon"][t.i] - S.M1
+    return t[M8.M7.hand(t.i.to_numpy() + int(S.START.astype(np.int64)))].reset_index(drop=True) if awake else t
+
+
+def mon(t, mult=1.0):
+    return np.bincount(t.m, (t.g - mult * t.c) * t.w * t.q, 95)
+
+
+def more():
+    S.OUT, t0 = OUT, time.time()
+    TB, F = ready()
+    x, pk = F[MAIN]
+    T = years(pk)
+    say = lambda a, b: print(a, b, flush=True)                                            # noqa: E731
+    say("本番の月の表と、取引の一覧の合計の差", float(np.abs(mon(T) - x).max()))
+    Y = 0.01 * M8.M7.LOT["BTC"][1] * M8.M7.FX
+    n = 100 * (T.g - T.c)
+    lo = np.array([X2["BTC"]["l"][i:i + max(H, 1)].min() / X2["BTC"]["o"][i] - 1 for i, H in zip(T.i, T.H)])
+    r_ = (T.g - T.c) * T.w * T.q
+    day = T.i // DAY
+    D = r_.groupby(day.to_numpy()).sum().sort_values(ascending=False)
+    top = lambda k: S.stab(np.bincount(T.m[~day.isin(D.index[:k])], r_[~day.isin(D.index[:k])], 95))      # noqa: E731
+    z = np.zeros(len(X2["BTC"]["o"]) + 1)
+    np.add.at(z, T.i, 1)
+    np.add.at(z, T.i + T.H, -1)
+    y = np.bincount(T.m // 12, (T.g - T.c) * Y, 8)
+    rows = [("取引（6つの設定の合計）", len(T)), ("別々の合図（同じ1時間は1回）", len(np.unique(T.i // 60))), ("合図の出た日", len(D)), ("RSI の取引・線の取引", f"{(T.p == 'RSI').sum()}・{(T.p == '線').sum()}"), ("勝率", f"{100 * (n > 0).mean():.0f}%"), ("1回の平均（費用の前・後）", f"{100 * T.g.mean():+.2f}%・{n.mean():+.2f}%"), ("RSI の1回の平均・線の1回の平均", f"{n[T.p == 'RSI'].mean():+.2f}%・{n[T.p == '線'].mean():+.2f}%"), ("一番の負け", f"{n.min():.1f}%"), ("途中の含み損の一番大きい所", f"{100 * lo.min():.1f}%"), ("平均で持った分", round(float(T.H.mean()))),
+            ("プラスの月・マイナスの月・取引のない月", f"{(x > 0).sum()}・{(x < 0).sum()}・{(x == 0).sum()}"), ("上位5日が利益に占める割合", f"{100 * D.iloc[:5].sum() / D.sum():.0f}%"), ("上位5日を除いた安定度", r4(top(5), 2)), ("上位10日を除いた安定度", r4(top(10), 2)), ("同時に持った数の最大", int(np.cumsum(z).max())), ("0.01ロットずつの円（1年、2019年から）", int(round(y.sum() / 95 * 12, -2))), ("0.01ロットずつの円（1年、2023年から）", int(round(y[4:].sum() / 47 * 12, -2))), ("一番悪い月の円", int(round(np.bincount(T.m, (T.g - T.c) * Y, 95).min(), -2)))]
+    S.writer("more_main.csv", [dict(項目=a, 値=b) for a, b in rows])
+    S.writer("trades.csv", [dict(設定=sname(u.p, u.j), 引き金=u.p, 入った時刻_UTC=str(S.START + int(u.i)).replace("T", " "), 入った値段=float(X2["BTC"]["o"][u.i]), 値動きパーセント=r4(100 * u.g, 5), 持った分=int(u.H), 量=r4(u.w, 5)) for u in T.sort_values(["i", "p", "j"]).itertuples()])
+    print(pd.DataFrame(rows).to_string(header=False, index=False))
+    rows = [dict(条件="元のまま", 安定度=S.stab(x), 前半=S.stab(x[24:60]), 後半=S.stab(x[60:]), 一年パーセント=6 * x.mean())]
+    for nm, k in [(f"費用{m}倍", dict(mult=m)) for m in (2, 3, 5, 10)] + [(f"{d}分遅れ", dict(dl=d)) for d in (1, 3, 5, 10, 15, 30, 60)] + [("手で回す（0〜7時は見送り・5分遅れ）", dict(dl=5, awake=True)), ("手で回す・費用3倍", dict(dl=5, awake=True, mult=3)), ("5分遅れ・費用5倍", dict(dl=5, mult=5))]:
+        v = mon(years(pk, dl=k.get("dl", 0), awake=k.get("awake", False)), k.get("mult", 1.0))
+        rows.append(dict(条件=nm, 安定度=S.stab(v), 前半=S.stab(v[24:60]), 後半=S.stab(v[60:]), 一年パーセント=6 * v.mean()))
+    rows = [{k: (r4(v, 2) if isinstance(v, float) else v) for k, v in q.items()} for q in rows]
+    S.writer("more_cost.csv", rows)
+    print(pd.DataFrame(rows).to_string())
+    rows = []
+    for a in S.COINS:                                                                     # 昔の値段：2026年の設定（BTC で選んだもの）
+        xo = oldx(a)
+        nd = len(xo["o"]) // DAY
+        o = trades(xo, (pk[0][-1], pk[1][-1]), EY[-1])
+        o["yr"] = (np.datetime64(M8.MN(M8.OLDF[a]), "m") + o.i.to_numpy()).astype("datetime64[Y]").astype(int) + 1970
+        sh = {p: [] for p in ("両輪", "RSI", "線")}
+        for q in range(30, nd - 30, 2):
+            u = trades(xo, (pk[0][-1], pk[1][-1]), EY[-1], sh=q)
+            v = (u.g - u.c) * u.w
+            sh["両輪"].append(v.mean())
+            for p in ("RSI", "線"):
+                sh[p].append(v[u.p == p].mean())
+        for p in ("両輪", "RSI", "線"):
+            u = o if p == "両輪" else o[o.p == p]
+            v = ((u.g - u.c) * u.w).to_numpy()
+            m, t = M8.G.tday(v, u.i.to_numpy() // DAY)
+            f = np.array(sh[p])
+            rows.append(dict(銘柄=a, 引き金=p, 取引=len(u), 合図の出た日=len(np.unique(u.i // DAY)), 一回パーセント=r4(100 * (u.g - u.c).mean(), 2), 一回のR=r4(m, 3), t値=r4(t, 2), 費用3倍のR=r4(((u.g - 3 * u.c) * u.w).mean(), 3), でたらめの95点=r4(float(np.quantile(f, 0.95)), 3), でたらめが本物以上の割合=r4(100 * float((f >= m).mean()), 1), 勝率=r4(100 * ((u.g - u.c) > 0).mean(), 0), **{f"{q}年": r4(100 * (u.g - u.c)[u.yr == q].mean(), 2) if (u.yr == q).any() else "" for q in (2015, 2016, 2017)}))
+    S.writer("more_old.csv", rows)
+    print(pd.DataFrame(rows).to_string())
+    rows, li = [], []                                                                     # 2026年12月1〜22日
+    for q in (("両輪", "BTC", 3), ("両輪", "BTC", 10), ("RSI", "BTC", 3), ("線", "BTC", 3), ("両輪", "BTC・ETH", 3), ("両輪", "BTC・ETH", 10)):
+        h, k = F[q]
+        k = k if q[0] == "両輪" else ((k, [[]] * 8) if q[0] == "RSI" else ([[]] * 8, k))
+        tot, cnt, win, yen = 0.0, 0, 0, 0.0
+        for a in S.SETS[q[1]]:
+            xd = decx(a)
+            js = tuple(np.array(v[-1], int) for v in k)
+            t = pd.concat([trades(xd, (js[0], js[1][:0]), EY[-1]) if len(js[0]) else pd.DataFrame(), trades(xd, (js[0][:0], js[1]), EY[-1]) if len(js[1]) else pd.DataFrame()])
+            t = t[t.i >= xd["i0"]]
+            v = (t.g - t.c) * t.w * t.q * (1 if q[0] == "両輪" else 2)
+            tot, cnt, win, yen = tot + v.sum(), cnt + len(t), win + int((t.g > t.c).sum()), yen + float(((t.g - t.c) * xd["o"][t.i.to_numpy()]).sum()) * (0.01 if a == "BTC" else 0.1) * M8.M7.FX
+            if q == MAIN:
+                li = [dict(設定=sname(u.p, u.j), 入った時刻_日本時間=str(np.datetime64(xd["t0"] + int(u.i) + 540, "m")).replace("T", " "), 入った値段=round(xd["o"][int(u.i)]), 費用の後パーセント=r4(100 * (u.g - u.c), 2), 持った分=int(u.H)) for u in t.sort_values("i").itertuples()]
+        rows.append(dict(形=fname(*q), 取引=cnt, 勝ち=win, 十二月のR=r4(tot, 2), 円=int(round(yen, -2)), 十一月まで=r4(S.stab(h), 2), 十二月も足して=r4(S.stab(np.r_[h, tot]), 2), 過去のいちばん悪い月のR=r4(h.min(), 2)))
+    S.writer("more_dec.csv", rows)
+    S.writer("more_dec_trades.csv", li)
+    print(pd.DataFrame(rows).to_string())
+    print(pd.DataFrame(li).to_string())
+    print(round(time.time() - t0), "秒")
+    DA, rows = R.Data(), []                                                               # オススメの形（RB2-BE-1）との組み合わせ
+    AP = [R.a_path(DA, X2, h)[:2] for h in range(12)]
+    A0 = [R.dd24(R.curve(*p)) for p in AP]
+    B8 = np.load(os.path.join(TMP, "main.npz"))["reb"]
+    for nm, q in (("オススメの形だけ", None), ("＋第8部の形（REB2-BTC-3）", "reb"), ("＋RL-BTC-3", ("両輪", "BTC", 3)), ("＋RL-BTC-10", ("両輪", "BTC", 10)), ("＋RBUY-BTC-3（RSI の買いだけ）", ("RSI", "BTC", 3)), ("＋LBUY-BTC-3（線だけ）", ("線", "BTC", 3))):
+        v = np.zeros(95) if q is None else (B8 if q == "reb" else F[q][0])
+        t = years(F[q][1]) if q and q != "reb" and q[0] == "両輪" else None
+        for k in ((0,) if q is None else (1, 2, 4)):
+            lam = R.LAM * k
+            o = R.outlook(DA, {m: lam * v for m in range(1, 13)})
+            up = int(sum(R.stab(a + lam * v) > R.stab(a) for a in DA.A.values()))
+            d = A0
+            if t is not None:
+                b = R.b_path(np.c_[np.zeros(len(t)), t.i, t.H, np.ones(len(t)), t.g, t.w * t.q], X2, lam)
+                d = [R.dd24(R.curve(a + b[0], c + b[1])) for a, c in AP]
+            rows.append(dict(回し方=nm, 足す量=k, 見込みの安定度=r4(o[0], 2), 二〇二一から二三年=r4(o[1], 2), 二〇二四から二六年=r4(o[2], 2), 一年パーセント=r4(o[3], 1), 二〇二三から二六年の一年=r4(o[5], 1), 落ち込み_閉じた取引=r4(o[4], 1), 落ち込み_含み損も=r4(np.median([w[0] for w in d]), 1) if t is not None or q is None else "", いちばん悪い24時間=r4(np.median([w[1] for w in d]), 1) if t is not None or q is None else "", 一四四通りで上がった数=up, 月の相関=r4(np.median([np.corrcoef(a, v)[0, 1] for a in DA.A.values()]), 2) if q else ""))
+    S.writer("more_mix.csv", rows)
+    print(pd.DataFrame(rows).to_string())
+    print(round(time.time() - t0), "秒")
+
+
+def ddyen(t, x, Y):
+    """含み損も入れた、いちばん大きい落ち込み（円）。Y：1回ごとの大きさ（円）"""
+    o, co = x["o"][t.i.to_numpy()], S.COST["BTC"]
+    op, re = np.zeros(len(x["o"])), np.zeros(len(x["o"]) + 1)
+    for i, H, s, g, e, y in zip(t.i, t.H, t.side, t.g, o, np.broadcast_to(Y, len(t))):
+        R.nb_open(op, x["c"], int(i), int(i + H), int(s), e, y / e, co * e)
+        re[i + H] += y * (g - co)
+    E = np.r_[0.0, R.curve(op, re)]
+    return int(round((np.maximum.accumulate(E) - E).max(), -2))
+
+
+def use():
+    """BTC・上位3個。第8部の形は売りもやる"""
+    S.OUT = OUT
+    TB, F = ready()
+    x, Y = X2["BTC"], 0.01 * M8.M7.LOT["BTC"][1] * M8.M7.FX
+    M8.wprep()
+    BT = {e: M8.table(e) for e in set(EY)}
+    p8 = M8.walk(BT, EY, "BTC", 3)[2]
+
+    def get(n, dl=0, awake=False):
+        if n == "第8部の形（売りもやる）":
+            t = M8.allt(p8, EY, dl, awake)
+            return t.assign(m=t.m - S.M1)
+        k = F[("RSI", "BTC", 3)][1] if n == "RSI の買いだけ" else F[MAIN][1]
+        if n == "RSI の買いだけ":
+            t = years((k, [np.array([], int)] * 8), dl=dl, awake=awake)
+            return t.assign(q=2 * t.q, side=1)
+        return years(k, dl=dl, awake=awake).assign(side=1)
+    xd, rows = decx("BTC"), []
+    nw = pd.read_csv(os.path.join(HERE, "..", "research", "reb_exit", "dec_main.csv"), encoding="utf-8-sig")
+    for n, m in (("第8部の形（売りもやる）", 3), ("RSI の買いだけ", 3), ("RSI の買いだけ＋線", 6)):
+        t = get(n)
+        dc = dict(十二月の円=int(nw["円_1つの設定に0_01ロット"][0]), 十二月の含み損も入れた落ち込みの円="")       # 第8部の形の12月は、第8部で数えた値
+        if n != "第8部の形（売りもやる）":
+            k = [np.array(v[-1], int) for v in F[MAIN][1]]
+            u = trades(xd, (k[0], k[1]), EY[-1])
+            u = u[(u.i >= xd["i0"]) & ((u.p == "RSI") | (m == 6))].assign(side=1)
+            y1 = 0.01 * xd["o"][u.i.to_numpy()] * M8.M7.FX
+            dc = dict(十二月の円=int(round(((u.g - u.c) * y1).sum(), -2)), 十二月の含み損も入れた落ち込みの円=ddyen(u, xd, y1))
+        v, g = mon(t), 100 * (t.g - t.c)
+        far = np.array([(s * ((x["l"] if s > 0 else x["h"])[i:i + max(H, 1)] / x["o"][i] - 1)).min() for i, H, s in zip(t.i, t.H, t.side)])
+        y = np.bincount(t.m, (t.g - t.c) * Y, 95)
+        st = {k: S.stab(mon(get(n, **a), u)) for k, a, u in (("五分遅れ", dict(dl=5), 1), ("手で回す", dict(dl=5, awake=True), 1), ("手で回す_費用3倍", dict(dl=5, awake=True), 3), ("手で回す_費用5倍", dict(dl=5, awake=True), 5))}
+        rows.append(dict(形=n, 設定の数=m, 安定度=r4(S.stab(v), 2), **{k: r4(q, 2) for k, q in st.items()}, 一年の取引=r4(len(t) / 7.92, 0), 一年の別々の合図=r4(len(np.unique(t.i // 60)) / 7.92, 0), 勝率=r4(100 * (g > 0).mean(), 0), 一回の平均パーセント=r4(g.mean(), 2), 一番の負けパーセント=r4(g.min(), 1), 含み損の最大パーセント=r4(100 * far.min(), 1), 持つ分の平均=r4(t.H.mean(), 0),
+                         一年の円_2019年から=int(round(y.sum() / 95 * 12, -2)), 一年の円_2023年から=int(round(y[48:].sum() / 47 * 12, -2)), 一番悪い月の円=int(round(y.min(), -2)), 含み損も入れた落ち込みの円=ddyen(t, x, Y), **dc, 同時に持つ最大の円=int(round(m * Y, -3)), **{f"{2019 + q}年の円": int(round(y[12 * q:12 * q + 12].sum(), -2)) for q in range(8)}))
+        assert n != "RSI の買いだけ" or np.allclose(v, F["RSI", "BTC", 3][0])
+        assert n != "RSI の買いだけ＋線" or np.allclose(v, F[MAIN][0])
+    S.writer("use.csv", rows)
+    print(pd.DataFrame(rows).T.to_string(header=False))
+
+
+def path():
+    """合図は Binance のまま、入りから出るまでの値段だけをコインベースに替える（BTC・上位3個）"""
+    import requests
+    from concurrent.futures import ThreadPoolExecutor
+    S.OUT = OUT
+    TB, F = ready()
+    x, t00 = X2["BTC"], int(S.START.astype(np.int64))
+    pk = F[MAIN][1]
+    need = sorted({int(i) + d for dl in (0,) for i in years(pk, dl=dl).i for d in (0,)})
+    f = os.path.join(M8.CBD, "path_BTC.npz")
+    got = dict(np.load(f, allow_pickle=True)["d"].item()) if os.path.exists(f) else {}
+    ses = requests.Session()
+
+    def get(i):
+        for k in range(8):
+            try:
+                q = ses.get("https://api.exchange.coinbase.com/products/BTC-USD/candles", params=dict(granularity=60, start=str(np.datetime64(t00 + i, "m")) + ":00Z", end=str(np.datetime64(t00 + i + 260, "m")) + ":00Z"), headers={"User-Agent": "Mozilla/5.0"}, timeout=30)
+                if q.status_code == 200:
+                    time.sleep(0.3)
+                    return i, sorted((int(v[0]) // 60 - t00, float(v[3]), float(v[2]), float(v[1]), float(v[4])) for v in q.json())
+            except (requests.RequestException, ValueError):
+                pass
+            time.sleep(1 + k)
+        return i, []
+
+    job = [i for i in need if i not in got]
+    print("取る窓", len(job), "/", len(need), flush=True)
+    with ThreadPoolExecutor(4) as ex:
+        got.update(ex.map(get, job))
+    np.savez(f, d=np.array(got, dtype=object))
+    y, bad, df = {q: x[q].copy() for q in "ohlc"}, set(), []
+    for i in need:
+        v = got[i]
+        if len(v) < 200 or v[0][0] != i:
+            bad.add(i)
+            continue
+        df.append(v[0][1] / x["o"][i] - 1)
+        w = np.full((261, 4), np.nan)
+        for q in v:
+            if i <= q[0] <= i + 260:
+                w[q[0] - i] = q[1:]
+        c = pd.Series(w[:, 3]).ffill().to_numpy()
+        for m, q in enumerate("ohlc"):
+            y[q][i:i + 261] = np.where(np.isfinite(w[:, 0]), w[:, m], c)
+    print("使えない窓", len(bad), "　入る時の値段の差の平均", f"{100 * np.mean(df):+.3f}%", "　ばらつき", f"{100 * np.std(df):.3f}%")
+    ok = x["can"].copy()
+    ok[sorted(bad)] = False
+    rows = []
+    for nm, z in (("Binance", dict(x, can=ok)), ("コインベース", dict(x, can=ok, **y))):
+        X2["BTC"] = z
+        t = years(pk)
+        v = mon(t)
+        rows.append(dict(値段=nm, 取引=len(t), 一回の平均パーセント=r4(100 * (t.g - t.c).mean(), 3), 安定度=r4(S.stab(v), 2), 前半=r4(S.stab(v[24:60]), 2), 後半=r4(S.stab(v[60:]), 2), 費用2倍=r4(S.stab(mon(t, 2.0)), 2), プラスの年=int(sum(v[12 * q:12 * q + 12].sum() > 0 for q in range(8)))))
+    S.writer("path.csv", rows)
+    print(pd.DataFrame(rows).to_string())
+
+
 # ---------------------------------------------------------------- 道具の確かめ
 def slow(x, k, s, w, e, dl=0):
     """1回の取引を1分ずつ素朴にたどる。（値動き、持った分）"""
@@ -754,4 +1046,4 @@ def check2():
 
 
 if __name__ == "__main__":
-    dict(coins=coins, buys=buys, check=check, check2=check2, run=run)[sys.argv[5]]()
+    dict(coins=coins, buys=buys, check=check, check2=check2, run=run, fair=fair, more=more, use=use, path=path)[sys.argv[5]]()
