@@ -14,6 +14,8 @@
   python3 -I -W ignore project/tools/sc8_lab.py <暗号> <金> <時間足> <1分足> mix     オススメの形（RB2-BE-1）に BTC の2つの形を足す（mix.csv・use_mae.csv。後から足した確かめ）
   python3 -I -W ignore project/tools/sc8_lab.py <暗号> <金> <時間足> <1分足> chart   ふつうのチャートの ATR と RSI だけで、同じ合図になるか（use_chart.csv。後から足した確かめ）
   python3 -I -W ignore project/tools/sc8_lab.py <暗号> <金> <時間足> <1分足> dec     2026年12月（データの終わりの後）の BTC を取り、2026年の設定の合図を並べる（dec_*.csv。後から足した確かめ）
+  python3 -I -W ignore project/tools/sc8_lab.py <暗号> <金> <時間足> <1分足> decrb   同じ12月のオススメの形（RB2-BE-1）。11月の約定の日がこれまでの道具と同じかも見る（dec_rb2.csv）
+  python3 -I -W ignore project/tools/sc8_lab.py <暗号> <金> <時間足> <1分足> filt    下げが続く時を避ける決まりがあるか（filt.csv。後から足した確かめ）
   python3 -I -W ignore project/tools/sc8_lab.py <暗号> <金> <時間足> <1分足> asklist 金の買値の1分足を取る日の一覧（<1分足>/list_ask.txt。成績は出さない）
   python3 -I -W ignore project/tools/sc8_lab.py <暗号> <金> <時間足> <1分足> run     確かめ1：金の2019〜2024年
   python3 -I -W ignore project/tools/sc8_lab.py <暗号> <金> <時間足> <1分足> three   確かめ3：3つの市場で一緒に（wf と run の後）
@@ -779,26 +781,8 @@ def old():
 
 def dec():
     """2026年12月1日〜22日。設定は2026年1月に選んだもの"""
-    import requests
-    from concurrent.futures import ThreadPoolExecutor
     S.OUT, t0, t1 = OUT, MN("2026-11-01"), MN("2026-12-23")
-    f = os.path.join(CBD, "dec_BTC.npy")
-    os.makedirs(CBD, exist_ok=True)
-
-    def get(t):
-        for k in range(6):
-            q = requests.get("https://data-api.binance.vision/api/v3/klines", params=dict(symbol="BTCUSDT", interval="1m", startTime=t * 60000, endTime=(t + 999) * 60000, limit=1000), headers={"User-Agent": "Mozilla/5.0"}, timeout=30)
-            if q.status_code == 200:
-                return [(int(v[0]) // 60000, *map(float, v[1:5])) for v in q.json()]
-            time.sleep(1 + k)
-        raise RuntimeError(q.status_code)
-
-    if not os.path.exists(f):
-        with ThreadPoolExecutor(4) as ex:
-            np.save(f, np.array([q for v in ex.map(get, range(t0, t1, 1000)) for q in v]))
-    q = np.load(f)
-    q = q[(q[:, 0] >= t0) & (q[:, 0] < t1)]
-    assert (q[:, 0] == np.arange(t0, t1)).all()               # 1分も抜けていない
+    q = klines("BTC", t0, t1, os.path.join(CBD, "dec_BTC.npy"))
     x = {k: q[:, j + 1].copy() for j, k in enumerate("ohlc")}
     x["ok"], x["v"], x["b"] = np.ones(len(q), bool), np.zeros(len(q)), np.zeros(len(q))
     x = make(x)
@@ -828,6 +812,79 @@ def dec():
     print(pd.DataFrame(li).to_string())
     c = x["c"][30 * DAY:]
     print("BTC 12月1日の始値", round(p0), "いちばん安い所", round(x["l"][30 * DAY:].min()), "12月22日の終わり", round(c[-1]))
+
+
+def klines(a, t0, t1, f):
+    """Binance の公開の1分足（時刻・始値・高値・安値・終値）。1分も抜けていないことを確かめる"""
+    import requests
+    from concurrent.futures import ThreadPoolExecutor
+
+    def get(t):
+        for k in range(6):
+            q = requests.get("https://data-api.binance.vision/api/v3/klines", params=dict(symbol=a + "USDT", interval="1m", startTime=t * 60000, endTime=(t + 999) * 60000, limit=1000), headers={"User-Agent": "Mozilla/5.0"}, timeout=30)
+            if q.status_code == 200:
+                return [(int(v[0]) // 60000, *map(float, v[1:5])) for v in q.json()]
+            time.sleep(1 + k)
+        raise RuntimeError(q.status_code)
+
+    if not os.path.exists(f):
+        with ThreadPoolExecutor(4) as ex:
+            np.save(f, np.array([q for v in ex.map(get, range(t0, t1, 1000)) for q in v]))
+    q = np.load(f)
+    q = q[(q[:, 0] >= t0) & (q[:, 0] < t1)]
+    assert (q[:, 0] == np.arange(t0, t1)).all()
+    return q
+
+
+def decrb():
+    """2026年の設定：朝9時 k=1.0・3日平均、夜21時 k=0.8・5日平均、買いだけ。始値が平均より上なら、始値＋k×前の24時間の値幅に逆指値、24時間後に決済"""
+    S.OUT, t0, D, rows = OUT, MN("2026-10-20"), R.Data(), []
+    for a in R.COINS:
+        X = klines(a, t0, MN("2026-12-23"), os.path.join(CBD, f"dec_{a}_1020.npy"))
+        for nm, h, off, k, n in (("朝9時", 0, 0, 1.0, 3), ("夜21時", 12, 720, 0.8, 5)):
+            m = (len(X) - off) // DAY
+            b = X[off:off + m * DAY].reshape(m, DAY, 5)
+            o, hi, lo, c = b[:, 0, 1], b[:, :, 2].max(1), b[:, :, 3].min(1), b[:, -1, 4]
+            pc = np.r_[np.nan, c[:-1]]
+            atr = pd.Series(np.fmax(hi, pc) - np.fmin(lo, pc)).rolling(14).mean().shift(1).to_numpy()
+            ma, got = pd.Series(c).rolling(n).mean().shift(1).to_numpy(), []
+            for d in range(16, m):
+                e = o[d] + k * (hi[d - 1] - lo[d - 1])
+                if o[d] > ma[d] and hi[d] >= e:
+                    i = int(np.flatnonzero(b[d, :, 2] >= e)[0])
+                    e = max(e, b[d, i, 1])
+                    got.append((str(np.datetime64(t0 + off + d * DAY + 540, "m"))[:10], (c[d] / e - 1 - S.COST[a] - S.RATE[a] / 360) * e / atr[d], 100 * (c[d] / e - 1)))
+            q = D.atr[h]
+            old_ = [str(np.datetime64(int(v) + 540, "m"))[:10] for v in q[(q[:, 0] == R.COINS.index(a)) & (q[:, 1] >= t0 + off + 16 * DAY)][:, 1]]
+            z = [v for v in got if v[0] >= "2026-12-01"]
+            rows.append(dict(時刻=nm, 銘柄=a, 十一月の約定の日がこれまでと同じ=[v[0] for v in got if v[0] < "2026-12-01"] == old_, 十二月の約定=len(z), 日="・".join(v[0][5:] for v in z), R="・".join(f"{v[1]:+.2f}" for v in z), 合計R=r4(sum(v[1] for v in z), 2)))
+    S.writer("dec_rb2.csv", rows)
+    print(pd.DataFrame(rows).to_string())
+    print("合計", round(sum(q["合計R"] for q in rows), 2), "R。1R＝1%（1回0.5%ずつ）なら資金の", round(0.5 * sum(q["合計R"] for q in rows), 2), "%")
+
+
+def fcoin(a):
+    x = coin(a)
+    i, g, t, q = go(x, x["k"], x["d"], C.WILD, NEW)
+    s = x["d"][np.searchsorted(x["k"], q)]
+    ma = np.repeat(pd.Series(x["c"][DAY - 1::DAY]).rolling(5).mean().shift(1).to_numpy(), DAY)[:len(x["c"])]
+    return pd.DataFrame(dict(a=a, i=i, s=s, n=g - C.COSTX, R=(g - C.COSTX) * x["w"][i], up=x["c"][q] > ma[q]))[i >= C.I19]
+
+
+def filt():
+    """元の入り方（5分足20/80・荒れ0.5%）と本筋の出口。5日平均（前の日までの終値）より上か下かで分ける"""
+    S.OUT = OUT
+    with get_context("fork").Pool(4) as p:
+        T = pd.concat(p.map(fcoin, C.ALL), ignore_index=True)
+    rows, cut = [], C.I19 + 1096 * DAY
+    for a, z in (("11銘柄", T[~T.a.isin(R.COINS)]), ("ETH", T[T.a == "ETH"]), ("BTC", T[T.a == "BTC"])):
+        for pn, w in (("2019〜21年", z.i < cut), ("2022〜26年", z.i >= cut)):
+            for nm, q in (("買い全部", z.s > 0), ("　5日平均より上の時", (z.s > 0) & z.up), ("　5日平均より下の時", (z.s > 0) & ~z.up), ("売り全部", z.s < 0)):
+                v = z[w & q]
+                m, t = G.tday(v.R, v.i // DAY)
+                rows.append(dict(銘柄=a, 期間=pn, 分け方=nm, 回数=len(v), 一回パーセント=r4(100 * v.n.mean(), 2), 一回のR=r4(m, 3), t値=r4(t, 2), 勝率=r4(100 * (v.n > 0).mean(), 0)))
+    S.writer("filt.csv", rows)
+    print(pd.DataFrame(rows).to_string())
 
 
 # ---------------------------------------------------------------- 確かめ1：金
@@ -1134,4 +1191,4 @@ def check():
 
 
 if __name__ == "__main__":
-    {"coins": coins, "check": check, "wf": wf, "shift": shift, "deep": deep, "cbget": cbget, "old": old, "cbpath": cbpath, "use": use, "mix": mix, "chart": chart, "dec": dec, "asklist": asklist, "run": run, "three": three}[sys.argv[5]]()
+    {"coins": coins, "check": check, "wf": wf, "shift": shift, "deep": deep, "cbget": cbget, "old": old, "cbpath": cbpath, "use": use, "mix": mix, "chart": chart, "dec": dec, "decrb": decrb, "filt": filt, "asklist": asklist, "run": run, "three": three}[sys.argv[5]]()
