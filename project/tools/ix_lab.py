@@ -5,6 +5,9 @@
   python3 -I -W ignore project/tools/ix_lab.py <日足> <指数> check   道具の確かめ（成績は出さない）
   python3 -I -W ignore project/tools/ix_lab.py <日足> <指数> one     段階1：引けで売買した時に、効き目があるか（2009年〜2026年11月、11の指数）
   python3 -I -W ignore project/tools/ix_lab.py <日足> <指数> two     段階2：翌朝9時（日本時間）に売買した時の成績と、ランキングの物差し（S&P500 とナスダック100、2019年〜）
+  python3 -I -W ignore project/tools/ix_lab.py <日足> <指数> old     B の確かめ：1990〜2008年（引けで売買）
+  python3 -I -W ignore project/tools/ix_lab.py <日足> <指数> deep    条件を動かした96通り、5つの決まりを等分にした形、買っている日とふだんの日の差
+  python3 -I -W ignore project/tools/ix_lab.py <日足> <指数> mix <暗号> <金> <時間足> <1分足>   オススメの形（RB2-BE-1）に足した時
 
 決まりは本や論文に出ている形のまま。買いだけ。
   A（本筋） RSI(2) が10未満で、終値が200日平均の上 → 買う。終値が5日平均の上に戻ったら売る（Connors・Alvarez 2008年）
@@ -54,8 +57,10 @@ def rsi(c, n=2):
 
 
 def rule(d, k):
-    """その日の引けで分かる、買う印と売る印"""
+    """その日の引けで分かる、買う印と売る印。k が (本数, 線, 売りの平均, 200日平均を見るか) なら、その条件の RSI の形"""
     c, up = d.close, d.close > d.close.rolling(200).mean()
+    if isinstance(k, tuple):
+        return (rsi(c, k[0]) < k[1]) & (up if k[3] else True), c > c.rolling(k[2]).mean()
     ibs = (c - d.low) / (d.high - d.low).where(d.high > d.low)
     if k in "AB":
         return (rsi(c) < 10) & (up if k == "A" else True), c > c.rolling(5).mean()
@@ -95,19 +100,19 @@ def mon(t):
     return (t.year - T0) * 12 + t.month - 1
 
 
-def monthly(px, t, tr, w=None, cost=COST, swap=SWAP):
+def monthly(px, t, tr, w=None, cost=COST, swap=SWAP, y0=T0, nm=NM):
     """持っている間の毎日の値動きを月に足す。px・t：売買に使う値段と時刻の並び、tr：[買い, 売り] の番号、w：量（None なら1）"""
-    v = np.zeros(NM)
+    v = np.zeros(nm)
     for q, (i, j) in enumerate(tr):
         a = 1.0 if w is None else w[q]
         if not np.isfinite(a):
             continue
         g = np.diff(px[i:j + 1]) / px[i]
         dd = np.diff(t[i:j + 1]).astype("timedelta64[h]").astype(float) / 24
-        m = np.array([mon(x) for x in pd.DatetimeIndex(t[i + 1:j + 1])])
+        m = np.array([mon(x) for x in pd.DatetimeIndex(t[i + 1:j + 1])]) + 12 * (T0 - y0)
         g = g - swap * dd / 365
         g[0] -= cost
-        z = (m >= 0) & (m < NM)
+        z = (m >= 0) & (m < nm)
         np.add.at(v, m[z], a * g[z])
     return v
 
@@ -255,6 +260,88 @@ def two():
     print("年ごとの R", {2019 + i: r(v[120 + 12 * i:132 + 12 * i].sum(), 1) for i in range(8)}, "　一番の負け", r(100 * q.g.min(), 1), "%", str(q.t0[q.g.idxmin()]))
 
 
+# ---------------------------------------------------------------- 後から足した確かめ
+def old():
+    """1990〜2008年。B を呼び直すための線（先に計画書へ書いた）"""
+    names = [q for q in IX if q != "STOXX50E"]
+    D, rows, nm = {q: load(q) for q in names}, [], 19 * 12
+    for k in RULES:
+        V, plus = {}, []
+        for q in names:
+            tr = trades(D[q], k)
+            V[q] = monthly(D[q].close.to_numpy(), D[q].index.to_numpy(), tr, y0=1990, nm=nm)
+            g, _, _ = each(D[q], tr, 1990, 2008)
+            plus.append(g.mean() > 0)
+        g = np.concatenate([each(D[q], trades(D[q], k), 1990, 2008)[0] for q in MAIN])
+        v = (V["GSPC"] + V["NDX"]) / 2
+        rows.append(dict(決まり=k, 回数=len(g), 一回パーセント=r(100 * g.mean(), 3), 勝率=r(100 * (g > 0).mean(), 1), 月ごとのt値=r(tstat(v)), 安定度=r(stab(v)), 一九九〇年代=r(stab(v[:120])), 二〇〇〇から二〇〇八年=r(stab(v[120:])), 落ち込みパーセント=r(100 * maxdd(v), 1), 一番の負けパーセント=r(100 * g.min(), 1), プラスの指数_10の中=int(sum(plus))))
+    print(pd.DataFrame(rows).to_string(index=False))
+    writer("old.csv", rows)
+    b = rows[1]
+    ln = [("1. S&P500 とナスダック100の合計がプラスで、月ごとの t 値が2以上", f"1回{b['一回パーセント']:+.3f}%、t {b['月ごとのt値']}", b["一回パーセント"] > 0 and b["月ごとのt値"] >= 2), ("2. 10の指数のうち7つ以上でプラス", str(b["プラスの指数_10の中"]), b["プラスの指数_10の中"] >= 7)]
+    writer("lines_old.csv", [dict(合格の線=q, 結果=v, 判定="○" if g else "×") for q, v, g in ln])
+    for q in ln:
+        print(q)
+
+
+def deep():
+    rows = []
+    D = {q: load(q) for q in MAIN}
+    for n in (2, 3, 4):
+        for lo in (5, 10, 15, 20):
+            for ma in (3, 5, 7, 10):
+                for up in (True, False):
+                    k = (n, lo, ma, up)
+                    v, q = practical(k)
+                    e = sum(monthly(D[z].close.to_numpy(), D[z].index.to_numpy(), trades(D[z], k)) for z in MAIN) / 2
+                    a = three(v)
+                    rows.append(dict(RSIの本数=n, 線=lo, 売りの平均=ma, 二百日平均を見る="見る" if up else "見ない", 回数=len(q), 一回パーセント=r(100 * q.g.mean(), 3), 朝9時_2019年から=a[0], 二〇二一から二三年=a[1], 二〇二四から二六年=a[2], 引け_2009から2018年=r(stab(e[:120]))))
+    X = pd.DataFrame(rows)
+    writer("near.csv", rows)
+    for nm, z in (("200日平均を見る48通り", X[X["二百日平均を見る"] == "見る"]), ("見ない48通り", X[X["二百日平均を見る"] == "見ない"]), ("96通り", X)):
+        s9 = z["朝9時_2019年から"]
+        print(nm, "朝9時の安定度（2019年から）の真ん中", r(s9.median()), "　10%点〜90%点", r(s9.quantile(.1)), "〜", r(s9.quantile(.9)), "　1.0以上", int((s9 >= 1).sum()), "　0.5以上", int((s9 >= .5).sum()), "　2009〜18年（引け）の真ん中", r(z["引け_2009から2018年"].median()), "　前と後ろの相関", r(z["引け_2009から2018年"].corr(s9, method="spearman")))
+    # 5つの決まりを等分
+    V = {k: practical(k)[0] for k in RULES}
+    V2 = {k: practical(k, cost=2 * COST)[0] for k in RULES}
+    v, v2 = sum(V.values()) / 5, sum(V2.values()) / 5
+    rows = [dict(形="5つの決まりを等分", 安定度=three(v), 費用2倍=three(v2)[0], 一年パーセント=r(6 * v[120:].mean()), 落ち込みパーセント=r(0.5 * maxdd(v[120:])))]
+    print(rows[0], "　決まりどうしの相関の平均", r(np.corrcoef([V[k][120:] for k in RULES])[np.triu_indices(5, 1)].mean()))
+    writer("all5.csv", [{**rows[0], "安定度": " / ".join(map(str, rows[0]["安定度"]))}])
+    # 買っている日と、ふだんの日
+    for q in MAIN:
+        g = D[q].close.pct_change().to_numpy()
+        t = D[q].index
+        for y0, y1 in ((1990, 2008), (2009, 2018), (2019, 2026)):
+            z = (t.year >= y0) & (t.year <= y1)
+            o = [f"ふだん {100 * np.nanmean(g[z]):+.3f}%"]
+            for k in "AB":
+                h = np.zeros(len(g), bool)
+                for i, j in trades(D[q], k):
+                    h[i + 1:j + 1] = True
+                o.append(f"{k} を持つ日 {100 * np.nanmean(g[z & h]):+.3f}%（全体の{100 * (z & h).sum() / z.sum():.0f}%の日）")
+            print(IX[q], f"{y0}〜{y1}年 1日あたり", "　".join(o))
+
+
+def mix():
+    """オススメの形（RB2-BE-1）の144通りに、指数の押し目買いを足す。足す量1＝指数1つの1回が、オススメの形の1回と同じ大きさ"""
+    sys.argv = [sys.argv[0]] + sys.argv[4:8]
+    sys.path.insert(0, HERE)
+    import rc_lab as R
+    D, rows = R.Data(), []
+    V = {k: practical(k)[0][120:] * 2 for k in RULES}                    # 2つの指数の合計（1回＝1R の時の R）
+    V["5つ等分"] = sum(V[k] for k in RULES) / 5
+    base = np.array([R.stab(v) for v in D.A.values()])
+    for k in ("なし", "A", "B", "5つ等分"):
+        for q in ((0,) if k == "なし" else (1, 2, 4)):
+            x = 0 if k == "なし" else R.LAM * q * V[k]
+            o = R.outlook(D, {m: x + np.zeros(95) for m in range(1, 13)})
+            st = np.array([R.stab(v + x) for v in D.A.values()])
+            rows.append(dict(足すもの=k, 量=q, 見込みの安定度=r(o[0]), 二〇二一から二三年=r(o[1]), 二〇二四から二六年=r(o[2]), 一年パーセント=r(o[3], 1), 月ごとの落ち込みパーセント=r(o[4], 1), 上がった通り=int((st > base).sum()), 相関=r(np.median([np.corrcoef(v, V[k])[0, 1] for v in D.A.values()])) if k != "なし" else None))
+    print(pd.DataFrame(rows).to_string(index=False))
+    writer("mix.csv", rows)
+
+
 # ---------------------------------------------------------------- 道具の確かめ
 def check():
     bad = lambda q: "OK" if q else "★合わない"          # noqa: E731
@@ -305,4 +392,4 @@ def check():
 
 
 if __name__ == "__main__":
-    dict(check=check, one=one, two=two)[sys.argv[3]]()
+    dict(check=check, one=one, two=two, old=old, deep=deep, mix=mix)[sys.argv[3]]()
