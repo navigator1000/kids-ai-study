@@ -8,6 +8,7 @@
   python3 -I -W ignore project/tools/ix_lab.py <日足> <指数> old     B の確かめ：1990〜2008年（引けで売買）
   python3 -I -W ignore project/tools/ix_lab.py <日足> <指数> deep    条件を動かした96通り、5つの決まりを等分にした形、買っている日とふだんの日の差
   python3 -I -W ignore project/tools/ix_lab.py <日足> <指数> wf      毎年1月に、その前までの成績だけで設定を選んだ時
+  python3 -I -W ignore project/tools/ix_lab.py <日足> <指数> real+v  Vantage の条件で、最小0.1ロットを97.5万円で持つ時（two+v・use+v などと書くと、スワップを Vantage の年7.9%にして research/index_dip/vantage/ に書く）
   python3 -I -W ignore project/tools/ix_lab.py <日足> <指数> use     B の使い方：条件を変えた表、チャートの日足で見た時、含み損、0.1ロットの円、2026年12月
   python3 -I -W ignore project/tools/ix_lab.py <日足> <指数> mix <暗号> <金> <時間足> <1分足>   オススメの形（RB2-BE-1）に足した時
 
@@ -35,7 +36,9 @@ IX = {"GSPC": "S&P500", "NDX": "ナスダック100", "DJI": "ダウ30", "RUT": "
 DUK = {"GSPC": "USA500IDXUSD", "NDX": "USATECHIDXUSD"}
 MAIN = ("GSPC", "NDX")
 COST, SWAP = 0.0002, 0.065                     # 往復0.02%、買いのスワップ 年6.5%（持った日数だけ）
-RULES = "ABCDE"
+if len(sys.argv) > 3 and sys.argv[3].endswith("+v"):      # Vantage の画面（2026-12-24）で見たスワップ。NAS100 6.0889ドル÷27,988.78＝年7.94%、SP500 1.5982ドル÷7,406.22＝年7.88%
+    sys.argv[3], SWAP, OUT = sys.argv[3][:-2], 0.079, os.path.join(OUT, "vantage")
+RULES, YEN = "ABCDE", 161.53                   # 円は1ドル161.53円で直す
 T0, NM = 2009, (2026 - 2009) * 12 + 11         # 月の並び：2009年1月〜2026年11月
 
 
@@ -491,6 +494,45 @@ def mix():
     writer("mix_dd.csv", rows)
 
 
+# ---------------------------------------------------------------- Vantage の条件（最小0.1ロット）で、97.5万円から実際に持つ形
+def real():
+    """売買の時刻7通りの平均と、S&P500 だけ・0.1ロットきざみで持った時の円"""
+    rows = []
+    for nm, c in (("S&P500 とナスダック100", MAIN), ("S&P500 だけ", ("GSPC",)), ("ナスダック100だけ", ("NDX",))):
+        z = {h: three(practical("B", hr=h, coins=c)[0])[0] for h in (0, 1, 2, 3, 6, 9, 12)}
+        v, q = practical("B", coins=c)
+        a = three(v)
+        rows.append(dict(形=nm, 回数=len(q), 一回パーセント=r(100 * q.g.mean(), 3), 二〇一九年から=a[0], 二〇二一から二三年=a[1], 二〇二四から二六年=a[2], 費用2倍=three(practical("B", cost=2 * COST, coins=c)[0])[0], チャートの日足=three(practical("B", chart=True, coins=c)[0])[0],
+                         時刻7通りの平均=r(np.mean(list(z.values()))), 一年パーセント=r(6 * v[120:].mean()), 落ち込みパーセント=r(0.5 * maxdd(v[120:]))))
+        print(nm, "売買の時刻ごと", {f"{h + 9}時": x for h, x in z.items()})
+    print(pd.DataFrame(rows).to_string(index=False))
+    writer("real.csv", rows)
+    _, q = practical("B")
+    rows = []
+    for s in MAIN:
+        H, w = full_hourly(s), q[q.s == s]
+        t, c, o = H.index.to_numpy(), H.c.to_numpy(), H.o.to_numpy()
+        d = load(s)
+        px, at = float(c[-1]), float(atr(d).iloc[-1])
+        # 0.1ロットをずっと持つ：その時の指数の値段で数えた円（今より安かったころは小さい）と、今の値段に直した円
+        for nm, f in (("その時の値段", lambda z, i: o[i]), ("今の値段に直す", lambda z, i: px)):
+            y = np.zeros(len(t))
+            for z in w.itertuples():
+                i, j = np.searchsorted(t, np.datetime64(z.t0)), np.searchsorted(t, np.datetime64(z.t1))
+                k = f(z, i) * 0.1 * YEN
+                dd = (t[i:j] - t[i]).astype("timedelta64[h]").astype(float) / 24
+                y[i:j] += (c[i:j] / o[i] - 1 - COST - SWAP * dd / 365) * k
+                y[j:] += z.g * k
+            Z = pd.Series(y, t)
+            Z = Z[Z.index >= "2019-01-01"]
+            y23, dn, mo = Z[Z.index >= "2023-01-01"], Z.cummax() - Z, Z.resample("ME").last().diff()
+            rows.append(dict(指数=IX[s], 円の数え方=nm, 一年の円=r(Z.iloc[-1] / (95 / 12), 0), 二〇二三年から一年の円=r((y23.iloc[-1] - y23.iloc[0]) / (47 / 12), 0), 含み損も入れた落ち込みの円=r(dn.max(), 0), 落ち込みの日=str(dn.idxmax())[:10], 悪い月の円=r(mo.min(), 0), 一番の負けの円=r(min(z.g * f(z, np.searchsorted(t, np.datetime64(z.t0))) * 0.1 * YEN for z in w.itertuples()), 0)))
+        u = at * YEN
+        print(IX[s], "値段", px, "　0.1ロット", round(px * 0.1 * YEN), "円分　ATR", r(at, 1), "＝0.1ロットで", round(0.1 * u), "円（97.5万円の", r(100 * 0.1 * u / 975_000, 2), "%）　資金の0.5%にちょうどよい資金", round(0.1 * u / 0.005 / 10_000), "万円　スワップ 1日", round(px * 0.1 * YEN * SWAP / 365), "円")
+    print(pd.DataFrame(rows).to_string(index=False))
+    writer("real_yen.csv", rows)
+
+
 # ---------------------------------------------------------------- 道具の確かめ
 def check():
     bad = lambda q: "OK" if q else "★合わない"          # noqa: E731
@@ -541,4 +583,4 @@ def check():
 
 
 if __name__ == "__main__":
-    dict(check=check, one=one, two=two, old=old, deep=deep, wf=wf, use=use, mix=mix)[sys.argv[3]]()
+    dict(check=check, one=one, two=two, old=old, deep=deep, wf=wf, use=use, mix=mix, real=real)[sys.argv[3]]()

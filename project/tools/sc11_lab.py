@@ -28,13 +28,15 @@ import pandas as pd  # noqa: E402
 C, M8, S = T10.C, T10.M8, T10.S
 G, DAY, r4 = M8.G, M8.DAY, S.r4
 OUT = os.path.join(HERE, "..", "research", "index_fall")
-S.OUT = OUT
 IDX = sys.argv[6] if len(sys.argv) > 6 else "."
 NAME = sys.argv[7] if len(sys.argv) > 7 else "NAS100"
+S.OUT = OUT if NAME == "NAS100" else os.path.join(OUT, NAME)      # ナスダック100のほかは、市場ごとのフォルダに書く
+os.makedirs(S.OUT, exist_ok=True)
 SYM = dict(NAS100="USATECHIDXUSD", SP500="USA500IDXUSD", JPN225="JPNIDXJPY", GER40="DEUIDXEUR")
-LO, GATE, E = 25, 0.0025, M8.NEW                    # 本筋。出口は第8部で選んだ形のまま（最長240分・損切りなし・利確3倍・RSI50）
+MK = dict(NAS100=(0.0025, 0.0002), SP500=(0.0016, 0.0002), JPN225=(0.0030, 0.0004))      # 市場ごとの荒れの線と往復の費用。日足の値幅の比から決めた（第13部の計画書 index_fall2.md）
+LO, E = 25, M8.NEW                                   # 本筋。出口は第8部で選んだ形のまま（最長240分・損切りなし・利確3倍・RSI50）
+GATE, COST = MK[NAME]
 GMIN = GATE                                          # 1分足を取る日を選ぶ線（本筋と同じ。これより低い線の表は作らない）
-COST = 0.0002                                        # 往復0.02%
 HITX = dict(A=3.5, D={3: 1.34, 4: 1.55, 6: 1.75}, R={2: 16.0, 3: 26.3, 4: 34.0})   # 日を選ぶ線。見終わった暗号資産9銘柄と金の合図3,318回の、端から1%の所
 MN = lambda s: int(np.datetime64(s, "m").astype(np.int64))      # noqa: E731
 I0 = MN("2019-01-01")
@@ -289,7 +291,7 @@ def yahoo():
     r = S.rsi(D.c.to_numpy(float), 14)
     M = {k: D[k].to_numpy() for k in "tohlc"}
     H = as_hours(M)
-    for g in (0.0020, GATE):
+    for g in (0.8 * GATE, GATE):
         d, hit = pick(H, g)
         k = np.flatnonzero((r < LO) & (np.r_[99.0, r[:-1]] >= LO) & (u >= g) & (np.arange(len(D)) > 120))
         on = np.isin(D.t.to_numpy()[k] // DAY, d)
@@ -315,10 +317,10 @@ def count():
     H, d, X = load(NAME)
     rows = []
     for lo in (20, 25, 30):
-        for g in (0.0025, 0.0030, 0.0035):
+        for g in (round(k * GATE, 6) for k in (1, 1.2, 1.4)):
             q = trades(X, lo=lo, gate=g)
             y = year(q.t)
-            rows.append(dict(RSI=lo, 線パーセント=100 * g, 回数=len(q), 日数=len(np.unique(q.t // DAY)), **{str(v): int((y == v).sum()) for v in range(2017, 2027)}))
+            rows.append(dict(RSI=lo, 線パーセント=round(100 * g, 4), 回数=len(q), 日数=len(np.unique(q.t // DAY)), **{str(v): int((y == v).sum()) for v in range(2017, 2027)}))
     D = pd.DataFrame(rows)
     print(D.to_string(index=False))
     S.writer("count.csv", rows)
@@ -361,7 +363,7 @@ def run():
     a, b = q[y <= 2021], q[y >= 2022]
     F95 = float(np.quantile(Z, 0.95))
     ln = [("1. 費用を引いた1回の平均がプラスで、日ごとの t 値が2以上", f"{s['一回のR']:+.4f}R（{s['一回パーセント']:+.3f}%）、t {s['Rのt値']}", s["一回のR"] > 0 and s["Rのt値"] >= 2),
-          ("2. 費用2倍（往復0.04%）でもプラス", f"{s2['一回のR']:+.4f}R", s2["一回のR"] > 0),
+          (f"2. 費用2倍（往復{200 * COST:.2f}%）でもプラス", f"{s2['一回のR']:+.4f}R", s2["一回のR"] > 0),
           ("3. 2017〜21年と2022〜26年がどちらもプラス", f"{m(a):+.4f}R（{len(a)}回）・{m(b):+.4f}R（{len(b)}回）", m(a) > 0 and m(b) > 0),
           ("4. 荒れた時のでたらめな買い4,000回の95%より上", f"上から{100 * (Z >= s['一回のR']).mean():.1f}%（でたらめの平均 {Z.mean():+.4f}R、95%点 {F95:+.4f}R）", s["一回のR"] > F95)]
     S.writer("lines.csv", [dict(市場=NAME, 合格の線=k, 結果=v, 判定="○" if g else "×") for k, v, g in ln])
@@ -387,7 +389,7 @@ def run():
     print(pd.DataFrame(rows).to_string(index=False))
     # 参考の表
     rows = []
-    var = [("本筋", {})] + [(f"RSI {lo}", dict(lo=lo)) for lo in (20, 30)] + [(f"荒れの線 {100 * g:.2f}%", dict(gate=g)) for g in (0.0030, 0.0035)] + [(f"入るのが{k}分おくれ", dict(dl=k)) for k in (1, 3, 5, 10)]
+    var = [("本筋", {})] + [(f"RSI {lo}", dict(lo=lo)) for lo in (20, 30)] + [(f"荒れの線 {100 * g:.2f}%", dict(gate=g)) for g in (round(1.2 * GATE, 6), round(1.4 * GATE, 6))] + [(f"入るのが{k}分おくれ", dict(dl=k)) for k in (1, 3, 5, 10)]
     var += [("出口：60分だけ", dict(e=(60, 0, 0, 0))), ("出口：4時間だけ", dict(e=(240, 0, 0, 0))), ("出口：利確なし・RSI50か4時間", dict(e=(240, 0, 0, 1))), ("売りだけ（RSI が75を超えたら売り）", dict(side=-1))]
     for n, kw in var:
         t = trades(X, **kw)

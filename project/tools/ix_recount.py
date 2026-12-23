@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """株価指数の押し目買い B の数え直し（第12部）。ix_lab.py とは別に書いた、部品を使わない版。
 
-使い方：python3 -I project/tools/ix_recount.py <日足> <指数>   （置き場所は ix_lab.py と同じ）
+使い方：python3 -I project/tools/ix_recount.py <日足> <指数> [スワップ]   （置き場所は ix_lab.py と同じ）
 """
 import datetime as dt
 import glob
@@ -13,6 +13,7 @@ import sys
 from zoneinfo import ZoneInfo
 
 YD, IDX = sys.argv[1], sys.argv[2]
+SWAP = float(sys.argv[3]) if len(sys.argv) > 3 else 0.065      # 買いのスワップ（年）。Vantage の画面の値は 0.079
 NY, U = ZoneInfo("America/New_York"), dt.timezone.utc
 PAIR = (("GSPC", "USA500IDXUSD"), ("NDX", "USATECHIDXUSD"))
 
@@ -78,7 +79,7 @@ def run(hr, lo=10):
                     q += dt.timedelta(days=1)
                 k = (q.year - 2019) * 12 + q.month - 1
                 if k < 95:
-                    M[k] += w * ((P[q] - last) / e - 0.065 * (q - t).days / 365 - fee) / 2
+                    M[k] += w * ((P[q] - last) / e - SWAP * (q - t).days / 365 - fee) / 2
                 last, t, fee = P[q], q, 0.0
             n += 1
 
