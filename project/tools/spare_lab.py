@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """余ったお金の置き場所と、借り入れなしの3つ一緒（第111部、2026-12-24）。計画書 research/spare_money.md。
 
-使い方：python3 -I -u -W ignore project/tools/spare_lab.py check|run <日足の置き場> <b・c・e の npz> <オススメの形の npz> <ドル円の1時間足 2010年から> <同 2016年12月から> <暗号資産の1時間足> <同 12月まで（コインベース）>
+使い方：python3 -I -u -W ignore project/tools/spare_lab.py check|run|page <日足の置き場> <b・c・e の npz> <オススメの形の npz> <ドル円の1時間足 2010年から> <同 2016年12月から> <暗号資産の1時間足> <同 12月まで（コインベース）>
 """
 import os
 import sys
@@ -117,5 +117,25 @@ def run():
         print("○" if g[1] else "×", g[0], "：", g[2])
 
 
+def page():
+    """ランキングのページ用：オススメの形を Vantage の費用で回した時の1年と、S&P500 を97.5万円持った時の1年・年ごとの円"""
+    z = series()[0]
+    L, c = J.legs()
+    L = dict(L, a=np.load(LEGS)["van"])
+    J.legs = lambda: (L, c)                                              # オススメの形だけ、Vantage の費用の月ごとの円に替える
+    P = table(z)
+    q, _ = draw()
+    v = CAP * world(z, PLACE["S&P500"], q)
+    rows = [dict(形="4つ一緒（Vantage、余りは現金）", **P.loc["現金のまま"]), dict(形="4つ一緒（Vantage、余り40万円は3等分）", **P.loc["3等分"]),
+            dict(形="S&P500 を97.5万円持つだけ", 真ん中=np.median(v), 悪い5パーセント=np.quantile(v, .05), マイナスの見込み=100 * (v < 0).mean())]
+    R = pd.DataFrame(rows).set_index("形")[["真ん中", "悪い5パーセント", "マイナスの見込み"]]
+    R.round(3).to_csv(os.path.join(OUT, "page_year.csv"))
+    print(R.round(1).to_string())
+    x = J.cut_months(J.yen()["S&P500（配当込み）"], "2010-01", "2026-11")
+    y = (CAP * x.groupby(x.index.year).sum()).round(-2)
+    y.rename("S&P500 を97.5万円持つだけ").to_csv(os.path.join(OUT, "sp_years.csv"), index_label="年")
+    print(y.to_dict())
+
+
 if __name__ == "__main__":
-    dict(check=check, run=run)[CMD]()
+    dict(check=check, run=run, page=page)[CMD]()

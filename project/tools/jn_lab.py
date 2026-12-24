@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """海外業者も暗号資産の借り入れも使わない「国内だけの形」（第113部、2026-12-24）。計画書 research/home_only.md。
 
-使い方：python3 -I -u -W ignore project/tools/jn_lab.py check|run <spare_lab.py と同じ7つ> <te_lab.py と同じ引数>
+使い方：python3 -I -u -W ignore project/tools/jn_lab.py check|run|more <spare_lab.py と同じ7つ> <te_lab.py と同じ引数>
 """
 import json
 import os
@@ -176,5 +176,39 @@ def run():
         print("○" if g[1] else "×", g[0], "：", g[2])
 
 
+def more():
+    """後から足した確かめ：中身を減らした形、割り引きをもっと厳しくした時、2008年のような年"""
+    os.makedirs(OUT, exist_ok=True)
+    L, L2 = legs(), legs(2.0)
+    ds = C.series()[1]
+    D = dict(DEC, **{k: SPOT / 3 * ds[k] for k in "sgt"})
+    med = lambda V: float(np.median([stab(v) for v in V]))               # noqa: E731
+
+    def strict(cut, w):
+        R = shrink(L, cut)
+        return med(np.c_[sum(w[k] * R[k] for k in R), np.full(24, sum(w[k] * D[k] for k in D))])
+    rows = []
+    for nm, w in (("国内だけの形", (1, 1, 1, 1, 1)), ("トレンド抜き（S&P500 と金を33.75万円ずつ）", (1, 1, 1.5, 1.5, 0)), ("FX の2つだけ", (1, 1, 0, 0, 0)), ("ドル円も1万通貨", (1 / 3, 1, 1, 1, 1)),
+                  ("合計50万円（FX 1万通貨ずつ・現物20万円）", (1 / 3, 1, 20 / 67.5, 20 / 67.5, 20 / 67.5))):
+        w = dict(zip("besgt", w))
+        X = sum(w[k] * L[k] for k in L)
+        y = pd.Series(np.median(X, 0), IDX)
+        fall = np.median([(np.maximum.accumulate(np.r_[0, np.cumsum(v)])[1:] - np.cumsum(v)).max() for v in X])
+        rows.append(dict(形=nm, 一位の窓=med(X[:, 161:]), 二〇一九年から=med(X[:, 108:]), 費用2倍=med(sum(w[k] * L2[k] for k in L2)[:, 108:]), 割り引き十二月=strict(CUT, w), 二〇一〇年から=med(X),
+                         マイナスの年=int((y.groupby(y.index.year).sum() < 0).sum()), 一年の平均円=X[:, 108:].mean() * 12, 一番深い月末円=fall))
+    R = pd.DataFrame(rows).set_index("形")
+    R.round(3).to_csv(os.path.join(OUT, "simple.csv"))
+    print(R.round(2).to_string())
+    one = dict.fromkeys("besgt", 1)
+    H = pd.Series({n: strict(dict(CUT, **c), one) for n, c in {"元": {}, "ユーロドル0.381": dict(e=.381), "ドル円0.27（往復1.27pips）": dict(b=.27), "両方": dict(e=.381, b=.27),
+                                                               "トレンド0.3も": dict(e=.381, b=.27, t=.3), "金0.4も": dict(e=.381, b=.27, t=.3, g=.4)}.items()}, name="割り引き十二月")
+    H.round(3).to_csv(os.path.join(OUT, "harder.csv"), index_label="変えた所")
+    print(H.round(2).to_dict())
+    fx = sum(CUT[k] * L[k][0, 108:].mean() * 12 for k in "be")
+    bad = SPOT / 3 * (C.BAD["s"] + C.BAD["g"] + C.BAD["t"])
+    pd.DataFrame([dict(現物の増減=bad, FXのもうけ_割り引き=fx, 合計=bad + fx)]).round(-2).to_csv(os.path.join(OUT, "like2008.csv"), index=False)
+    print("2008年のような年", round(bad), round(fx), round(bad + fx))
+
+
 if __name__ == "__main__":
-    dict(check=check, run=run)[CMD]()
+    dict(check=check, run=run, more=more)[CMD]()

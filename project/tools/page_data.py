@@ -32,11 +32,14 @@
   research/when_to_stop/dash_stopline.json  やめる線と始め直し（when_to_stop/lines.csv・restart.csv）
   research/rank/dash_keepway.json        オススメの形のやり方を変えた時の成績（entry_way/・both_break/・strong_coin/・stack/ の main.csv・ways144.csv・ten.csv）
   research/slip/dash_fillgap.json        約定のずれの実測（slip/main.csv・slip.csv・worst.csv）
+  research/rank/dash_combo.json・dash_comboyears.json・dash_comborun.json  1位を超えた組み合わせ2つと、S&P500 を持つだけの比べ・年ごとの円・回し方
+                                         （home_only/ の main.csv・worlds.csv・simple.csv・harder.csv・like2008.csv・years.csv、euro_two/ の sets.csv・real.csv、spare_money/ の alone.csv・page_year.csv・sp_years.csv、just_hold/hold.csv、recount4/yen_by_year.csv、four_start/stops.csv）
   research/index_fall/dash_fallold.json  株価指数の急落買いを、見つけた年代と見ていない年代に分けた成績（index_fall/old/both.csv と trades.csv）
 """
 import json
 import os
 import re
+from decimal import ROUND_HALF_UP, Decimal
 
 import numpy as np
 import pandas as pd
@@ -518,6 +521,50 @@ def fallold():
     save(rows, "index_fall", "dash_fallold.json")
 
 
+def combo():
+    """1位を超えた組み合わせ（第98・99・113・114部）と、S&P500 を持つだけ（第107部）。金額は万円、97.5万円で回した時"""
+    up = lambda v, n=1: float(Decimal(str(v)).quantize(Decimal(1).scaleb(-n), ROUND_HALF_UP)) + 0.0      # 四捨五入  # noqa: E731
+    man = lambda v: up(float(v) / 1e4)                                   # noqa: E731
+    H, W, S = rd("home_only", "main.csv").iloc[0], rd("home_only", "worlds.csv").set_index("世界"), rd("home_only", "simple.csv").set_index("形")
+    X, B, Y = rd("home_only", "harder.csv").set_index("変えた所")["割り引き十二月"], rd("home_only", "like2008.csv").iloc[0], rd("home_only", "years.csv", index_col=0)
+    F = rd("euro_two", "sets.csv")
+    F = F[(F["口座"] == "Vantage") & (F["組"] == "abce") & (F["形"] == "短い形（11〜13時）") & (F["往復"] == .7)].iloc[0]
+    R = rd("euro_two", "real.csv")
+    R = R[(R["口座"] == "Vantage") & (R["量"] == "a 1％・b 3万・c 0.3・e 1万")].iloc[0]
+    P, A, O = rd("spare_money", "page_year.csv").set_index("形"), rd("spare_money", "alone.csv").set_index("形").loc["S&P500"], rd("just_hold", "hold.csv").set_index("持つ物").loc["S&P500（配当込み）"]
+    T, V = rd("home_only", "lines.csv"), rd("euro_two", "lines.csv")
+    assert T["通ったか"].all() and len(T) == 7 and V["通ったか"].all() and H["一位の窓"] > 1.273 < F["一位の窓"], "合否が変わったなら、カードの言葉を書き直す"
+    C4 = rd("recount4", "compare.csv")["数え直しの回数"].sum()
+    CH = len(rd("recount_home", "fx_trades.csv"))
+    a, e, t, no = W.loc["割り引き"], W.loc["ユーロドルが効かない（ほかは割り引き）"], S.loc["トレンド抜き（S&P500 と金を33.75万円ずつ）"], ("全部の期間", "一番深い落ち込み")
+    f, g, h = (P.loc[k] for k in ("4つ一緒（Vantage、余りは現金）", "4つ一緒（Vantage、余り40万円は3等分）", "S&P500 を97.5万円持つだけ"))
+    one = lambda r: {"年": man(r["真ん中"]), "悪い年": man(r["悪い5パーセント"]), "マイナス": int(up(r["マイナスの見込み"], 0))}      # noqa: E731
+    rows = [
+        {"key": "国内だけ", "形": "国内だけの形", "口座": "国内FX＋現物", "判定": "★（仮）", "安定度": up(H["一位の窓"], 2), "2019年から": up(H["二〇一九年から"], 2), "割り引き": up(H["割り引き十二月"], 2), **one(a),
+         "見たまま_年": man(W.at["見たまま", "真ん中"]), "年の数": len(Y), "マイナスの年": int((Y["合計"] < 0).sum()), "取引": CH, "止まった時_年": man(e["真ん中"]), "止まった時_マイナス": int(up(e["マイナスの見込み"], 0)),
+         "ユーロドル_今年": man(Y.at[2026, "ユーロドル"]), "ドル円が広い時": up(X["ドル円0.27（往復1.27pips）"], 2), "暴落の年": man(B["合計"]), "抜き_安定度": up(t["一位の窓"], 2), "抜き_割り引き": up(t["割り引き十二月"], 2),
+         "余り_年": None, "余り_マイナス": None, **dict.fromkeys(no)},
+        {"key": "4つ一緒", "形": "4つ一緒", "口座": "Vantage＋国内FX", "判定": "★（仮）", "安定度": up(F["一位の窓"], 2), "2019年から": up(F["二〇一九年から"], 2), "割り引き": up(F["割り引き十二月"], 2), **one(f),
+         "見たまま_年": man(R["見たまま_一年の円"]), "取引": int(C4), "余り_年": man(g["真ん中"]), "余り_マイナス": int(up(g["マイナスの見込み"], 0))},
+        {"key": "SP500", "形": "S&P500 を持つだけ", "口座": "投資信託など", "判定": "参考", "安定度": up(A["一位の窓"], 2), "2019年から": up(A["二〇一九年から"], 2), "割り引き": up(A["割り引き十二月"], 2), **one(h),
+         "全部の期間": up(O["全部の期間"], 2), "一番深い落ち込み": int(up(-O["一番深い落ち込み"], 0))}]
+    rows = [{k: r.get(k) for k in rows[0]} for r in rows]
+    save(rows, "rank", "dash_combo.json")
+    Q, Z = rd("spare_money", "sp_years.csv").set_index("年").iloc[:, 0], rd("recount4", "yen_by_year.csv").set_index("形").loc["合計"]
+    save([{"key": str(y), "年": f"{y}年", "注": "11月まで" if y == 2026 else None, "国内だけ": man(Y.at[y, "合計"]), "SP500": man(Q[y]), "4つ一緒": man(Z[str(y)]) if str(y) in Z.index else None} for y in Y.index], "rank", "dash_comboyears.json")
+    K = rd("four_start", "stops.csv")
+    K = K[(K["ユーロドル"] == "1万通貨") & (K["a_の口座"] == "Vantage")].set_index("線")["円"]
+    fix = ("ゴトー日 9:54→10:20", "ドル円を売り、買い戻す")
+    eur = ("平日 20:00→22:00", "ユーロドルを売り、買い戻す")
+    L = [("国内だけ", *fix, "3万通貨。30pips 上に損切り", man(K["仲値の後の売り"])), ("国内だけ", *eur, "1万通貨。夏時間は19:00→21:00", man(K["ユーロドルの2時間の売り"])),
+         ("国内だけ", "始める日と毎年1月", "S&P500 の投信を買って持つ", "22.5万円", None), ("国内だけ", "始める日と毎年1月", "金の投信か ETF を買って持つ", "22.5万円", None),
+         ("国内だけ", "毎朝1回", "BTC と ETH の現物を、上がる勢いに合わせて増やす・減らす", "11.25万円の箱を1つずつ", None),
+         ("4つ一緒", "毎日 9:00 と 21:00", "オススメの形（BTC と ETH）", "Vantage、1R＝資金の1%", man(K["オススメの形"])), ("4つ一緒", *fix, "国内FX、3万通貨。30pips 上に損切り", man(K["仲値の後の売り"])),
+         ("4つ一緒", "合図の翌朝 9:00", "S&P500 の押し目を買う", "Vantage、0.3ロット", None), ("4つ一緒", *eur, "国内FX、1万通貨。夏時間は19:00→21:00", man(K["ユーロドルの2時間の売り"])),
+         ("4つ一緒", "月末に1回", "4つの合計を見る", "ここに届いたら全部止める", man(K["全体"]))]
+    save([{"key": f"{c}-{i + 1}", "組": c, "いつ": w, "何をする": d, "量": q, "線": v} for i, (c, w, d, q, v) in enumerate(L)], "rank", "dash_comborun.json")
+
+
 def outyear():
     O, W, M = rd("next_year", "outlook.csv"), rd("year_end", "winters.csv"), rd("year_end", "main.csv")
     O = O[O["もとにした期間"] == "2021年から"]
@@ -552,6 +599,7 @@ def tried():
 
 
 if __name__ == "__main__":
+    combo()
     unseen()
     fixmore()
     stopline()
