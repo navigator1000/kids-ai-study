@@ -2110,6 +2110,7 @@ S1・S4案・R03 は前に全部の期間を見て決めた形なので、ラン
 | `gt_lab.py` | ドル円の仲値（`gotobi.md`）：`check`、`gate`（1時間足の関門）、`check2`、`run`（1分足） |
 | `xd_lab.py` | S&P500 の合図で BTC と ETH を買う（`cross_dip.md`）：`check`、`run` |
 | `ye_lab.py` | 年末年始だけのオススメの形の成績（`year_end.md`） |
+| `dec_lab.py` | 2026年12月に、株価指数の形（FOMC の前・急落買い）を回していた時の取引（`all_together.md` の後から足した表） |
 | `pw_lab.py` | 論文に載っている株価指数の時間の癖2つ（`paper_clock.md`）：`check`・`run` |
 | `nk_lab.py` | 日経225の朝9時の2つの形（`nikkei_open.md`）：`check`・`run` |
 | `small_calc.py` | 安定度・t 値・月ごとの足し算（ほかの道具から使う） |
