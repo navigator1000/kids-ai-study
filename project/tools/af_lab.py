@@ -8,6 +8,7 @@
   python3 -I -W ignore project/tools/af_lab.py <1時間足の置き場> more <1分足の置き場>              後から足した表：費用・遅れ・損切り・落ち込み・円
   python3 -I -W ignore project/tools/af_lab.py <1時間足の置き場> gate_all <1分足の置き場>          第26部（after_fix_all.md）の関門：ゴトー日でない営業日
   python3 -I -W ignore project/tools/af_lab.py <1時間足の置き場> spread <1分足の置き場> <買値の1分足の置き場>   後から足した確かめ：仲値の前後の値の開き
+  python3 -I -W ignore project/tools/af_lab.py <1時間足の置き場> real <1分足の置き場>              後から足した表：実際の費用がいくつなら線を通るか
 """
 import datetime as dt
 import lzma
@@ -147,6 +148,26 @@ def run():
             print(f"{lot}ロット：1年 {12 * q.mean() * 9750:+,.0f}円、オススメの形に足した見込み {np.median([G.stab(a) for a in A]):.3f} → {np.median([G.stab(a + q) for a in A]):.3f}（2026年3月まで）")
 
 
+def real():
+    """後から足した表（線は変えない）：実際の往復の費用がいくつなら、先に決めた4本の線を通るか"""
+    D = [d for d in want(G.D0, SEEN - dt.timedelta(days=1)) if os.path.exists(path(d))]
+    P, _ = load(D)
+    v, y, M, W = short(P), np.array([d.year for d in D]), {}, {(a, b): short(P, a, b) for a in IN for b in EX}
+    rng, k = np.random.default_rng(25), np.arange(len(D))
+    F = [(a, 100 * (P[k, a] - P[k, a + BUY - SELL])) for a in (rng.integers(90, 870, len(D)) for _ in range(1000))]
+    for c in (0.9, 1.0, 1.2, 1.4, 1.5, 1.6, 1.8, 2.0):
+        x, x2 = month(D, P, v - c), month(D, P, v - 2 * c)
+        st = [G.stab(x), G.stab(x[24:60]), G.stab(x[60:]), G.stab(x2)]
+        md = np.median([G.stab(month(D, P, q - c)) for q in W.values()])
+        p95 = np.quantile([G.stab(month(D, P, q - c)) for _, q in F], .95)
+        e = v[y <= 2018] - c
+        ok = (st[0] >= 1 and min(st[1:]) >= .5, md >= .8, st[0] > p95, e.mean() > 0)
+        M[c] = dict(往復の費用pips=c, 安定度2019年から=r4(st[0]), うち2021から23=r4(st[1]), うち2024から26=r4(st[2]), 費用2倍=r4(st[3]), 真ん中25通り=r4(md), でたらめの95点=r4(p95), 古い年の平均pips=r4(e.mean()), 四本の線="".join("○" if q else "×" for q in ok), 一年の円_0_1ロット=r4(100 * (v[y >= 2019] - c).sum() / (NM / 12), 0))
+    R = pd.DataFrame(M.values())
+    R.to_csv(os.path.join(OUT, "real_cost.csv"), index=False)
+    print(R.to_string(index=False))
+
+
 def others(a, b):
     """銀行が開いていて、ゴトー日でない日（第26部）"""
     B = G.bank()
@@ -217,8 +238,8 @@ def more():
     print(R.to_string(index=False))
     v, up = short(P, 54, 80), 100 * (P[:, 54] - P[:, 0])
     Q = [line("9時→9時54分に上がっていた日", v[up > 0]), line("9時→9時54分に下がっていた日", v[up <= 0])]
-    big = np.abs(up) > np.median(np.abs(up))
-    Q += [line("朝の動きが大きかった日", v[big]), line("朝の動きが小さかった日", v[~big])]
+    big = np.abs(up) - np.nanmedian(np.abs(up))         # 9時ちょうどに取引がなかった日（12月25日など）は NaN で、どちらにも入らない
+    Q += [line("朝の動きが大きかった日", v[big > 0]), line("朝の動きが小さかった日", v[big <= 0])]
     Q += [line(f"{nm}", v[z]) for nm, z in (("5日・15日・25日", np.array([d.day % 10 == 5 for d in D])), ("10日・20日・30日", np.array([d.day % 10 == 0 for d in D])), ("前にずれた日（銀行が休み）", np.array([d.day % 5 != 0 for d in D])),
                                             ("金曜", np.array([d.weekday() == 4 for d in D])), ("月〜木曜", np.array([d.weekday() < 4 for d in D])))]
     pd.DataFrame(Q).to_csv(os.path.join(OUT, "kinds.csv"), index=False)
@@ -245,4 +266,4 @@ def more():
 
 
 if __name__ == "__main__":
-    dict(check=check, gate=gate, run=run, more=more, gate_all=gate_all, spread=spread)[sys.argv[2]]()
+    dict(check=check, gate=gate, run=run, more=more, gate_all=gate_all, spread=spread, real=real)[sys.argv[2]]()

@@ -86,7 +86,7 @@ def tval(x):
 
 def stab(x):
     x = np.asarray(x, float)
-    return x.mean() / x.std() * np.sqrt(12) if x.std() > 0 else 0.0
+    return x.mean() / x.std(ddof=1) * np.sqrt(12) if x.std() > 0 else 0.0
 
 
 def month(T, cost=COST):
