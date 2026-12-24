@@ -5,6 +5,7 @@
   python3 -I -u -W ignore project/tools/ld_lab.py prep <書き出す npz> <oh_lab.py の run と同じ引数>
   python3 -I -u -W ignore project/tools/ld_lab.py check|run <prep の npz> <oh_lab の置き場（dip_home.npz）>
   python3 -I -u -W ignore project/tools/ld_lab.py lots <tw_lab.py と同じ引数>
+  python3 -I -u -W ignore project/tools/ld_lab.py fakes <prep の npz> <lf_lab.py の ladder.npz> <oh_lab.py の run と同じ引数>
 """
 import multiprocessing as mp
 import os
@@ -149,9 +150,45 @@ def lots():
     print(R.round(2).to_string())
 
 
+def fakes():
+    """2つ一緒を分けて置く時の、でたらめ。オススメの形は設定を毎年くじで、買い指値は荒れの印をずらしたもの（lf_lab.py の96回）"""
+    a, z = np.load(ARG[0]), np.load(ARG[1])
+    F = z["F"]
+    sys.argv = ["x", "x", *ARG[2:]]
+    import oh_lab as OH                                                  # noqa: E402
+    OH.CMD = "x"
+    OH.setup()
+    JX = OH.JX
+    JX.yen(True)
+    G, rng = np.zeros((len(F), 12, 95)), np.random.default_rng(10808)
+    for h in range(12):
+        T = list(JX.Book(h, JX.HOME, rest=True).S.values())
+        T = [t[-1] if isinstance(t, tuple) else t for t in T]
+        for n in range(len(F)):
+            x = np.zeros(119)
+            for t in T:
+                for y in range(2, 10):
+                    j = int(rng.integers(len(JX.ST)))
+                    x[12 * y:min(12 * y + 12, 119)] += t[j, 12 * y:min(12 * y + 12, 119)]
+            G[n, h] = x[24:]
+    A, X = a["m"][:, :, 24:], z["x"]
+    k = lambda v: v / v.std(-1, ddof=1, keepdims=True)                   # noqa: E731
+    rows = []
+    for nm, w0 in WAYS.items():
+        sets = sorted({tuple(sorted((h + b) % 12 for h in w0)) for b in range(12)})
+        f = np.array([[stab(v), stab(v[53:])] for n in range(len(F)) for s in sets for v in [k(G[n, list(s)].mean(0)) + k(F[n, list(s)].mean(0))]])
+        r = np.array([[stab(v), stab(v[53:])] for s in sets for q in range(12) for v in [k(A[list(s), q].mean(0)) + k(X[list(s), q].mean(0))]])
+        g = np.array([stab(G[n, list(s)].mean(0)) for n in range(len(F)) for s in sets])
+        m = np.median(r, 0)
+        rows.append(dict(分け方=nm, 本物_2019年から=m[0], でたらめの真ん中=np.median(f[:, 0]), でたらめの95点=np.quantile(f[:, 0], .95), 本物以上のでたらめ=100 * (f[:, 0] >= m[0]).mean(), 本物_1位の窓=m[1], でたらめの95点_1位の窓=np.quantile(f[:, 1], .95), オススメの形だけのでたらめ95点=np.quantile(g, .95), オススメの形だけのでたらめ真ん中=np.median(g)))
+    T = pd.DataFrame(rows)
+    T.round(3).to_csv(os.path.join(OUT, "pair_fakes.csv"), index=False)
+    print(T.round(2).to_string())
+
+
 def _job(h):
     return _T.one(h)[1]
 
 
 if __name__ == "__main__":
-    dict(prep=prep, check=check, run=run, lots=lots)[CMD]()
+    dict(prep=prep, check=check, run=run, lots=lots, fakes=fakes)[CMD]()
