@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ユーロドルを欧州の朝に売る形を、見ていない2007〜2016年で確かめる（第92部、2026-12-24）。計画書 research/euro_morning.md。
 
-使い方：python3 -I -u -W ignore project/tools/eu_lab.py check|run <2016年11月までのユーロドルの時間足> <ユーロなどの時間足> <ドル円の時間足> <Yahoo の日足 yd2> <bf_lab.py の9つの場所>
+使い方：python3 -I -u -W ignore project/tools/eu_lab.py check|run|more <2016年11月までのユーロドルの時間足> <ユーロなどの時間足> <ドル円の時間足> <Yahoo の日足 yd2> <bf_lab.py の9つの場所>
 """
 import datetime as dt
 import json
@@ -174,5 +174,32 @@ def run():
     print(Y.to_string(index=False))
 
 
+def more():
+    """後から足した確かめ（判定は変えない）：昼1時（欧州の値決めの15分前）に終わる形をならべる・費用の上限・円"""
+    P, _, _ = both()
+    R = []
+    for a in range(7, 13):
+        z, c, w, v = form(P, a)
+        i, j = (DAYS < "2016-12-01") & np.isfinite(z), (DAYS >= "2016-12-01") & np.isfinite(z)
+        R.append(dict(入る=f"{a}時", 出る="13時", 昔の1回=r4(100 * z[i].mean(), 4), 昔のt=r4(tval(z[i])), 今の1回=r4(100 * z[j].mean(), 4), 今のt=r4(tval(z[j])), 昔_2007から16年=r4(stab(v[:OLDM])), 今_2017年から=r4(stab(v[M17:])), 二〇一九年から=r4(stab(v[M19:])), 一位の窓=r4(stab(v[M23:]))))
+    V = np.array([form(P, a)[3] for a in range(7, 12)]).mean(0)          # 7〜11時に5分の1ずつ売り、13時に全部閉じる
+    R.append(dict(入る="7〜11時に5つに分ける", 出る="13時", 昔_2007から16年=r4(stab(V[:OLDM])), 今_2017年から=r4(stab(V[M17:])), 二〇一九年から=r4(stab(V[M19:])), 一位の窓=r4(stab(V[M23:]))))
+    R = pd.DataFrame(R)
+    R.to_csv(os.path.join(OUT, "before_fix.csv"), index=False)
+    print(R.to_string(index=False))
+    f = lambda q: form(P, fee=q / .7)[3]                                 # noqa: E731
+    E = pd.DataFrame([dict(往復pips=q, 二〇〇七から一六年=r4(stab(f(q)[:OLDM])), 二〇一九年から=r4(stab(f(q)[M19:])), 二一から二三年=r4(stab(f(q)[168:204])), 二四から二六年=r4(stab(f(q)[204:]))) for q in (0, .3, .5, .7, 1.0, 1.4)])
+    E.to_csv(os.path.join(OUT, "fee.csv"), index=False)
+    print(E.to_string(index=False))
+    z, c, w, v = form(P)
+    x = P.at.reindex(DAYS.tz_localize(LDN).tz_convert("UTC").as_unit("s").asi8 + 9 * 3600).to_numpy()
+    y = (z - c) * x * 1e4 * 161.53                                       # 1万通貨の円（1ドル161.53円）
+    ok = np.isfinite(y)
+    m = np.bincount(MI[ok], y[ok], N0)
+    q = np.array([m[i:i + 12].sum() for i in range(M19, N0 - 11)])
+    e = np.cumsum(m[M19:])
+    print("1万通貨：2019年から1年ごとに", {yy: int(round(m[12 * (yy - 2007):12 * (yy - 2007) + 12].sum(), -2)) for yy in range(2019, 2027)}, "　12か月の合計の真ん中", int(round(np.median(q), -2)), "円、マイナスの割合", r4(100 * (q < 0).mean(), 0), "%　落ち込み", int(round((np.maximum.accumulate(np.r_[0, e]) - np.r_[0, e]).max(), -2)), "円")
+
+
 if __name__ == "__main__":
-    dict(check=check, run=run)[CMD]()
+    dict(check=check, run=run, more=more)[CMD]()
