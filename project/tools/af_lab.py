@@ -5,6 +5,7 @@
   python3 -I -W ignore project/tools/af_lab.py <1時間足の置き場> check <1分足の置き場>              道具の確かめ（成績は出さない）
   python3 -I -W ignore project/tools/af_lab.py <1時間足の置き場> gate <1分足の置き場>               段階1（関門、2025年1月〜2026年3月25日）
   python3 -I -W ignore project/tools/af_lab.py <1時間足の置き場> run <1分足の置き場> [<a144.npy>]    段階2
+  python3 -I -W ignore project/tools/af_lab.py <1時間足の置き場> more <1分足の置き場>              後から足した表：費用・遅れ・損切り・落ち込み・円
 """
 import datetime as dt
 import lzma
@@ -144,5 +145,61 @@ def run():
             print(f"{lot}ロット：1年 {12 * q.mean() * 9750:+,.0f}円、オススメの形に足した見込み {np.median([G.stab(a) for a in A]):.3f} → {np.median([G.stab(a + q) for a in A]):.3f}（2026年3月まで）")
 
 
+def highs(D, a, b):
+    """a 分から b 分までの、1分ごとの高値（売っている間に、いちばん逆へ行った所を見る）"""
+    X = np.full((len(D), b - a), np.nan)
+    for i, d in enumerate(D):
+        q = np.frombuffer(lzma.decompress(open(path(d), "rb").read()), G.DT)
+        q = q[q["v"] > 0]
+        k = q["t"].astype(int) // 60
+        z = (k >= a) & (k < b)
+        X[i, k[z] - a] = q["h"][z] / 1000
+    return X
+
+
+def more():
+    """後から足した表（判定は変えない）：費用・時刻のずれ・損切り・日の種類・落ち込み・円"""
+    D = [d for d in want(G.D0, SEEN - dt.timedelta(days=1)) if os.path.exists(path(d))]
+    P, _ = load(D)
+    y, L = np.array([d.year for d in D]), {}
+    m = np.array([(d.year - 2019) * 12 + d.month - 1 for d in D])
+    print("使った日", len(D), D[0], "〜", D[-1])
+    R = []
+    for nm, a, b in (("9時55分に売る", 55, 80), ("9時54分に売る", 54, 80), ("9時50分に売る", 50, 80), ("9時55分・1分遅れ（56分に売り21分に買い戻す）", 56, 81)):
+        v = short(P, a, b)
+        for c in (0.9, 1.6, 2.0, 2.5, 3.2, 4.0):
+            R.append(dict(形=nm, 往復の費用pips=c, 一回の平均pips=r4((v - c).mean()), t値=r4(G.tval(v - c)), 安定度2019年から=r4(G.stab(month(D, P, v - c))), プラスの年=f"{sum((v[y == q] - c).mean() > 0 for q in set(y))}/{len(set(y))}"))
+    R = pd.DataFrame(R)
+    R.to_csv(os.path.join(OUT, "cost.csv"), index=False)
+    print(R.to_string(index=False))
+    v, up = short(P, 54, 80), 100 * (P[:, 54] - P[:, 0])
+    Q = [line("9時→9時54分に上がっていた日", v[up > 0]), line("9時→9時54分に下がっていた日", v[up <= 0])]
+    big = np.abs(up) > np.median(np.abs(up))
+    Q += [line("朝の動きが大きかった日", v[big]), line("朝の動きが小さかった日", v[~big])]
+    Q += [line(f"{nm}", v[z]) for nm, z in (("5日・15日・25日", np.array([d.day % 10 == 5 for d in D])), ("10日・20日・30日", np.array([d.day % 10 == 0 for d in D])), ("前にずれた日（銀行が休み）", np.array([d.day % 5 != 0 for d in D])),
+                                            ("金曜", np.array([d.weekday() == 4 for d in D])), ("月〜木曜", np.array([d.weekday() < 4 for d in D])))]
+    pd.DataFrame(Q).to_csv(os.path.join(OUT, "kinds.csv"), index=False)
+    print("9時54分に売った時\n", pd.DataFrame(Q).to_string(index=False))
+    X = 100 * (highs(D, 54, 80) - P[:, [54]])                # 売った値段から、どれだけ逆へ行ったか
+    S = []
+    for st in (10, 15, 20, 30, 50, 999):
+        hit = np.nanmax(X, 1) >= st
+        w = np.where(hit, -st, v) - COST
+        S.append(dict(損切りpips="なし" if st == 999 else st, 損切りの回数=int(hit.sum()), 一回の平均pips=r4(w.mean()), t値=r4(G.tval(w)), 安定度2019年から=r4(G.stab(month(D, P, w))), いちばん悪い回pips=r4(w.min(), 1)))
+    pd.DataFrame(S).to_csv(os.path.join(OUT, "stop.csv"), index=False)
+    print(pd.DataFrame(S).to_string(index=False), "\n売った後、逆へ行ったいちばん深い所の真ん中", r4(np.median(np.nanmax(X, 1)), 1), "pips、上から5%", r4(np.quantile(np.nanmax(X, 1), .95), 1), "pips")
+    for nm, z in (("2019年から", y >= 2019), ("2017年から", y >= 2017)):
+        n = v[z] - COST
+        c = np.r_[0, np.cumsum(n)]
+        dd, lose, cur = (np.maximum.accumulate(c) - c).max(), 0, 0
+        for q in n:
+            cur = cur + 1 if q <= 0 else 0
+            lose = max(lose, cur)
+        t = np.bincount(m[z] - m[z].min(), weights=n)
+        L[nm] = dict(期間=nm, 回数=len(n), 一年の回数=r4(len(n) / (len(t) / 12), 1), 一年のpips=r4(n.sum() / (len(t) / 12), 0), 点一ロットの一年の円=r4(100 * n.sum() / (len(t) / 12), 0), いちばん深い落ち込みpips=r4(dd, 0), 続けて負けた最大=lose, マイナスの月の割合=r4(100 * (t < 0).mean(), 0), いちばん悪い月pips=r4(t.min(), 0))
+    pd.DataFrame(L.values()).to_csv(os.path.join(OUT, "yen.csv"), index=False)
+    print(pd.DataFrame(L.values()).to_string(index=False))
+
+
 if __name__ == "__main__":
-    dict(check=check, gate=gate, run=run)[sys.argv[2]]()
+    dict(check=check, gate=gate, run=run, more=more)[sys.argv[2]]()
