@@ -21,7 +21,7 @@ LOOK, N10, WEEK, FIFTH = 240, 10, 5, 135_000
 
 
 def load():
-    global X, XY, TR, CANBUY, CANSELL, BACK5, TKC
+    global X, XY, TR, CANBUY, CANSELL, BACK5, TKC, O, C, D, Y, PY, LW
     R.load()
     z, e = np.load(ARG[0]), np.load(ARG[2])
     none = ~(K.V > 0)
@@ -40,6 +40,7 @@ def load():
     far = np.abs(Y - py) > w + 1.5 * tk
     err = np.where(same & ~lock, far, np.abs(C / ff(pc) - 1) > .3)
     C[err & np.isfinite(C)] = np.nan
+    PY, LW = py, w
     up, dn = Y >= py + w - .6, Y <= py - w + .6
     # D：寄り → 引け。寄りがストップ高なら買えない、引けがストップ安なら翌朝の寄りで売る
     oy = O / C * Y
