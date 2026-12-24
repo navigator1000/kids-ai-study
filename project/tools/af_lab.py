@@ -9,6 +9,7 @@
   python3 -I -W ignore project/tools/af_lab.py <1時間足の置き場> gate_all <1分足の置き場>          第26部（after_fix_all.md）の関門：ゴトー日でない営業日
   python3 -I -W ignore project/tools/af_lab.py <1時間足の置き場> spread <1分足の置き場> <買値の1分足の置き場>   後から足した確かめ：仲値の前後の値の開き
   python3 -I -W ignore project/tools/af_lab.py <1時間足の置き場> real <1分足の置き場>              後から足した表：実際の費用がいくつなら線を通るか
+  python3 -I -W ignore project/tools/af_lab.py <1時間足の置き場> old|old_check <1分足の置き場> <2010〜2016年の1分足の置き場>   第32部（after_fix_old.md）
   python3 -I -W ignore project/tools/af_lab.py x dates x                                            2027年12月までのゴトー日の表
 """
 import datetime as dt
@@ -285,5 +286,81 @@ def more():
     print(pd.DataFrame(L.values()).to_string(index=False))
 
 
+# ---------------------------------------------------------------- 第32部（計画書 research/after_fix_old.md）
+LOOK = 60
+
+
+def big(P):
+    """朝9時→9時54分の動きが、それまで60回のゴトー日の真ん中より大きいか（はじめの60回は使わない）"""
+    m = pd.Series(np.abs(P[:, 54] - P[:, 0]))
+    q = m.rolling(LOOK).median().shift(1)
+    return np.where(q.isna(), np.nan, (m > q).astype(float)), m.to_numpy()
+
+
+def old(go=True):
+    """引数の <1分足の置き場> は2017年からの日、4つ目の引数が2010〜2016年の日"""
+    global MD
+    new, MD = MD, sys.argv[4]
+    D = sorted(dt.date.fromisoformat(f[7:17]) for f in os.listdir(MD) if f.endswith(".bi5"))
+    none = [f for f in os.listdir(MD) if f.endswith(".none")]
+    P, gap = load(D)
+    b, m = big(P)
+    y = np.array([d.year for d in D])
+    print("2010〜2016年の1分足", len(D), "日（", D[0], "〜", D[-1], "）、取引のなかった日", len(none), "、使う時刻の空き", gap, "、大きい日", int(np.nansum(b)), "・小さい日", int((b == 0).sum()))
+    # 数え直し：部品を使わずに、元の数字から
+    t0 = 0.0
+    for d in D[::9]:
+        raw, B = lzma.decompress(open(path(d), "rb").read()), {}
+        for i in range(0, len(raw), 24):
+            if raw[i + 20:i + 24] != b"\0\0\0\0":
+                B[int.from_bytes(raw[i:i + 4], "big")] = (int.from_bytes(raw[i + 4:i + 8], "big"), int.from_bytes(raw[i + 8:i + 12], "big"))
+        at = lambda s: B[s][0] if s in B else B[max(t for t in B if t < s)][1]      # noqa: E731
+        t0 += (at(55 * 60) - at(80 * 60)) / 10
+    e = abs(short(P)[::9].sum() - t0)
+    print("数え直しとの差", f"{e:.1e}")
+    assert e < 1e-6
+    if not go:
+        return
+    v = short(P)
+    pct = 100 * (P[:, SELL] - P[:, BUY]) / P[:, SELL]
+    R = [line("2010〜2016年の全部", v)] + [line(f"{q}年", v[y == q]) for q in sorted(set(y))] + [line("大きい日", v[b == 1]), line("小さい日", v[b == 0])]
+    for r, w in zip(R, [np.ones(len(y), bool)] + [y == q for q in sorted(set(y))] + [b == 1, b == 0]):
+        r["費用の前_今の値段なら何pips"] = r4(pct[w].mean() * 161.53)
+    x, z = v[b == 1], v[b == 0]
+    d = x.mean() - z.mean()
+    t = d / np.sqrt(x.var(ddof=1) / len(x) + z.var(ddof=1) / len(z))
+    l1, l2, l3 = v.mean() > 0 and G.tval(v) >= 2, d > 0 and t >= 1.5, x.mean() > COST
+    # 線4：見たことのある2019年1月〜2026年3月で、絞った形
+    MD = new
+    E = [q for q in want(G.D0, G.D1) if os.path.exists(path(q))]
+    Q, _ = load(E)
+    k = np.array([q < SEEN for q in E])
+    bb, _ = big(Q)
+    w = short(Q)
+    st = lambda keep, c: G.stab(month([q for q, a in zip(E, keep) if a], Q[keep], w[keep] - c))     # noqa: E731
+    use = k & (bb == 1)
+    mo = lambda keep, c: month([q for q, a in zip(E, keep) if a], Q[keep], w[keep] - c)             # noqa: E731
+    a = mo(use, COST)
+    S4 = [G.stab(a), G.stab(a[24:60]), G.stab(a[60:]), st(use, 2 * COST)]
+    rng, pool, F = np.random.default_rng(32), np.flatnonzero(k & np.isfinite(bb)), []
+    for _ in range(2000):
+        q = np.zeros(len(E), bool)
+        q[rng.choice(pool, int(use.sum()), replace=False)] = True
+        F.append(st(q, COST))
+    p95 = float(np.quantile(F, .95))
+    l4 = S4[0] >= 1 and min(S4[1:]) >= .5 and S4[0] > p95
+    ln = [dict(線=1, 内容="2010〜2016年の費用の前", 数字=f"{v.mean():+.2f}pips（t {G.tval(v):.2f}、{len(v)}回）", 判定="○" if l1 else "×"),
+          dict(線=2, 内容="大きい日と小さい日の差", 数字=f"{d:+.2f}pips（t {t:.2f}、{len(x)}回と{len(z)}回）", 判定="○" if l2 else "×"),
+          dict(線=3, 内容="大きい日だけの費用の後", 数字=f"{x.mean() - COST:+.2f}pips（t {G.tval(x - COST):.2f}）", 判定="○" if l3 else "×"),
+          dict(線=4, 内容="絞った形の2019年から／2021〜23年／2024〜26年3月／費用2倍（でたらめの95%点）", 数字="／".join(f"{q:.2f}" for q in S4) + f"（{p95:.2f}）", 判定="○" if l4 else "×")]
+    pd.DataFrame(ln).to_csv(os.path.join(OUT, "old_lines.csv"), index=False)
+    pd.DataFrame(R).to_csv(os.path.join(OUT, "old_years.csv"), index=False)
+    print(pd.DataFrame(R).to_string(index=False), "\n", pd.DataFrame(ln).to_string(index=False), "\n答え：", "★（仮）" if l1 and l2 and l3 and l4 else "昔からある動き。形は△のまま" if l1 else "×")
+    N = pd.DataFrame([dict(売る時刻=f"9時{a}分", **{f"{10 + (c - 60) // 60}時{(c - 60) % 60:02d}分": r4(short(P, a, c).mean()) for c in EX}) for a in IN])
+    N.to_csv(os.path.join(OUT, "old_near.csv"), index=False)
+    print("参考：2010〜2016年の、時刻を変えた時の費用の前の平均 pips\n", N.to_string(index=False))
+    print("参考：絞らない形の線4", [r4(q) for q in (G.stab(mo(k, COST)), G.stab(mo(k, COST)[24:60]), G.stab(mo(k, COST)[60:]), st(k, 2 * COST))], "　絞った回数", int(use.sum()), "/", int(k.sum()))
+
+
 if __name__ == "__main__":
-    dict(check=check, gate=gate, run=run, more=more, gate_all=gate_all, spread=spread, real=real, dates=dates)[sys.argv[2]]()
+    dict(check=check, gate=gate, run=run, more=more, gate_all=gate_all, spread=spread, real=real, dates=dates, old=old, old_check=lambda: old(False))[sys.argv[2]]()
