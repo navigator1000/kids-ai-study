@@ -9,6 +9,7 @@
   python3 -I -W ignore project/tools/af_lab.py <1時間足の置き場> gate_all <1分足の置き場>          第26部（after_fix_all.md）の関門：ゴトー日でない営業日
   python3 -I -W ignore project/tools/af_lab.py <1時間足の置き場> spread <1分足の置き場> <買値の1分足の置き場>   後から足した確かめ：仲値の前後の値の開き
   python3 -I -W ignore project/tools/af_lab.py <1時間足の置き場> real <1分足の置き場>              後から足した表：実際の費用がいくつなら線を通るか
+  python3 -I -W ignore project/tools/af_lab.py x dates x                                            2027年12月までのゴトー日の表
 """
 import datetime as dt
 import lzma
@@ -168,6 +169,25 @@ def real():
     print(R.to_string(index=False))
 
 
+def dates():
+    """2026年12月25日〜2027年12月のゴトー日の表（銀行が休みの日は、前の営業日）"""
+    import holidays
+    jp, W, out = holidays.Japan(years=(2026, 2027, 2028)), "月火水木金土日", {}
+    ok = lambda d: d.weekday() < 5 and d not in jp and (d.month, d.day) not in ((12, 31), (1, 1), (1, 2), (1, 3))      # noqa: E731
+    for y, m in [(2026, 12)] + [(2027, k) for k in range(1, 13)]:
+        for k in (5, 10, 15, 20, 25, 30):
+            if (y, m) == (2026, 12) and k < 25 or (m == 2 and k == 30):
+                continue
+            d = dt.date(y, m, k)
+            while not ok(d):
+                d -= dt.timedelta(days=1)
+            out[d] = out.get(d, True) and (d.day, d.month) != (k, m)      # 5月5日が4月30日にずれるように、同じ日になったら1回だけ書く
+    M = sorted({(d.year, d.month) for d in out})
+    R = pd.DataFrame([dict(月=f"{y}年{m}月", ゴトー日="、".join(f"{d.day}({W[d.weekday()]})" + "*" * out[d] for d in sorted(out) if (d.year, d.month) == (y, m))) for y, m in M])
+    R.to_csv(os.path.join(OUT, "dates_2027.csv"), index=False)
+    print(R.to_string(index=False), "\n* は、休みで前にずれた日")
+
+
 def others(a, b):
     """銀行が開いていて、ゴトー日でない日（第26部）"""
     B = G.bank()
@@ -266,4 +286,4 @@ def more():
 
 
 if __name__ == "__main__":
-    dict(check=check, gate=gate, run=run, more=more, gate_all=gate_all, spread=spread, real=real)[sys.argv[2]]()
+    dict(check=check, gate=gate, run=run, more=more, gate_all=gate_all, spread=spread, real=real, dates=dates)[sys.argv[2]]()
