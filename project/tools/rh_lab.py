@@ -129,7 +129,7 @@ def one_set(x, ks, js, e, dl, acc, a, i0=0):
 
 def allways(T, xd, acc, a, n, mult=(1.0, 2.0)):
     """720通りの月の成績（費用1倍・2倍）と、12月の R"""
-    A, D = np.full((5, 12, 12, len(mult), NM - M1), np.nan), np.full((5, 12, 12), np.nan)
+    A, D, V = np.full((5, 12, 12, len(mult), NM - M1), np.nan), np.full((5, 12, 12), np.nan), np.full((5, 12, 12, 10), np.nan)
     co, (x, rs) = ACC[acc][0][a], xd[a]
     for m in range(1, 13):
         bs, r, l = R.anchors(m) + [NM], [], []
@@ -138,15 +138,31 @@ def allways(T, xd, acc, a, n, mult=(1.0, 2.0)):
             s = lambda b, z=z: T[acc, a, "RSI", z, ex(z, b)]["遅れなし"]     # noqa: E731
             q = [walk(s, f, bs, co, u) for u in mult]
             y = M8.at(x, M8.SHF[z][0])
-            r.append((np.array([v[0] for v in q]), sum((v[:, 1] * v[:, 2]).sum() for v in one_set(y, rs[z], q[0][1][-1], ex(z, bs[-2]), DL[n], acc, a, x["i0"])) / 3))
+            r.append((np.array([v[0] for v in q]), (q[0][1], f), sum((v[:, 1] * v[:, 2]).sum() for v in one_set(y, rs[z], q[0][1][-1], ex(z, bs[-2]), DL[n], acc, a, x["i0"])) / 3))
         for h in range(12):
             g = lambda k, h=h: (lambda b: np.concatenate([T[acc, a, "線", h, ex(0, b)][k], T[acc, a, "線", h + 12, ex(0, b)][k]]))      # noqa: E731
             q = [walk(g("遅れなし"), g(n), bs, co, u) for u in mult]
-            l.append((np.array([v[0] for v in q]), sum((v[:, 1] * v[:, 2]).sum() for v in one_set(x, x["ln"][h] + x["ln"][h + 12], q[0][1][-1], ex(0, bs[-2]), DL[n], acc, a, x["i0"])) / 3))
+            l.append((np.array([v[0] for v in q]), (q[0][1], g(n)), sum((v[:, 1] * v[:, 2]).sum() for v in one_set(x, x["ln"][h] + x["ln"][h + 12], q[0][1][-1], ex(0, bs[-2]), DL[n], acc, a, x["i0"])) / 3))
         for z in range(5):
             for h in range(12):
-                A[z, h, m - 1], D[z, h, m - 1] = (r[z][0] + l[h][0]) / 2, (r[z][1] + l[h][1]) / 2
+                A[z, h, m - 1], D[z, h, m - 1] = (r[z][0] + l[h][0]) / 2, (r[z][2] + l[h][2]) / 2
+                V[z, h, m - 1] = past((r[z][1], l[h][1]), bs, co)
+    VOL[acc, a, n] = V.reshape(720, 10)
     return A.reshape(720, len(mult), -1), D.reshape(720)
+
+
+VOL = {}
+
+
+def past(P, bs, co):
+    """毎年1月に知っている、いまの設定のぶれ（第86部と同じ：直前24か月と、始まりからの全部の、大きい方）"""
+    s = np.full(10, np.nan)
+    for y in range(2, 10):
+        b = 12 * y
+        n = max(j for j in range(len(bs) - 1) if bs[j] <= b)
+        g = sum((lambda v: v[pk[n], 0, M0:b] - co * v[pk[n], 1, M0:b])(t(bs[n])).mean(0) if len(pk[n]) else np.zeros(b - M0) for pk, t in P) / 2
+        s[y] = max(g[-24:].std(ddof=1), g.std(ddof=1))
+    return s
 
 
 def build(acc):
@@ -231,7 +247,7 @@ def run():
     pd.DataFrame(L, columns=["線", "通ったか", "数字"]).to_csv(os.path.join(OUT, "lines.csv"), index=False)
     for q in L:
         print("○" if q[1] else "×", q[0], "：", q[2])
-    np.savez_compressed(os.path.join(TMP, "rh_ways.npz"), **{"|".join(k): v[0][:, 0] for k, v in keep.items()}, **{"|".join(k) + "|12": v[1] for k, v in keep.items()})
+    np.savez_compressed(os.path.join(TMP, "rh_ways.npz"), **{"|".join(k): v[0][:, 0] for k, v in keep.items()}, **{"|".join(k) + "|12": v[1] for k, v in keep.items()}, **{"|".join((k[0], k[2], k[1])) + "|V": v for k, v in VOL.items()})
     Y = pd.DataFrame({f"{k[2]}": [np.median(v[0][:, 0, 12 * j:12 * j + 12].sum(1)) for j in range(8)] for k, v in keep.items() if k[:2] == ("国内", "遅れなし")}, index=range(2019, 2027))
     Y.round(3).to_csv(os.path.join(OUT, "years.csv"), index_label="年")
     print("年ごと（R、720通りの真ん中）\n", Y.round(2).T.to_string())
