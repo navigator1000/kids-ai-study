@@ -52,6 +52,8 @@ def series(off, rank=RANK, tmax=TMAX, n=N10, rng=None, lots=None, book=None):
     for k in K.starts(off):
         P = group(k, rank, tmax)
         d = np.arange(k + 1, min(k + HOLD, D - 1) + 1)
+        if len(P) < n:                                                   # 範囲に n 銘柄そろわない時は休む（第125部の小さい銘柄で、2010年代の初めだけ）
+            continue
         if lots:
             one = lots / n
             j = pick(k, P, n, one, rng)
