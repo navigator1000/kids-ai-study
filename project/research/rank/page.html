@@ -84,6 +84,14 @@
 .rk-bar i{position:absolute;top:0;bottom:0;border-radius:2px;background:var(--cds-chart-muted)}
 .rk-bar u{position:absolute;top:-5px;bottom:-5px;width:0;border-left:1px dashed var(--cds-chart-reference)}
 .rk-bar s{position:absolute;top:-5px;bottom:-5px;width:0;border-left:1px solid var(--cds-chart-axis)}
+.rk-span{position:relative;height:18px}
+.rk-span i{position:absolute;top:0;bottom:0}
+.rk-span .rk-s90{border-radius:3px;background:color-mix(in srgb,var(--cds-chart-categorical-1) 26%,transparent)}
+.rk-span .rk-s50{border-radius:2px;background:var(--cds-chart-categorical-1)}
+.rk-span .rk-smid{width:3px;margin-left:-1.5px;background:var(--color-bg)}
+.rk-span .rk-s0{top:-4px;bottom:-4px;border-left:1px solid var(--cds-chart-axis)}
+.rk-ends{display:flex;justify-content:space-between;font-size:calc(var(--rk-small)*.94);color:var(--color-fg-muted);margin-top:2px}
+.rk .rk-spans td.rk-barcell{min-width:120px;width:55%}
 .rk-controls{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end}
 .rk-seg{display:inline-flex;border:1px solid var(--color-border-line);border-radius:var(--cds-radius);overflow:hidden}
 .rk-seg button{font:inherit;font-size:var(--rk-small);padding:8px 14px;min-height:44px;border:0;background:transparent;color:var(--color-fg-muted);cursor:pointer;white-space:nowrap}
@@ -225,6 +233,7 @@
         <li><b>★の上から6個（<span data-draw="num" data-source="top_stars" data-field="順位_上" data-where="key=★の上から6個" data-fmt="0">—</span>〜<span data-draw="num" data-source="top_stars" data-field="順位_下" data-where="key=★の上から6個" data-fmt="0">—</span>位）</b><div>朝9時に始めた時だけ良く見えていました。始まりの時刻を変えると、安定度は<span data-draw="num" data-source="top_stars" data-field="今_低" data-where="key=★の上から6個" data-fmt="2">—</span>〜<span data-draw="num" data-source="top_stars" data-field="今_高" data-where="key=★の上から6個" data-fmt="2">—</span>から<span data-draw="num" data-source="top_stars" data-field="見込み_低" data-where="key=★の上から6個" data-fmt="2">—</span>〜<span data-draw="num" data-source="top_stars" data-field="見込み_高" data-where="key=★の上から6個" data-fmt="2">—</span>へ下がります。</div></li>
         <li><b>時刻を変えても★だった2個（RB2-BE-5・RB2-BE-10）</b><div>いちばん丈夫な形で、安定度の見込みは<span data-draw="num" data-source="ranking" data-field="見込み" data-where="key=RB2-BE-5|見た値" data-fmt="2">—</span>と<span data-draw="num" data-source="ranking" data-field="見込み" data-where="key=RB2-BE-10|見た値" data-fmt="2">—</span>。オススメの形との差は小さいのに、要る資金が5倍と10倍になります。</div></li>
         <li><b>ETH だけで回す形（RB2-ETH-3・5・10）</b><div>始める資金はオススメの形の半分以下で済み、安定度の見込みもほぼ同じです。ただ1年の見込みは<span data-draw="num" data-source="ranking" data-field="見込み_年" data-where="key=RB2-ETH-5|見た値" data-fmt="s1">—</span>%と、オススメの形（<span data-draw="num" data-source="ranking" data-field="見込み_年" data-where="key=RB2-BE-1|見た値" data-fmt="s1">—</span>%）の半分に届きません（どちらも1R＝0.5%）。値段の小さな違いで★が外れやすいのも弱い所です。</div></li>
+        <li><b>ドル円の仲値の後に売る（△）</b><div>見つける時に見ていない<span data-draw="num" data-source="fixsell" data-field="回数" data-where="key=まとめ" data-fmt="0">—</span>回で、費用を引いても1回+<span data-draw="num" data-source="fixsell" data-field="後" data-where="key=まとめ" data-fmt="1">—</span>pips。効き目は確かで、あとは口座の値の開きしだいです。往復1.5pips 以下と分かれば★（仮）に上がります。<button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-fixsell">くわしく見る</button></div></li>
         <li><b>BTC が荒れた日の急落買い（★（仮））</b><div>スキャルピングの検証で★の線を越えた、いちばん新しい候補です。2026年12月が数えた中でいちばん悪い月になり、荒れた時の Vantage のスプレッドも確かめていないので、まだ使いません。<button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-fall">くわしく見る</button></div></li>
       </ul>
     </section>
@@ -416,6 +425,29 @@
       </details>
     </section>
 
+    <section class="rk-card" id="rk-outyear">
+      <h2>1年回すと、4回に1回はマイナスで終わる</h2>
+      <p>効き目が縮んだ2021年からの成績をもとに、1年後を4万通り作って数えました。真ん中は<span data-draw="num" data-source="outyear" data-field="真ん中" data-where="key=だけ" data-fmt="s1">—</span>%で、97.5万円なら約<span data-draw="num" data-source="outyear" data-field="円_真ん中" data-where="key=だけ" data-fmt="s1">—</span>万円。悪い方から5%では<span data-draw="num" data-source="outyear" data-field="悪い5" data-where="key=だけ" data-fmt="s1">—</span>%、約<span data-draw="num" data-source="outyear" data-field="円_悪い5" data-where="key=だけ" data-fmt="1">—</span>万円の負けになります。</p>
+      <div class="rk-wrap">
+        <table class="rk-fit rk-spans" data-source="outyear" data-row-key="key">
+          <thead><tr>
+            <th class="rk-l" data-field="形">回し方</th>
+            <th class="rk-l">1年後の幅（資金に対する%）</th>
+            <th data-field="真ん中">真ん中</th>
+            <th data-field="マイナス">負ける割合</th>
+          </tr></thead>
+          <tbody data-draw="rk-outrows"></tbody>
+        </table>
+      </div>
+      <p class="rk-cap">うすい帯は10回のうち9回、濃い帯は半分が収まる幅です。帯の切れ目が真ん中、縦の細い線が±0。「＋S&amp;P500」は、別枠の押し目買いを足した時です。1R＝資金の1%で、月の終わりの成績で数えました。月の途中の含み損は入っていません。</p>
+      <ul class="rk-list">
+        <li><b>1年負けただけではやめない</b><div>4年に1度は起きる見込みなので、それだけで「効かなくなった」とは言えません。</div></li>
+        <li><b>1年で−10%を下回ったら、量を半分に</b><div>悪い方から5%より外になります。決まりが守れているか、費用が増えていないかを見直す目安です。</div></li>
+        <li><b>年末年始も休まなくてよい</b><div>12月24日〜1月3日の<span data-draw="num" data-source="outyear" data-field="回数" data-where="key=年末年始" data-fmt="0">—</span>回は1回+<span data-draw="num" data-source="outyear" data-field="一回" data-where="key=年末年始" data-fmt="2">—</span>R で、ほかの日の+<span data-draw="num" data-source="outyear" data-field="ほかの日" data-where="key=年末年始" data-fmt="2">—</span>R とほぼ同じ。冬ごとに見ると<span data-draw="num" data-source="outyear" data-field="冬の数" data-where="key=年末年始" data-fmt="0">—</span>回のうち<span data-draw="num" data-source="outyear" data-field="プラスの冬" data-where="key=年末年始" data-fmt="0">—</span>回がプラスで、いちばん悪い冬は<span data-draw="num" data-source="outyear" data-field="悪い冬" data-where="key=年末年始" data-fmt="1">—</span>%でした。</div></li>
+        <li><b>値の開きが3倍を越えたら見送る</b><div>BTC の売値と買値の差は、ふだん往復0.05%ほど。5倍まで広がると利益が消えるので、置く前に画面で確かめてください。</div></li>
+      </ul>
+    </section>
+
     <section class="rk-card" id="rk-delay">
       <h2>遅れるより、休む方が響く</h2>
       <p>注文と決済が30分遅れても、成績はゆらぎの範囲でした。120分遅れても★のままです。いっぽう、くじで3割の回を休むと、1年の増え方は<span data-draw="num" data-source="missed" data-field="年の真ん中" data-where="key=RB2-BE-1｜休まない" data-fmt="s1">—</span>%から<span data-draw="num" data-source="missed" data-field="年の真ん中" data-where="key=RB2-BE-1｜30%25" data-fmt="s1">—</span>%に減ります。</p>
@@ -548,14 +580,16 @@
     <p class="rk-lead">ランキングとは別の攻め方を確かめた結果です。読みたいものを選ぶと、その場所へ移ります。ただし、いますぐ使うものは、この中にはありません。</p>
     <nav class="rk-toc" aria-label="別枠にあるもの">
       <button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-fall">BTC が荒れた日の急落買い<span class="rk-badge rk-ok">★（仮）</span></button>
+      <button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-fixsell">ドル円の仲値の後に売る<span class="rk-badge rk-warn">△</span></button>
       <button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-ixdip">株価指数の押し目買い<span class="rk-badge rk-warn">△</span></button>
-      <button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-ixfall">ナスダック100の急落買い<span class="rk-badge rk-warn">△</span></button>
+      <button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-ixfall">株価指数の急落買い<span class="rk-badge rk-warn">△</span></button>
       <button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-dip">下へ買い指値を置く<span class="rk-badge rk-warn">△</span></button>
       <button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-scalp">スキャルピング全体<span class="rk-badge rk-bad">×</span></button>
       <button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-reb">荒れた時の逆張り（REB）<span class="rk-badge rk-warn">△</span></button>
       <button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-rebmix">REB をオススメの形に足す<span class="rk-badge rk-warn">今は足さない</span></button>
       <button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-gold">金のスキャルピング<span class="rk-badge rk-bad">×</span></button>
       <button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-gold2">オススメの形を金に当てる<span class="rk-badge rk-bad">×</span></button>
+      <button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-tried">ほかに試した8つ<span class="rk-badge rk-bad">×</span></button>
       <button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-conf2">★の手法に「確率で量」を重ねる<span class="rk-badge rk-ok">★ 3個</span></button>
       <button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-conf">予想の確率だけで売り買い<span class="rk-badge rk-bad">×</span></button>
       <button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-big">少額で大きく勝つ<span class="rk-badge rk-ref">検証は終わり</span></button>
@@ -612,6 +646,52 @@
           </table>
         </div>
         <p class="rk-cap">本命は、BTC の成績を見る前に決めた1つだけ。ほかは参考で、数字が良くても乗り換えません。「720通りの真ん中」は、足の区切り・始まりの時刻・選び直しの月を変えて数え直した値です（ETH を使う形では数えていません）。「5分遅れの真ん中」は、同じ720通りで注文が5分遅れた時の値。</p>
+      </details>
+    </section>
+
+    <section class="rk-card" id="rk-fixsell">
+      <p class="rk-top" style="margin:0"><span class="rk-badge rk-warn">△ 口座の値の開きしだいで★（仮）</span></p>
+      <h2 style="margin-top:6px">ドル円の仲値の後に売る</h2>
+      <p>ゴトー日（5・10・15・20・25・30日。銀行が休みなら前の営業日）の<b>朝9時54分台にドル円を売り、10時20分に買い戻す</b>形です。銀行がその日のレートを決める9時55分まではドルが買われやすく、過ぎると下がりやすい。その下げだけを取ります。</p>
+      <p>見つけた時に見ていない<span data-draw="num" data-source="fixsell" data-field="回数" data-where="key=まとめ" data-fmt="0">—</span>回で、費用を引く前の平均は+<span data-draw="num" data-source="fixsell" data-field="前" data-where="key=まとめ" data-fmt="1">—</span>pips。10年とも全部プラスでした。往復1.6pips を引いても+<span data-draw="num" data-source="fixsell" data-field="後" data-where="key=まとめ" data-fmt="1">—</span>pips（勝率<span data-draw="num" data-source="fixsell" data-field="勝率" data-where="key=まとめ" data-fmt="0">—</span>%）残ります。届かなかった線は「費用が2倍になっても残るか」の1本だけなので、<b>答えは口座の値の開きで決まります。</b></p>
+      <div class="rk-wrap">
+        <table class="rk-fit" data-source="fixcost" data-row-key="key">
+          <thead><tr>
+            <th class="rk-l" data-field="差">売値と買値の差</th>
+            <th class="rk-l" data-field="判定">判定</th>
+            <th data-field="安定度">安定度</th>
+            <th data-field="費用2倍">費用2倍</th>
+            <th data-field="円">0.1ロットの1年</th>
+          </tr></thead>
+          <tbody data-draw="rk-fixcost"></tbody>
+        </table>
+      </div>
+      <p class="rk-cap">9時55分ちょうどに売った時の値。ドル円は0.010円が1pips です。手数料のある口座は、1ロットの往復1,000円を0.010円として足してください。</p>
+      <p><b>始める前に、ゴトー日の朝9時54分ごろの差を画面で確かめてください。</b>0.015円以下なら★（仮）です。</p>
+      <p><b>年ごとの1回の平均（往復1.6pips を引いた後）</b></p>
+      <div class="rk-wrap">
+        <table class="rk-bars" data-source="fixsell" data-row-key="key">
+          <thead><tr><th class="rk-l" data-field="年">年</th><th class="rk-l">1回の平均（pips）</th><th data-field="後"></th></tr></thead>
+          <tbody data-draw="rk-fixyears"></tbody>
+        </table>
+      </div>
+      <ul class="rk-list">
+        <li><b>遅れるくらいなら1分早く</b><div>9時55分を過ぎた1分で大きく下がります。1分遅れて入ると1回+<span data-draw="num" data-source="fixsell" data-field="一分遅れ" data-where="key=まとめ" data-fmt="1">—</span>pips まで減りますが、9時54分に売るなら+<span data-draw="num" data-source="fixsell" data-field="五十四分" data-where="key=まとめ" data-fmt="1">—</span>pips 残ります。</div></li>
+        <li><b>損切りは30pips でよい</b><div>置いても1回の平均は+<span data-draw="num" data-source="fixsell" data-field="損切りの平均" data-where="key=まとめ" data-fmt="1">—</span>pips のまま。<span data-draw="num" data-source="fixsell" data-field="回数" data-where="key=まとめ" data-fmt="0">—</span>回のうち<span data-draw="num" data-source="fixsell" data-field="損切りの回数" data-where="key=まとめ" data-fmt="0">—</span>回だけかかり、いちばん悪い回が<span data-draw="num" data-source="fixsell" data-field="損切りの最悪" data-where="key=まとめ" data-fmt="0">—</span>pips で止まります。</div></li>
+        <li><b>円が静かな年はもうからない</b><div>もうけは、動きが大きくなった2022年から後に集まっています。2018〜2021年は、費用を引くとほとんど残りませんでした。</div></li>
+        <li><b>ゴトー日だけ</b><div>ほかの営業日<span data-draw="num" data-source="fixsell" data-field="ほかの日の回数" data-where="key=まとめ" data-fmt="0">—</span>回に同じ時刻で売っても、費用を引く前で+<span data-draw="num" data-source="fixsell" data-field="ほかの日" data-where="key=まとめ" data-fmt="1">—</span>pips。毎日のくせではありません。</div></li>
+        <li><b>大きさの目安</b><div>1年に約<span data-draw="num" data-source="fixsell" data-field="年の回数" data-where="key=まとめ" data-fmt="0">—</span>回。9時54分に売ると、0.1ロットで1年+<span data-draw="num" data-source="fixsell" data-field="円" data-where="key=まとめ" data-fmt="yen">—</span>円ほど、いちばん深い落ち込みは約<span data-draw="num" data-source="fixsell" data-field="落ち込みの円" data-where="key=まとめ" data-fmt="yen">—</span>円でした（往復1.6pips の時）。スワップはかかりません。</div></li>
+        <li><b>12月25日は休む</b><div>取引が薄く、過去7回のうち5回が負け。回数は少ないものの、無理に入る日ではなさそうです。</div></li>
+      </ul>
+      <details>
+        <summary>2027年12月までのゴトー日</summary>
+        <div class="rk-wrap">
+          <table class="rk-fit" data-source="fixdates" data-row-key="key">
+            <thead><tr><th class="rk-l" data-field="月">月</th><th class="rk-l" data-field="日">日（* は、休みで前にずれた日）</th></tr></thead>
+            <tbody data-draw="rk-fixdates"></tbody>
+          </table>
+        </div>
+        <p class="rk-cap">銀行が休みの日（土日・祝日・12月31日〜1月3日）は、前の営業日に動かしてあります。</p>
       </details>
     </section>
 
@@ -672,6 +752,7 @@
         <li><b>静かな相場からの急落に弱い</b><div>静かな時ほど量が大きくなる決め方なので、そこから急に落ちると大きく負けます。2018年の負けが、まさにこの形でした。</div></li>
         <li><b>暴落の途中でも買う</b><div>2020年3月10日の買いは、S&amp;P500 が−13.4%、ナスダック100が−11.9%で終わりました。損切りを置かない形なので、同じことはまた起こり得ます。</div></li>
         <li><b>スワップが重い</b><div>Vantage の買いのスワップは年7.9%（2026年12月24日の画面から計算）。スワップがなければ、安定度は<span data-draw="num" data-source="index" data-field="スワップなし" data-where="key=B" data-fmt="2">—</span>あります。前の日に年6.5%と置いて★（仮）としていた判定を、この数字で△に下げました。</div></li>
+        <li><b>先物の CFD（SP500ft）なら軽くなるかもしれない</b><div>先物の CFD には、毎日のスワップの代わりに金利の差が値段へ入っています。計算では、S&amp;P500 だけの安定度が<span data-draw="num" data-source="index" data-field="安定度" data-where="key=B-SP" data-fmt="2">—</span>から<span data-draw="num" data-source="index" data-field="先物_低" data-where="key=B-SP" data-fmt="2">—</span>〜<span data-draw="num" data-source="index" data-field="先物_高" data-where="key=B-SP" data-fmt="2">—</span>に上がる見当。Vantage での値の開き・最小ロットは見ていないので、まだ計算だけです。アプリに SP500ft があれば、売値・買値・スワップの画面で確かめられます。</div></li>
         <li><b>先に決めた本筋ではない</b><div>本筋は、200日平均の上にある時だけ買う形。安定度は<span data-draw="num" data-source="index" data-field="安定度" data-where="key=A" data-fmt="2">—</span>でした。参考の中から選び直した形なので、その分は割り引いて見てください。</div></li>
         <li><b>1日遅れると崩れる</b><div>売買を1日ずつ遅らせると、安定度は<span data-draw="num" data-source="index" data-field="一日おくれ" data-where="key=B" data-fmt="2">—</span>まで落ちます。</div></li>
       </ul>
@@ -700,27 +781,51 @@
 
     <section class="rk-card" id="rk-ixfall">
       <p class="rk-top" style="margin:0"><span class="rk-badge rk-warn">△ 効き目はあるが、回数が少ない</span></p>
-      <h2 style="margin-top:6px">ナスダック100の急落買い</h2>
-      <p>上の BTC の急落買いで見つけた動きが、株価指数にもあるかを確かめました。費用を引いた1回の平均は<b>+<span data-draw="num" data-source="index" data-field="一回" data-where="key=FALL-NAS" data-fmt="n">—</span>%</b>（<span data-draw="num" data-source="index" data-field="回数" data-where="key=FALL-NAS" data-fmt="0">—</span>回）。先に決めた4本の合格の線を全部通り、荒れた時のでたらめな買い4,000回で、これを超えたものはありません。ただし年に9回ほどしか出ず、ランキングの物差しでは安定度<span data-draw="num" data-source="index" data-field="安定度" data-where="key=FALL-NAS" data-fmt="2">—</span>の△です。</p>
+      <h2 style="margin-top:6px">株価指数の急落買い（ナスダック100・S&amp;P500）</h2>
+      <p>上の BTC の急落買いで見つけた動きが、株価指数にもあるかを確かめました。ナスダック100に続いて S&amp;P500 でも、先に決めた4本の合格の線を全部通っています。ただ、年に9〜17回ほどしか出ないので、ランキングの物差しではどちらも△です。</p>
+      <div class="rk-wrap">
+        <table class="rk-fit" data-source="index" data-row-key="key">
+          <thead><tr>
+            <th class="rk-l" data-field="形">指数</th>
+            <th data-field="回数">回数</th>
+            <th data-field="一回">1回の平均</th>
+            <th data-field="安定度">安定度</th>
+            <th data-field="一年の円">0.1ロットの1年</th>
+          </tr></thead>
+          <tbody data-draw="rk-ixfalls"></tbody>
+        </table>
+      </div>
+      <p class="rk-cap">1回の平均は、往復0.02%の費用を引いた後の値動き。円は、2019年からの成績を今の値段に直したものです。</p>
+      <p><b>ナスダック100の、年ごとの損益</b></p>
       <div class="rk-wrap">
         <table class="rk-bars" data-source="indexyears" data-row-key="key">
           <thead><tr><th class="rk-l" data-field="年">年</th><th class="rk-l">損益（資金に対する%）</th><th data-field="急落買い"></th></tr></thead>
           <tbody data-draw="rk-ix-b"></tbody>
         </table>
       </div>
+      <details>
+        <summary>S&amp;P500 の、年ごとの損益</summary>
+        <div class="rk-wrap">
+          <table class="rk-bars" data-source="indexyears" data-row-key="key">
+            <thead><tr><th class="rk-l" data-field="年">年</th><th class="rk-l">損益（資金に対する%）</th><th data-field="SPの急落買い"></th></tr></thead>
+            <tbody data-draw="rk-ix-c"></tbody>
+          </table>
+        </div>
+      </details>
       <p class="rk-cap">1R＝資金の0.5%の時。年の下の数字は、その年の取引の回数です。</p>
       <ul class="rk-list">
-        <li><b>良い所：費用に強い</b><div>1回ずつ本当の売値と買値で数え直しても、平均は+<span data-draw="num" data-source="index" data-field="本当の差で一回" data-where="key=FALL-NAS" data-fmt="n">—</span>%。売値と買値の差は、真ん中で<span data-draw="num" data-source="index" data-field="差のポイント" data-where="key=FALL-NAS" data-fmt="2">—</span>ポイント（<span data-draw="num" data-source="index" data-field="差のパーセント" data-where="key=FALL-NAS" data-fmt="n">—</span>%）でした。どの取引も日をまたぐ前に閉じるので、スワップは付きません。</div></li>
-        <li><b>荒れた年にしか出ない</b><div>86回のうち53回が、2020年と2022年に集まっています。その2022年は、27回買ってほぼ±0。</div></li>
-        <li><b>6割が夜中</b><div><span data-draw="num" data-source="index" data-field="夜中の回数" data-where="key=FALL-NAS" data-fmt="0">—</span>回は日本時間の0〜5時でした。人の手で追うのはむずかしい時間です。</div></li>
-        <li><b>足しても伸びは小さい</b><div>オススメの形（RB2-BE-1）に足した時の安定度の見込みは、<span data-draw="num" data-source="index" data-field="足す前の見込み" data-where="key=FALL-NAS" data-fmt="2">—</span>から<span data-draw="num" data-source="index" data-field="足した見込み" data-where="key=FALL-NAS" data-fmt="2">—</span>です。</div></li>
+        <li><b>良い所：費用に強い</b><div>1回ずつ本当の売値と買値で数え直しても、平均はナスダック100が+<span data-draw="num" data-source="index" data-field="本当の差で一回" data-where="key=FALL-NAS" data-fmt="n">—</span>%、S&amp;P500 が+<span data-draw="num" data-source="index" data-field="本当の差で一回" data-where="key=FALL-SP" data-fmt="n">—</span>%。売値と買値の差は、真ん中で<span data-draw="num" data-source="index" data-field="差のポイント" data-where="key=FALL-NAS" data-fmt="2">—</span>ポイントと<span data-draw="num" data-source="index" data-field="差のポイント" data-where="key=FALL-SP" data-fmt="2">—</span>ポイントでした。どちらも日をまたぐ前に閉じるので、スワップは付きません。</div></li>
+        <li><b>2つは同じ日に出やすい</b><div>ナスダック100に入った<span data-draw="num" data-source="index" data-field="同じ日の母数" data-where="key=FALL-SP" data-fmt="0">—</span>日のうち、<span data-draw="num" data-source="index" data-field="同じ日" data-where="key=FALL-SP" data-fmt="0">—</span>日は S&amp;P500 にも入っています。証拠が2つあるというより、1.5個分くらいの重みです。</div></li>
+        <li><b>荒れた年にしか出ない</b><div>ナスダック100は86回のうち53回、S&amp;P500 は154回のうち93回が、2020年と2022年に集まっています。</div></li>
+        <li><b>半分以上が夜中</b><div>日本時間の0〜5時が、ナスダック100で<span data-draw="num" data-source="index" data-field="夜中の回数" data-where="key=FALL-NAS" data-fmt="0">—</span>回、S&amp;P500 で<span data-draw="num" data-source="index" data-field="夜中の回数" data-where="key=FALL-SP" data-fmt="0">—</span>回。人の手で追うのはむずかしい時間です。</div></li>
+        <li><b>日経225ははっきりしない</b><div>同じ形を47回試すと1回の平均はプラスでしたが、回数が少なく、合格の線を1本外しました。</div></li>
       </ul>
       <details>
         <summary>決まり</summary>
         <ul class="rk-list">
-          <li><b>買う</b><div>5分足の RSI(14) が25を割った最初の足の、次の1分で買う。直近4時間の値幅（5分足の平均）が、値段の0.25%以上の時だけです。</div></li>
+          <li><b>買う</b><div>5分足の RSI(14) が25を割った最初の足の、次の1分で買う。直近4時間の値幅（5分足の平均）が、ナスダック100は値段の0.25%以上、S&amp;P500 は0.16%以上の時だけです。</div></li>
           <li><b>出口</b><div>値幅の3倍で利確、5分足の RSI が50に戻る、4時間たつ、のうち早いもの。損切りは置きません。</div></li>
-          <li><b>選び直しなし</b><div>数字は全部、暗号資産の成績と値幅の大きさから決めました。ナスダック100の成績を見てから動かしたものはありません。</div></li>
+          <li><b>選び直しなし</b><div>数字は全部、暗号資産の成績と値幅の大きさから決めました。指数の成績を見てから動かしたものはありません。</div></li>
         </ul>
       </details>
     </section>
@@ -908,6 +1013,19 @@
       </div>
       <p class="rk-cap">1R＝資金の1%の時の、144通りの真ん中。往復0.02%の費用と、年7.9%と仮に置いたスワップを引いた値です。</p>
       <p>買いの設定だけなら144通りが全部プラスでした。ただ、金が1,280ドルから4,000ドル台まで上がった期間なので、追い風の分が大きく入っています。もみ合いだった2021〜23年は、3年続けて負けました。</p>
+    </section>
+
+    <section class="rk-card" id="rk-tried">
+      <p class="rk-top" style="margin:0"><span class="rk-badge rk-bad">× 使わない</span></p>
+      <h2 style="margin-top:6px">ほかに試した8つは、どれも届かなかった</h2>
+      <p>決まりと合格の線を先に書いてから数え、線に届かなかったものです。同じ道をもう一度たどらないように残しています。</p>
+      <div class="rk-wrap">
+        <table class="rk-fit" data-source="tried" data-row-key="key">
+          <thead><tr><th class="rk-l" data-field="手法">試したこと</th><th class="rk-l" data-field="成績">成績</th><th class="rk-l" data-field="分かったこと">分かったこと</th></tr></thead>
+          <tbody data-draw="rk-tried"></tbody>
+        </table>
+      </div>
+      <p class="rk-cap">安定度は2019年からの値で、0.5未満か、費用が2倍になるとマイナスになるものが×。ドル円に当てた形だけは144通りの真ん中です。pips の行は、費用を引く前の1回の平均。</p>
     </section>
 
     <section class="rk-card" id="rk-conf2">
@@ -1437,7 +1555,7 @@ dash.calc('slip', {
       n.append(U.num('goldreb', '回数', r.key, String(r['回数'])), '回'); c.append(n); bar(tr, r['平均'], -0.3, 0.2, sum); td(tr, pct(r['平均'], 2, true));
     }
   });
-  for (const [draw, src, k, lo, hi, cnt] of [['rk-wild-a', 'wildyears', '急落買い', -0.4, 1.3], ['rk-wild-b', 'wildyears', '指値', -2, 7], ['rk-ix-a', 'indexyears', '押し目買い', -0.6, 6], ['rk-ix-b', 'indexyears', '急落買い', -0.3, 1.7, '急落買いの回数'], ['rk-old-a', 'oldcheck', '損益', -6, 54], ['rk-gold2-a', 'goldbreak', '損益', -2, 5]]) U.rows(draw, src, (tb, D) => {
+  for (const [draw, src, k, lo, hi, cnt] of [['rk-wild-a', 'wildyears', '急落買い', -0.4, 1.3], ['rk-wild-b', 'wildyears', '指値', -2, 7], ['rk-ix-a', 'indexyears', '押し目買い', -0.6, 6], ['rk-ix-b', 'indexyears', '急落買い', -0.3, 1.7, '急落買いの回数'], ['rk-ix-c', 'indexyears', 'SPの急落買い', -0.3, 1.7, 'SPの急落買いの回数'], ['rk-old-a', 'oldcheck', '損益', -6, 54], ['rk-gold2-a', 'goldbreak', '損益', -2, 5]]) U.rows(draw, src, (tb, D) => {
     for (const r of D.filter((x) => x[k] !== null)) {
       const now = r.key === '2026-12', tr = row(tb, r.key), c = td(tr, r['年'], 'rk-l');
       if (now) c.style.fontWeight = 'var(--rk-bold)';
@@ -1459,11 +1577,44 @@ dash.calc('slip', {
     }
   });
   U.rows('rk-ixrows', 'index', (tb, D) => {
-    for (const r of D.filter((x) => x.key !== 'FALL-NAS')) {
+    for (const r of D.filter((x) => !x.key.startsWith('FALL'))) {
       const tr = row(tb, r.key);
       name(tr, r['決まり'], r['形'] + '・' + r['注']); badge(tr, r['判定']); td(tr, f(r['安定度'], r['安定度'] < 1 && r['安定度'] >= 0.995 ? 3 : 2), 'rk-big');
       for (const k of ['見込み', '前の期間', '後の期間', '費用2倍']) td(tr, f(r[k], 2));
       td(tr, pct(r['勝率'], 1)); td(tr, r['回数'] + '回'); td(tr, r['届かなかった線'], 'rk-l rk-why');
+    }
+  });
+  U.rows('rk-ixfalls', 'index', (tb, D) => {
+    for (const r of D.filter((x) => x.key.startsWith('FALL'))) {
+      const tr = row(tb, r.key);
+      td(tr, r['形'].replace('の急落買い', ''), 'rk-l'); td(tr, r['回数'] + '回'); td(tr, pct(r['一回'], 2, true)); td(tr, f(r['安定度'], 2), 'rk-big'); td(tr, '+' + r['一年の円'].toLocaleString('ja-JP') + '円');
+    }
+  });
+  U.rows('rk-fixcost', 'fixcost', (tb, D) => {
+    for (const r of D) {
+      const tr = row(tb, r.key);
+      td(tr, r['差'], 'rk-l').append(U.el('span', 'rk-sub', f(r['費用'], 1) + 'pips')); badge(tr, r['判定'], r['判定'] === '★' ? '★（仮）' : undefined);
+      td(tr, f(r['安定度'], 2), 'rk-big'); td(tr, f(r['費用2倍'], 2)); td(tr, '+' + f(r['円'] / 1e4, 1) + '万円');
+    }
+  });
+  U.rows('rk-fixyears', 'fixsell', (tb, D) => {
+    for (const r of D.filter((x) => x.key !== 'まとめ')) {
+      const seen = r.key === '見つけた時', tr = row(tb, r.key), c = td(tr, r['年'], 'rk-l'), n = U.el('span', 'rk-sub');
+      n.append(U.num('fixsell', '回数', r.key, String(r['回数'])), '回' + (r['注'] ? '・' + r['注'] : '')); c.append(n); bar(tr, r['後'], -0.6, 5.2, seen); td(tr, sg(r['後'], 1));
+    }
+  });
+  U.rows('rk-fixdates', 'fixdates', (tb, D) => { for (const r of D) { const tr = row(tb, r.key); td(tr, r['月'], 'rk-l'); td(tr, r['日'], 'rk-l'); } });
+  U.rows('rk-tried', 'tried', (tb, D) => { for (const r of D) { const tr = row(tb, r.key); td(tr, r['手法'], 'rk-l').append(U.el('span', 'rk-sub', r['部'])); td(tr, r['成績'], 'rk-l'); td(tr, r['分かったこと'], 'rk-l'); } });
+  U.rows('rk-outrows', 'outyear', (tb, D) => {
+    const lo = -10, hi = 25, at = (x) => 100 * (x - lo) / (hi - lo);
+    for (const r of D.filter((x) => x['真ん中'] !== null)) {
+      const tr = row(tb, r.key, r.key === 'だけ' ? 'rk-best' : ''), b = U.el('div', 'rk-span'), put = (cls, a, z) => { const i = U.el('i', cls); i.style.left = at(a) + '%'; if (z !== undefined) i.style.width = at(z) - at(a) + '%'; b.append(i); };
+      td(tr, r['形'], 'rk-l');
+      put('rk-s90', r['悪い5'], r['良い5']); put('rk-s50', r['悪い25'], r['良い25']); put('rk-s0', 0); put('rk-smid', r['真ん中']);
+      const c = td(tr, '', 'rk-l rk-barcell'), e = U.el('div', 'rk-ends'); c.append(b);
+      e.style.marginLeft = at(r['悪い5']) + '%'; e.style.marginRight = 100 - at(r['良い5']) + '%';
+      e.append(U.num('outyear', '悪い5', r.key, pct(r['悪い5'], 1, true)), U.num('outyear', '良い5', r.key, pct(r['良い5'], 1, true))); c.append(e);
+      td(tr, pct(r['真ん中'], 1, true), 'rk-big'); td(tr, pct(r['マイナス'], 0));
     }
   });
   U.rows('rk-fallrows', 'fall', (tb, D) => {
