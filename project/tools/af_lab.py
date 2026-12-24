@@ -6,6 +6,7 @@
   python3 -I -W ignore project/tools/af_lab.py <1時間足の置き場> gate <1分足の置き場>               段階1（関門、2025年1月〜2026年3月25日）
   python3 -I -W ignore project/tools/af_lab.py <1時間足の置き場> run <1分足の置き場> [<a144.npy>]    段階2
   python3 -I -W ignore project/tools/af_lab.py <1時間足の置き場> more <1分足の置き場>              後から足した表：費用・遅れ・損切り・落ち込み・円
+  python3 -I -W ignore project/tools/af_lab.py <1時間足の置き場> gate_all <1分足の置き場>          第26部（after_fix_all.md）の関門：ゴトー日でない営業日
 """
 import datetime as dt
 import lzma
@@ -145,6 +146,32 @@ def run():
             print(f"{lot}ロット：1年 {12 * q.mean() * 9750:+,.0f}円、オススメの形に足した見込み {np.median([G.stab(a) for a in A]):.3f} → {np.median([G.stab(a + q) for a in A]):.3f}（2026年3月まで）")
 
 
+def others(a, b):
+    """銀行が開いていて、ゴトー日でない日（第26部）"""
+    B = G.bank()
+    g = set(G.gotobi(B))
+    return [d for d in sorted(B) if a <= d <= b and d not in g]
+
+
+def gate_all():
+    """第26部の段階1：ゴトー日でない営業日の、2025年1月〜2026年3月25日"""
+    D = others(dt.date(2025, 1, 1), SEEN - dt.timedelta(days=1))
+    miss = [d for d in D if not os.path.exists(path(d))]
+    if miss:
+        sys.exit(f"まだ {len(miss)} 日たりない：{miss[0]}〜{miss[-1]}")
+    Q = want(dt.date(2025, 1, 1), SEEN - dt.timedelta(days=1))
+    (P, _), (Pg, _) = load(D), load(Q)
+    v, w = short(P), short(Pg)
+    y, wd = np.array([d.year for d in D]), np.array([d.weekday() for d in D])
+    R = pd.DataFrame([line("ゴトー日でない営業日", v), line("　2025年", v[y == 2025]), line("　2026年1〜3月", v[y == 2026]), line("　金曜", v[wd == 4]), line("　月〜木曜", v[wd < 4]), line("（くらべ）ゴトー日", w)])
+    R.to_csv(os.path.join(OUT, "all_gate.csv"), index=False)
+    se = np.sqrt(v.var(ddof=1) / len(v) + w.var(ddof=1) / len(w))
+    print(R.to_string(index=False), f"\nゴトー日との差 {w.mean() - v.mean():+.2f}pips（t {(w.mean() - v.mean()) / se:.2f}）", "\n関門：", "○ 段階2へ" if v.mean() > COST else "× ゴトー日だけにする")
+    W = pd.DataFrame([dict(売る時刻=f"9時{a}分", **{f"{10 + (b - 60) // 60}時{(b - 60) % 60:02d}分": r4(short(P, a, b).mean() - COST) for b in EX}) for a in IN])
+    W.to_csv(os.path.join(OUT, "all_near.csv"), index=False)
+    print(W.to_string(index=False))
+
+
 def highs(D, a, b):
     """a 分から b 分までの、1分ごとの高値（売っている間に、いちばん逆へ行った所を見る）"""
     X = np.full((len(D), b - a), np.nan)
@@ -202,4 +229,4 @@ def more():
 
 
 if __name__ == "__main__":
-    dict(check=check, gate=gate, run=run, more=more)[sys.argv[2]]()
+    dict(check=check, gate=gate, run=run, more=more, gate_all=gate_all)[sys.argv[2]]()
