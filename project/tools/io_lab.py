@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """急落買いと FOMC の前の買いを、見ていない2012〜2016年で（第47部、2026-12-24）。計画書 research/index_fall_old.md。
 
-使い方：python3 -I -W ignore project/tools/io_lab.py <暗号> <金> <時間足> <1分足> days|check|count|run|fomc <古い指数> [<2017年からの指数>]
+使い方：python3 -I -W ignore project/tools/io_lab.py <暗号> <金> <時間足> <1分足> days|check|count|run|both|fomc <古い指数> [<2017年からの指数>]
         （前の4つは sc6_lab.py と同じ場所。<古い指数> は h/ に2012〜2016年の時間足、m/ に1分足）
 """
 import glob
@@ -128,6 +128,32 @@ def run():
     pd.DataFrame([dict(線=n, 判定="○" if v else "×") for n, v in zip(("A1", "A2", "A3"), l)] + [dict(線="答え", 判定=ans)]).to_csv(os.path.join(OUT, "lines.csv"), index=False)
 
 
+def both():
+    """参考（判定は変えない）：2017年からの取引と合わせた数字"""
+    rows, al = [], []
+
+    def line(nm, tx, z):
+        m, t = tday(z)
+        rows.append(dict(物=nm, いつ=tx, 回数=len(z), 一回パーセント=r4(m, 3), t=r4(t), 勝率=r4(100 * (z.n > 0).mean(), 0), 一番の負けパーセント=r4(100 * z.n.min(), 2)))
+    for a in MK:
+        T.IDX = OLD
+        o = load(a)[3]
+        T.IDX = NEW
+        n = load(a, "2017-01-01", "2026-12-01")[3]
+        q = pd.concat([o.assign(old=True), n.assign(old=False)], ignore_index=True)
+        al.append(q)
+        for tx, z in (("2013〜16年", o), ("2017〜26年", n), ("合わせて", q)):
+            line(JA[a], tx, z)
+    A = pd.concat(al, ignore_index=True)
+    us = A[A.a != "JPN225"]
+    line("S&P500 とナスダック100", "2013〜16年", us[us.old])
+    line("S&P500 とナスダック100", "合わせて", us)
+    line("3つ", "合わせて", A)
+    D = pd.DataFrame(rows)
+    D.to_csv(os.path.join(OUT, "both.csv"), index=False)
+    print(D.to_string(index=False))
+
+
 def fomc():
     os.makedirs(OUT, exist_ok=True)
     O = {}
@@ -153,4 +179,4 @@ def fomc():
 
 
 if __name__ == "__main__":
-    dict(days=days, check=check, count=count, run=run, fomc=fomc)[CMD]()
+    dict(days=days, check=check, count=count, run=run, both=both, fomc=fomc)[CMD]()
