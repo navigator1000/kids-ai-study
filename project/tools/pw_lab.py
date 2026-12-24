@@ -55,7 +55,7 @@ def euro(T, a=2, b=3, cut=0.0):
         R.append(((x / e - 1) * u).to_numpy())
         c.append((COST * u).to_numpy())
     g, R, c = (np.mean(z, 0) for z in (g, R, c))
-    ok &= np.isfinite(R)
+    ok = ok & np.isfinite(R)
     return T.index[ok], g[ok], R[ok], c[ok]
 
 
