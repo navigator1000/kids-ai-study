@@ -19,17 +19,16 @@ W, K, stab, r4, month, HOLD = R.W, R.K, R.stab, R.r4, R.month, R.HOLD
 OUT = os.path.join(HERE, "..", "research", "price_gap")
 
 
-def run():
-    os.makedirs(OUT, exist_ok=True)
-    R.load()
+def prices(d1h):
+    """公式の寄り・引けと、9時5分ごろ・15時24分ごろの値段。1時間足のある銘柄だけ"""
     z = np.load(ARG[0])
     none = ~(K.V > 0)
     O, C, D = (z[k].astype(float) for k in "OCD")
     O[~(O > 0) | none | np.load(ARG[2])["err"]], C[~(C > 0) | none] = np.nan, np.nan
     O5, C5 = np.full(C.shape, np.nan), np.full(C.shape, np.nan)
     at, col = {int(d): i for i, d in enumerate(z["days"])}, {str(c): j for j, c in enumerate(K.CODE)}
-    for f in os.listdir(ARG[3]):
-        h, j = np.load(os.path.join(ARG[3], f)), col[f[:4]]
+    for f in os.listdir(d1h):
+        h, j = np.load(os.path.join(d1h, f)), col[f[:4]]
         ok = (h["o"] > 0) & (h["t"] % 86400 < 15.45 * 3600)
         dy = h["t"] // 86400
         for d in np.unique(dy[ok]):
@@ -40,9 +39,15 @@ def run():
                 O5[i, j] = h["o"][k[0]]
             if h["t"][k[-1]] % 86400 >= 15 * 3600:                       # 15時台に値段が付いた日だけ
                 C5[i, j] = h["c"][k[-1]]
-    use = (W.M >= 192) & (W.M < 215)
     # 公式の値段との食い違いが15%を超える日は、1時間足の誤りとみなして外す
     O5[np.abs(O5 / O - 1) > .15], C5[np.abs(C5 / C - 1) > .15] = np.nan, np.nan
+    return O, C, D, O5, C5
+
+
+def compare(P, group):
+    """group(k)：選ぶ範囲。4つの組み合わせの1晩の平均と安定度（2025年1月〜2026年11月）"""
+    O, C, D, O5, C5 = P
+    use = (W.M >= 192) & (W.M < 215)
     have = np.isfinite(W.N)
     have[1:] &= np.isfinite(O5[1:]) & np.isfinite(C5[:-1]) & np.isfinite(C[:-1])
     have[0] = False
@@ -57,13 +62,20 @@ def run():
                 r = np.zeros(len(W.DAY))
                 for k in K.starts(off):
                     if W.DAY[k] >= np.datetime64("2024-11-20"):
-                        j = R.pick(k, R.group(k), 10, R.PUT / 10)
+                        j = R.pick(k, group(k), 10, R.PUT / 10)
                         d = np.arange(k + 1, min(k + HOLD, len(W.DAY) - 1) + 1)
                         r[d] = np.nan_to_num(N[np.ix_(d, j)]).mean(1)
                 a.append(r)
             o.append(dict(買い=nb, 売り=ns, 一晩の平均=100 * np.mean([v[use].mean() for v in a]), 安定度=np.median([stab(month(v)[192:215]) for v in a])))
     T = pd.DataFrame(o)
     T["残る割合"] = T.一晩の平均 / T.一晩の平均[0]
+    return T
+
+
+def run():
+    os.makedirs(OUT, exist_ok=True)
+    R.load()
+    T = compare(prices(ARG[3]), R.group)
     T.round(4).to_csv(os.path.join(OUT, "gap.csv"), index=False)
     print(T.round(3).to_string(index=False))
     q = T.残る割合.iloc[-1]

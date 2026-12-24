@@ -20,6 +20,7 @@ import kn_lab as K                                                       # noqa:
 OUT = os.path.join(HERE, "..", "research", "stock_night2")
 stab, r4, month = K.stab, K.r4, K.month
 HOLD, LOOK, PICK = K.HOLD, K.LOOK, K.PICK
+DEEP = 2000                                                              # 売買代金の順位を何位まで作るか（第125部だけ3000）
 GR = {"1〜500位": (0, 500), "501〜1000位": (500, 1000), "1001〜2000位": (1000, 2000)}
 # 東証の値幅制限（基準の値段がこれ未満 → 幅）と、呼び値（値段がこれ以下 → 1ティック。TOPIX500 の細かい呼び値は使わず、広い方でそろえる）
 LIM_T = np.array([100, 200, 500, 700, 1e3, 1500, 2e3, 3e3, 5e3, 7e3, 1e4, 15e3, 2e4, 3e4, 5e4, 7e4, 1e5, 15e4, 2e5, 3e5, 5e5, 7e5, 1e6, 15e5, 2e6, 3e6, 5e6, 1e15])
@@ -107,8 +108,8 @@ def load(real=True):
     ORD = {}
     for off in range(HOLD):
         for k in K.starts(off):
-            P = K.pool(k, 3000)
-            ORD[k] = (P[(tick[k - 1, P] > 0) & (tick[k - 1, P] <= .01)] if real else P)[:2000]    # 1ティックが1%を超える株（100円未満）は外す
+            P = K.pool(k, 3000 if real else 2000) if DEEP <= 2000 else K.pool(k, 4500)
+            ORD[k] = (P[(tick[k - 1, P] > 0) & (tick[k - 1, P] <= .01)] if real else P)[:DEEP]    # 1ティックが1%を超える株（100円未満）は外す
 
 
 def series(off, a, b, n=PICK, look=LOOK, rng=None, picks=None):
