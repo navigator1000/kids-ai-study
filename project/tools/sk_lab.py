@@ -41,7 +41,7 @@ def trades(P, r):
         k = X.i.to_numpy() - (1 if s == h else 0)                        # 朝の回の前は、前の日の夜の回
         late, sd = F[ot]
         z = k >= 0
-        X["stack"] = z & (late[np.maximum(k, 0)] < 48) & (sd[np.maximum(k, 0)] == X.side)
+        X["dup"] = z & (late[np.maximum(k, 0)] < 48) & (sd[np.maximum(k, 0)] == X.side)
     return T
 
 
@@ -75,11 +75,11 @@ def account(P, T, form):
         for a in BL.COINS:
             X = T[s][T[s].coin == a]
             inc, net, gross, q = walk(DD[a], X, a, x if kind == "P" else 0.0)
-            w = np.where(X.stack, x, 1.0) if kind == "S" else np.ones(len(X))
+            w = np.where(X.dup, x, 1.0) if kind == "S" else np.ones(len(X))
             v += np.bincount(X.m, net * w * .25, NM)[:NM]
             p = (X.i.to_numpy() * 96 + s * 4)[:, None] + np.arange(96)
             np.add.at(eq, p.ravel(), (inc * (.5 * w)[:, None]).ravel())
-            G.append(pd.DataFrame(dict(m=X.m, stack=X.stack, net=net, gross=gross, w=w, hit=q < 999)))
+            G.append(pd.DataFrame(dict(m=X.m, dup=X.dup, net=net, gross=gross, w=w, hit=q < 999)))
     t0 = ((pd.Timestamp("2019-01-01") - next(iter(P.values()))[0]["BTC"].d[0]).days) * 96
     e = np.cumsum(eq[t0:])
     dd = float((np.maximum.accumulate(np.r_[0, e]) - np.r_[0, e]).max())
@@ -95,7 +95,7 @@ def ways(h):
             v, dd, w24, G = account(P, T, f)
             m0 = max(M0, int(np.flatnonzero(v)[0]) if v.any() else M0)
             G = G[G.m >= M0]
-            out.append(dict(始まり=h, 選び直し=r + 1, 形=f, 安定度=stab(v[m0:]), 二二年から=stab(v[60:]), 年=24 * v[m0:].mean(), 落ち込み=dd, 悪い24時間=w24, 重なり=float(G.stack.mean()), 重なりのR=float(G.gross[G.stack].mean()), ほかのR=float(G.gross[~G.stack].mean()), 平均R=float((G.gross * G.w).sum() / G.w.sum()), 利確に届いた=float(G.hit.mean())))
+            out.append(dict(始まり=h, 選び直し=r + 1, 形=f, 安定度=stab(v[m0:]), 二二年から=stab(v[60:]), 年=24 * v[m0:].mean(), 落ち込み=dd, 悪い24時間=w24, 重なり=float(G.dup.mean()), 重なりのR=float(G.gross[G.dup].mean()), ほかのR=float(G.gross[~G.dup].mean()), 平均R=float((G.gross * G.w).sum() / G.w.sum()), 利確に届いた=float(G.hit.mean())))
     return out
 
 
@@ -150,7 +150,7 @@ def check():
         q = A.iloc[j]
         z = A[(A.t0 == q.t0 - pd.Timedelta(hours=12)) & (A.tin < q.t0) & (A.side == q.side)]
         n += 1
-        bad += (len(set(z.coin)) == 2) != q.stack
+        bad += (len(set(z.coin)) == 2) != q.dup
         D = P[q.s0][0][q.coin]
         for x in (1.0, 1.5, 2.0):
             half, i, at = None, int(q.i), D.atr[int(q.i)]
@@ -174,6 +174,18 @@ def check():
     P2 = {k: P[k] for k in P}
     e = account(P2, T, "元")
     print("取引の合計", r4(s, 6), "%、月の合計", r4(2 * e[0][M0:].sum(), 6), "%")
+    assert abs(s - 2 * e[0][M0:].sum()) < 1e-9
+    # 4. 休む形の合計：重なりの印を時刻から付け直して、その取引だけ抜く・半分にする
+    A = A[A.m >= M0]
+    al = pd.concat([x.assign(t0=pd.DatetimeIndex(x.d) + pd.Timedelta(hours=int(s))) for s, x in T.items()], ignore_index=True)
+    al["tin"] = al.t0 + pd.to_timedelta(al.ein * 15, unit="min")
+    ck = {(t, sd): set(z.coin) for (t, sd), z in al.assign(t1=al.t0 + pd.Timedelta(hours=12))[lambda z: z.tin < z.t1].groupby(["t1", "side"])}
+    dup = np.array([len(ck.get((q.t0, q.side), ())) == 2 for q in A.itertuples()])
+    for f, w in (("S1 重なったら休む", 0.0), ("S2 重なったら半分", 0.5)):
+        got = 2 * account(P, T, f)[0][M0:].sum()
+        want = float((A.net * np.where(dup, w, 1) * .5).sum())
+        print(f, "合計", r4(got, 6), "%、数え直し", r4(want, 6), "%　重なった取引", int(dup.sum()))
+        assert abs(got - want) < 1e-9
     Z = ten()
     print("10銘柄の取引", len(Z), "（7808）　元の平均", r4(Z.元.mean(), 4), "（0.092）")
     assert len(Z) == 7808
