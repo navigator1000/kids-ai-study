@@ -35,7 +35,7 @@ NAME = sys.argv[7] if len(sys.argv) > 7 else "NAS100"
 S.OUT = OUT if NAME == "NAS100" else os.path.join(OUT, NAME)      # ナスダック100のほかは、市場ごとのフォルダに書く
 os.makedirs(S.OUT, exist_ok=True)
 SYM = dict(NAS100="USATECHIDXUSD", SP500="USA500IDXUSD", JPN225="JPNIDXJPY", GER40="DEUIDXEUR", UK100="GBRIDXGBP", HK50="HKGIDXHKD")
-MK = dict(NAS100=(0.0025, 0.0002), SP500=(0.0016, 0.0002), JPN225=(0.0030, 0.0004), GER40=(np.nan, 0.0002), UK100=(np.nan, 0.0002), HK50=(np.nan, 0.0004))      # 市場ごとの荒れの線と往復の費用。日足の値幅の比から決めた（第13部の計画書 index_fall2.md）
+MK = dict(NAS100=(0.0025, 0.0002), SP500=(0.0016, 0.0002), JPN225=(0.0030, 0.0004), GER40=(0.0020, 0.0002), UK100=(0.0015, 0.0002), HK50=(0.0028, 0.0004))      # 市場ごとの荒れの線と往復の費用。日足の値幅の比から決めた（第13部の計画書 index_fall2.md）
 LO, E = 25, M8.NEW                                   # 本筋。出口は第8部で選んだ形のまま（最長240分・損切りなし・利確3倍・RSI50）
 GATE, COST = MK[NAME]
 GMIN = GATE                                          # 1分足を取る日を選ぶ線（本筋と同じ。これより低い線の表は作らない）
