@@ -7,6 +7,7 @@
   python3 -I -W ignore project/tools/dc_lab.py <日足> <指数> old   <暗号> <金> <時間足> <1分足>   後から足した確かめ：1990年からの下げ相場（引けで売買）、1日で20%落ちた時
   python3 -I -W ignore project/tools/dc_lab.py <日足> <指数> fake  <暗号> <金> <時間足> <1分足>   後から足した確かめ：でたらめを144通りの真ん中で比べる、落ち込みをそろえた時の利益
   python3 -I -W ignore project/tools/dc_lab.py <日足> <指数> ten   <暗号> <金> <時間足> <1分足> <a144.npy>   後から足した確かめ：2017年からの119か月で一緒に回した時（a144.npy は ob_lab.py run が作る）
+  python3 -I -W ignore project/tools/dc_lab.py <日足> <指数> swap  <暗号> <金> <時間足> <1分足> <a144.npy>   後から足した確かめ：スワップの安い商品（先物の CFD）を使えた時
 """
 import os
 import sys
@@ -362,5 +363,17 @@ def fake():
     writer("fake144.csv", [dict(本物=r4(me, 3), でたらめの真ん中=r4(np.median(z), 3), 九五点=r4(np.quantile(z, 0.95), 3), いちばん上=r4(z.max(), 3), 本物以上の組=int((z >= me).sum()), 組=len(z))])
 
 
+def swap():
+    """後から足した確かめ：スワップがもっと安い商品（先物の CFD、SP500ft など）を使えた時の、S&P500 の押し目買い"""
+    A, W = np.load(A144)[:, 24:], []
+    st = lambda x: R.stab(np.asarray(x))              # noqa: E731
+    for sw, lab in ((0.079, "今の SP500（年7.9%）"), (0.04, "先物の CFD・金利の差が年4%"), (0.025, "先物の CFD・金利の差が年2.5%"), (0.0, "差がゼロなら")):
+        for co in (0.0002, 0.0004, 0.0008):
+            x, q = dip(cost=co, swap=sw)
+            W.append(dict(スワップ=lab, 往復の費用=f"{100 * co:.2f}%", 回数=len(q), 安定度=r4(st(x)), 二〇二一から二三年=r4(st(x[24:60])), 二〇二四から二六年=r4(st(x[60:])), 一年のR=r4(12 * x.mean(), 1), オススメの形に足した見込み=r4(np.median([st(a + L * x) for a in A]))))
+    writer("swap.csv", W)
+    print(pd.DataFrame(W).to_string(index=False))
+
+
 if __name__ == "__main__":
-    dict(check=check, run=run, old=old, fake=fake, ten=ten)[CMD]()
+    dict(check=check, run=run, old=old, fake=fake, ten=ten, swap=swap)[CMD]()
