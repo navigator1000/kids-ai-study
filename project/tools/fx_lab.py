@@ -4,6 +4,7 @@
 使い方（<時間足> は gt_lab.py と同じ場所、<a144.npy> は ob_lab.py run が作る）
   python3 -I -W ignore project/tools/fx_lab.py <時間足> check [USDJPY]        道具の確かめ（成績は出さない）
   python3 -I -W ignore project/tools/fx_lab.py <時間足> run <a144.npy>        本番
+  python3 -I -W ignore project/tools/fx_lab.py <時間足> swap <a144.npy>       後から足した確かめ：スワップの置き方を変える
 """
 import os
 import sys
@@ -145,5 +146,37 @@ def run():
     print(pd.DataFrame(sets).to_string(index=False))
 
 
+# 金利のおおよその月平均（%）。覚えている値から置いた目安で、公式の表とは照らしていない。日本は 2024年3月まで−0.05、7月まで0.08、2025年1月まで0.23、12月まで0.48、2026年は0.73
+US = {2017: (.65, .66, .79, .90, .91, 1.04, 1.15, 1.16, 1.15, 1.15, 1.16, 1.30), 2018: (1.41, 1.42, 1.51, 1.69, 1.70, 1.82, 1.91, 1.91, 1.95, 2.19, 2.20, 2.27), 2019: (2.40, 2.40, 2.41, 2.42, 2.39, 2.38, 2.40, 2.13, 2.04, 1.83, 1.55, 1.55),
+      2020: (1.55, 1.58, .65, .05, .05, .08, .09, .10, .09, .09, .09, .09), 2021: (.09, .08, .07, .07, .06, .08, .10, .09, .08, .08, .08, .08), 2022: (.08, .08, .20, .33, .77, 1.21, 1.68, 2.33, 2.56, 3.08, 3.78, 4.10),
+      2023: (4.33, 4.57, 4.65, 4.83, 5.06, 5.08, 5.12) + (5.33,) * 5, 2024: (5.33,) * 8 + (5.13, 4.83, 4.64, 4.48), 2025: (4.33,) * 8 + (4.22, 4.09, 3.88, 3.72), 2026: (3.64,) * 12}
+
+
+def swap():
+    """後から足した確かめ（判定は変えない）：スワップを、当時の金利の差から作る。買いは差−取り分、売りは−（差＋取り分）"""
+    jp = lambda y, m: -.05 if (y, m) < (2024, 4) else .08 if (y, m) < (2024, 8) else .23 if (y, m) < (2025, 2) else .48 if y < 2026 else .73      # noqa: E731
+    A, H, rows = np.load(sys.argv[3])[:, W0:], load(), []
+    F, buy = {h: IL.feats(H, h) for h in range(24)}, np.array([q[2] > 0 for q in ST])
+    T = {(h, c): table(f, c, short=0.0) for h, f in F.items() for c in (PIPS, 2 * PIPS)}
+    D = {h: np.array([US[max(t.year, 2017)][t.month - 1] - jp(t.year, t.month) for t in f["idx"]]) / 100 for h, f in F.items()}
+
+    def one(h, c, lg, st):
+        """lg・st＝日ごとの、買いの受け取りと売りの支払い（年率）"""
+        f = F[h]
+        e = np.nan_to_num(f["o"] / f["atr"]) * NIGHT[f["wd"]] / 365
+        return IL.monthly(f, np.where(T[h, c] != 0, T[h, c] + np.where(buy[:, None], e * lg(h), -e * st(h)), 0.0))
+
+    cases = [("計画どおり（買い0・売り−5%）", lambda h: 0.0, lambda h: 0.05), ("いつも買い+3%・売り−5%", lambda h: 0.03, lambda h: 0.05)]
+    cases += [(f"当時の金利の差・業者の取り分 年{100 * k:g}%", lambda h, k=k: D[h] - k, lambda h, k=k: D[h] + k) for k in (.005, .01, .015, .02)]
+    for nm, lg, st in cases:
+        M, M2 = ({h: one(h, c, lg, st) for h in F} for c in (PIPS, 2 * PIPS))
+        X, X2 = ({(h, m): sum(IL.walk(M[g], Q[g], m)[0] for g in (h, h + 12)) for h in range(12) for m in range(1, 13)} for Q in (M, M2))
+        x = X[0, 1]
+        rows.append(dict(スワップの置き方=nm, 九時と21時=r4(stab(x)), うち2021から23=r4(stab(x[24:60])), うち2024から26=r4(stab(x[60:])), 費用2倍=r4(stab(X2[0, 1])), 真ん中144通り=r4(np.median([stab(q) for q in X.values()])),
+                         オススメの形に足した見込み=r4(np.median([stab(a + q) for a, q in zip(A, X.values())]), 3)))
+    pd.DataFrame(rows).to_csv(os.path.join(OUT, "swap.csv"), index=False)
+    print(pd.DataFrame(rows).to_string(index=False))
+
+
 if __name__ == "__main__":
-    dict(check=check, run=run)[sys.argv[2]]()
+    dict(check=check, run=run, swap=swap)[sys.argv[2]]()
