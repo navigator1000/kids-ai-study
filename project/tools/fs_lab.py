@@ -44,7 +44,7 @@ def raw(nm):
 
 
 def gold():
-    sys.argv = [sys.argv[0]] + REST
+    sys.argv = [sys.argv[0]] + REST + ["check", "."]
     import ob_gold as OG
     H = OG.gold()[["hr", "o", "h", "l", "c"]].reset_index(drop=True)
     return pd.DataFrame({"t": H.hr.astype(np.int64) * 3600, **{q: H[q] for q in "ohlc"}})
