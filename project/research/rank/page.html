@@ -171,7 +171,7 @@
   </div>
 
   <section class="rk-page" id="tab-now" role="tabpanel" aria-labelledby="rk-t-now">
-    <p class="rk-lead" id="rk-finding">自信を持ってすすめられる手法は、いまのところ<b>1つ</b>です。★（優秀）の<b data-draw="num" data-source="counts" data-field="★" data-where="コスト=見た値" data-fmt="0">—</b>個を、運の分を除いて数え直した「見込み」と要る資金で比べ、いちばん釣り合いのよかった形を選びました。</p>
+    <p class="rk-lead" id="rk-finding">自信を持ってすすめられる手法は、いまのところ<b>1つ</b>です。★（優秀）の<b data-draw="num" data-source="counts" data-field="★" data-where="コスト=見た値" data-fmt="0">—</b>個を、運の分を除いて数え直した「見込み」と要る資金で比べ、いちばん釣り合いのよかった形を選びました。見つける時に使っていない2015〜2017年の値段でも勝てています。</p>
 
     <section class="rk-card rk-pick" id="rk-pick">
       <p class="rk-top" style="margin:0"><span class="rk-badge rk-ok">★ 優秀</span><b>オススメ</b></p>
@@ -183,8 +183,22 @@
         <div><dt>始める資金</dt><dd><span class="rk-num"><span data-draw="num" data-source="plan" data-field="要る資金" data-where="key=1%25" data-fmt="1">—</span>万円</span><small>BTC が0.01ロットになる金額</small></dd></div>
         <div><dt>安定度の見込み</dt><dd><span class="rk-num"><span data-draw="num" data-source="outlook" data-field="安定度_見込み" data-where="key=RB2-BE-1" data-fmt="2">—</span></span><small>1.0以上ならかなり良い</small></dd></div>
       </dl>
+      <p><b>控えめに見るなら、1年<span data-draw="num" data-source="oldcheck" data-field="一年" data-where="key=2021年から" data-fmt="s1">—</span>%・安定度<span data-draw="num" data-source="oldcheck" data-field="安定度" data-where="key=2021年から" data-fmt="2">—</span>。</b>勝ち幅が縮んだ2021年からだけで数えた値です。<button type="button" class="rk-go" data-tab="tab-now" data-goto="rk-unseen">くわしく見る</button></p>
       <p class="rk-cap">1R（1日の値幅1つ分の動き）を資金の1%にした時の数字です。195万円あれば0.5%で回せて、もうけの金額は同じまま、落ち込みの割合が半分の<span data-draw="num" data-source="plan" data-field="落ち込み" data-where="key=0.5%25" data-fmt="0">—</span>%になります。落ち込みは決済した分で数えた値で、途中の含み損も入れると約<span data-draw="num" data-source="plan" data-field="含み損も_落ち込み" data-where="key=1%25" data-fmt="0">—</span>%です。</p>
       <p><button type="button" class="rk-go" data-tab="tab-use" data-goto="rk-how">やり方と、今年の設定を見る</button></p>
+    </section>
+
+    <section class="rk-card" id="rk-unseen">
+      <h2>見ていない年でも勝てていた。ただし勝ち幅は縮んでいる</h2>
+      <p>今の設定を、見つける時に使っていない2015年8月〜2017年7月に当てました。<span data-draw="num" data-source="oldcheck" data-field="回数" data-where="key=見ていない2年" data-fmt="0">—</span>回で勝率<span data-draw="num" data-source="oldcheck" data-field="勝率" data-where="key=見ていない2年" data-fmt="0">—</span>%、安定度<span data-draw="num" data-source="oldcheck" data-field="安定度" data-where="key=見ていない2年" data-fmt="2">—</span>。先に決めた5本の合格の線を全部通り、BTC が73%下げた2018年も<span data-draw="num" data-source="oldcheck" data-field="損益" data-where="key=2018" data-fmt="s1">—</span>%で終わっています。</p>
+      <p><b>気をつけたいのは、2020年までより小さくなった勝ち幅です。</b>2021年からだけで数えると、1年<span data-draw="num" data-source="oldcheck" data-field="一年" data-where="key=2021年から" data-fmt="s1">—</span>%・安定度<span data-draw="num" data-source="oldcheck" data-field="安定度" data-where="key=2021年から" data-fmt="2">—</span>。97.5万円なら年に約<span data-draw="num" data-source="oldcheck" data-field="円" data-where="key=2021年から" data-fmt="0">—</span>万円と、控えめに見積もってください。2022年のように負けて終わる年もあります。</p>
+      <div class="rk-wrap">
+        <table class="rk-bars" data-source="oldcheck" data-row-key="key">
+          <thead><tr><th class="rk-l" data-field="年">年</th><th class="rk-l">損益（資金に対する%）</th><th data-field="損益"></th></tr></thead>
+          <tbody data-draw="rk-old-a"></tbody>
+        </table>
+      </div>
+      <p class="rk-cap">1R＝資金の1%で、毎年1月に設定を選び直した時の値。始まりの時刻と選び直しの月を変えた144通りの真ん中です。</p>
     </section>
 
     <section class="rk-card" id="rk-lines-card" data-source="lines">
@@ -541,6 +555,7 @@
       <button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-reb">荒れた時の逆張り（REB）<span class="rk-badge rk-warn">△</span></button>
       <button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-rebmix">REB をオススメの形に足す<span class="rk-badge rk-warn">今は足さない</span></button>
       <button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-gold">金のスキャルピング<span class="rk-badge rk-bad">×</span></button>
+      <button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-gold2">オススメの形を金に当てる<span class="rk-badge rk-bad">×</span></button>
       <button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-conf2">★の手法に「確率で量」を重ねる<span class="rk-badge rk-ok">★ 3個</span></button>
       <button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-conf">予想の確率だけで売り買い<span class="rk-badge rk-bad">×</span></button>
       <button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-big">少額で大きく勝つ<span class="rk-badge rk-ref">検証は終わり</span></button>
@@ -604,20 +619,40 @@
       <p class="rk-top" style="margin:0"><span class="rk-badge rk-warn">△ ★の線にわずかに届かず</span></p>
       <h2 style="margin-top:6px">株価指数の押し目買い</h2>
       <p>S&amp;P500 とナスダック100が数日下げた所を朝9時に買い、戻ったら売る形です。2019年からの安定度は<b><span data-draw="num" data-source="index" data-field="安定度" data-where="key=B" data-fmt="n">—</span></b>で、★の線（1.0）にわずかに届きません。売買の時刻を7通り変えた平均は<b><span data-draw="num" data-source="index" data-field="見込み" data-where="key=B" data-fmt="2">—</span></b>なので、こちらを見込みと考えます。</p>
-      <p>1つだけで回すには弱い形。それでも、<b>オススメの形（RB2-BE-1）に足す相手としては、ここまででいちばん見込みが上がりました。</b>ただし下の表は、この形の調子が良かった2019年からの数字です。1990年からの S&amp;P500 のどの時期に当たるかで数え直すと、足した時の見込みは真ん中で<b><span data-draw="num" data-source="index" data-field="三十七年の見込み" data-where="key=B-SP" data-fmt="2">—</span></b>でした。</p>
+      <p>1つだけで回すには弱い形。それでも、<b>オススメの形（RB2-BE-1）に足す値打ちを9本の線で確かめると、全部通りました（仮）。</b>始まりの時刻と選び直しの月を変えた144通りのすべてで、足した方が安定度は上がっています。</p>
       <div class="rk-wrap">
-        <table class="rk-fit" data-source="indexmix" data-row-key="key">
+        <table class="rk-fit" data-source="indexten" data-row-key="key">
           <thead><tr>
-            <th class="rk-l" data-field="足すもの">回し方</th>
-            <th data-field="見込み">安定度の見込み</th>
-            <th data-field="年">1年の見込み</th>
-            <th data-field="落ち込み">落ち込み</th>
-            <th data-field="悪い24時間">いちばん悪い24時間</th>
+            <th class="rk-l" data-field="量">足す S&amp;P500 の量</th>
+            <th data-field="安定度">安定度（2021年から）</th>
+            <th data-field="年">1年（2021年から）</th>
+            <th data-field="二〇一八年">2018年</th>
           </tr></thead>
-          <tbody data-draw="rk-ixmix"></tbody>
+          <tbody data-draw="rk-ixten"></tbody>
         </table>
       </div>
-      <p class="rk-cap">始まりの時刻と選び直しの月を変えた144通りの真ん中で、オススメの形は1R＝資金の1%。「1回0.5%」は、日足 ATR(14) 1つ分の動きが資金の0.5%になる量です。落ち込みには途中の含み損も入れました。144通りのすべてで、足した方が安定度は上がっています。</p>
+      <p class="rk-cap">オススメの形（1R＝資金の1%）と一緒に回した時の、144通りの真ん中です。「1回0.5%」は、日足 ATR(14) 1つ分の動きが資金の0.5%になる量で、2026年12月21日なら約0.25ロットでした。</p>
+      <ul class="rk-list">
+        <li><b>足すなら0.1ロットから</b><div>97.5万円で0.1ロットを足すと、1年の利益は約<span data-draw="num" data-source="index" data-field="一年の円" data-where="key=B-SP" data-fmt="yen">—</span>円増えます。S&amp;P500 が1日に20%落ちた時の負けは、約2.4万円です。</div></li>
+        <li><b>2018年は足を引っぱった</b><div>1回0.5%なら、この形だけで<span data-draw="num" data-source="index" data-field="二〇一八年" data-where="key=B-SP" data-fmt="1">—</span>%。オススメの形と一緒なら、その年も<span data-draw="num" data-source="indexten" data-field="二〇一八年" data-where="key=荒れ具合" data-fmt="s1">—</span>%で終わっています。</div></li>
+        <li><b>見込みは割り引く</b><div>2019年からの成績では、安定度の見込みが<span data-draw="num" data-source="indexmix" data-field="見込み" data-where="key=なし" data-fmt="2">—</span>から<span data-draw="num" data-source="indexmix" data-field="見込み" data-where="key=SP1" data-fmt="2">—</span>に上がりました。調子の良かった時期の数字なので、1990年からのどの時期に当たるかで数え直した<span data-draw="num" data-source="index" data-field="三十七年の見込み" data-where="key=B-SP" data-fmt="2">—</span>くらいと見てください。</div></li>
+      </ul>
+      <details>
+        <summary>2つの指数を足した時と、量を増やした時（2019年から）</summary>
+          <div class="rk-wrap">
+            <table class="rk-fit" data-source="indexmix" data-row-key="key">
+              <thead><tr>
+                <th class="rk-l" data-field="足すもの">回し方</th>
+                <th data-field="見込み">安定度の見込み</th>
+                <th data-field="年">1年の見込み</th>
+                <th data-field="落ち込み">落ち込み</th>
+                <th data-field="悪い24時間">いちばん悪い24時間</th>
+              </tr></thead>
+              <tbody data-draw="rk-ixmix"></tbody>
+            </table>
+          </div>
+          <p class="rk-cap">2019年からの成績で、オススメの形は1R＝資金の1%。「1回0.5%」は、日足 ATR(14) 1つ分の動きが資金の0.5%になる量です。落ち込みには途中の含み損も入れました。144通りのすべてで、足した方が安定度は上がっています。</p>
+      </details>
       <p><b>決まり</b></p>
       <ul class="rk-list">
         <li><b>買う</b><div>日足の終値で RSI(2) が10を割ったら、翌朝9時に買います。</div></li>
@@ -634,7 +669,7 @@
       <p class="rk-cap">1回0.5%の時。往復0.02%の費用と、年7.9%のスワップを引いた値です。</p>
       <p><b>弱い所</b></p>
       <ul class="rk-list">
-        <li><b>静かな相場からの急落に弱い</b><div>静かな時ほど量が大きくなる決め方なので、そこから急に落ちると大きく負けます。2018年は1年で<span data-draw="num" data-source="index" data-field="二〇一八年" data-where="key=B-SP" data-fmt="1">—</span>%（1回0.5%、引けで売買した計算）でした。</div></li>
+        <li><b>静かな相場からの急落に弱い</b><div>静かな時ほど量が大きくなる決め方なので、そこから急に落ちると大きく負けます。2018年の負けが、まさにこの形でした。</div></li>
         <li><b>暴落の途中でも買う</b><div>2020年3月10日の買いは、S&amp;P500 が−13.4%、ナスダック100が−11.9%で終わりました。損切りを置かない形なので、同じことはまた起こり得ます。</div></li>
         <li><b>スワップが重い</b><div>Vantage の買いのスワップは年7.9%（2026年12月24日の画面から計算）。スワップがなければ、安定度は<span data-draw="num" data-source="index" data-field="スワップなし" data-where="key=B" data-fmt="2">—</span>あります。前の日に年6.5%と置いて★（仮）としていた判定を、この数字で△に下げました。</div></li>
         <li><b>先に決めた本筋ではない</b><div>本筋は、200日平均の上にある時だけ買う形。安定度は<span data-draw="num" data-source="index" data-field="安定度" data-where="key=A" data-fmt="2">—</span>でした。参考の中から選び直した形なので、その分は割り引いて見てください。</div></li>
@@ -859,6 +894,20 @@
         </div>
         <p class="rk-cap">いちばん上が、先に決めていた本命。ほかは、やり方ごとにいちばん良かった1行だけを載せています。数字は2025年2〜12月と2026年2〜11月の安定度で、1年は1R＝資金の0.5%の時。でたらめに入った時の★も、75通りで平均0.04個でした。</p>
       </details>
+    </section>
+
+    <section class="rk-card" id="rk-gold2">
+      <p class="rk-top" style="margin:0"><span class="rk-badge rk-bad">× 使わない</span></p>
+      <h2 style="margin-top:6px">オススメの形を金に当てても、効かなかった</h2>
+      <p>値幅ブレイク・1日2回の決まりを、設定を毎年1月に選び直す所まで同じにして、金（XAUUSD）に当てました。安定度の見込みは<span data-draw="num" data-source="goldbreak" data-field="見込み" data-where="key=まとめ" data-fmt="2">—</span>で、△の線（0.5）にも届きません。オススメの形に足しても<span data-draw="num" data-source="goldbreak" data-field="足す前" data-where="key=まとめ" data-fmt="2">—</span>から<span data-draw="num" data-source="goldbreak" data-field="足した後" data-where="key=まとめ" data-fmt="2">—</span>に上がるだけで、先に決めた線（+0.10）を下回りました。</p>
+      <div class="rk-wrap">
+        <table class="rk-bars" data-source="goldbreak" data-row-key="key">
+          <thead><tr><th class="rk-l" data-field="年">年</th><th class="rk-l">損益（資金に対する%）</th><th data-field="損益"></th></tr></thead>
+          <tbody data-draw="rk-gold2-a"></tbody>
+        </table>
+      </div>
+      <p class="rk-cap">1R＝資金の1%の時の、144通りの真ん中。往復0.02%の費用と、年7.9%と仮に置いたスワップを引いた値です。</p>
+      <p>買いの設定だけなら144通りが全部プラスでした。ただ、金が1,280ドルから4,000ドル台まで上がった期間なので、追い風の分が大きく入っています。もみ合いだった2021〜23年は、3年続けて負けました。</p>
     </section>
 
     <section class="rk-card" id="rk-conf2">
@@ -1388,7 +1437,7 @@ dash.calc('slip', {
       n.append(U.num('goldreb', '回数', r.key, String(r['回数'])), '回'); c.append(n); bar(tr, r['平均'], -0.3, 0.2, sum); td(tr, pct(r['平均'], 2, true));
     }
   });
-  for (const [draw, src, k, lo, hi, cnt] of [['rk-wild-a', 'wildyears', '急落買い', -0.4, 1.3], ['rk-wild-b', 'wildyears', '指値', -2, 7], ['rk-ix-a', 'indexyears', '押し目買い', -0.6, 6], ['rk-ix-b', 'indexyears', '急落買い', -0.3, 1.7, '急落買いの回数']]) U.rows(draw, src, (tb, D) => {
+  for (const [draw, src, k, lo, hi, cnt] of [['rk-wild-a', 'wildyears', '急落買い', -0.4, 1.3], ['rk-wild-b', 'wildyears', '指値', -2, 7], ['rk-ix-a', 'indexyears', '押し目買い', -0.6, 6], ['rk-ix-b', 'indexyears', '急落買い', -0.3, 1.7, '急落買いの回数'], ['rk-old-a', 'oldcheck', '損益', -6, 54], ['rk-gold2-a', 'goldbreak', '損益', -2, 5]]) U.rows(draw, src, (tb, D) => {
     for (const r of D.filter((x) => x[k] !== null)) {
       const now = r.key === '2026-12', tr = row(tb, r.key), c = td(tr, r['年'], 'rk-l');
       if (now) c.style.fontWeight = 'var(--rk-bold)';
@@ -1401,6 +1450,12 @@ dash.calc('slip', {
     for (const r of D) {
       const tr = row(tb, r.key, r.key === 'SP1' ? 'rk-best' : '');
       td(tr, r['足すもの'], 'rk-l'); td(tr, f(r['見込み'], 2), 'rk-big'); td(tr, pct(r['年'], 1, true)); td(tr, pct(r['落ち込み'], 1)); td(tr, pct(r['悪い24時間'], 1));
+    }
+  });
+  U.rows('rk-ixten', 'indexten', (tb, D) => {
+    for (const r of D) {
+      const tr = row(tb, r.key, r.key === '0.1ロット' ? 'rk-best' : '');
+      td(tr, r['量'], 'rk-l'); td(tr, f(r['安定度'], 2), 'rk-big'); td(tr, pct(r['年'], 1, true)); td(tr, pct(r['二〇一八年'], 1, true));
     }
   });
   U.rows('rk-ixrows', 'index', (tb, D) => {

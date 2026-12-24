@@ -21,9 +21,13 @@
   research/index_dip/dash_index.json     株価指数の押し目買いの7つの形と、ナスダック100の急落買い（index_dip/vantage/ の real.csv・two.csv・use.csv・real_yen.csv、dip_combo/ の old.csv・old_years.csv・old_mix.csv と、index_fall/ の main.csv・ask.csv・rank.csv・more.csv・mix.csv）
   research/index_dip/dash_indexmix.json  オススメの形に株価指数の押し目買いを足した時の見込み（index_dip/vantage/mix.csv・mix_dd.csv）
   research/index_dip/dash_indexyears.json 上の2つの年ごとの損益（index_dip/vantage/years.csv・december.csv と index_fall/trades.csv）
+  research/index_dip/dash_indexten.json  オススメの形に S&P500 の押し目買いを足した時の、2017〜2026年の成績を量ごとに（dip_combo/ten.csv）
+  research/old_breakout/dash_oldcheck.json オススメの形を、見つける時に使っていない2015〜2018年で確かめた結果と年ごとの損益（old_breakout/ の lines.csv・split.csv・years.csv、dip_combo/ten.csv）
+  research/gold_breakout/dash_goldbreak.json オススメの形の決まりを金に当てた結果と年ごとの損益（gold_breakout/lines.csv・years.csv）
 """
 import json
 import os
+import re
 
 import numpy as np
 import pandas as pd
@@ -324,6 +328,35 @@ def index():
     save(rows, "index_dip", "dash_indexyears.json")
 
 
+
+def unseen():
+    L, P = rd("old_breakout", "lines.csv"), rd("old_breakout", "split.csv").set_index("分け方").loc["全部"]
+    Y, T = rd("old_breakout", "years.csv").set_index("年"), rd("dip_combo", "ten.csv").set_index("足す量")
+    N, D = T.loc["なし"], rd("dip_combo", "lines.csv")
+    assert len(L) == 5 and (L["判定"] == "○").all() and len(D) == 9 and (D["判定"] == "○").all(), "線を外したなら、カードの言葉を書き直す"
+    y = Y["毎年選び直す_144通りの真ん中"].dropna()
+    assert abs(y.loc[2018] - N["二〇一八年"]) < 0.06 and abs(y.loc[2021:].sum() / (71 / 12) - N["二〇二一年からの一年パーセント"]) < 0.6
+    no = {"年": None, "損益": None, "注": "", "回数": None, "勝率": None, "安定度": None, "合計": None, "一年": None, "円": None}
+    rows = [{**no, "key": "見ていない2年", "回数": int(P["回数"]), "勝率": r2(P["勝率"], 0), "安定度": r2(P["安定度"]), "合計": r2(P["合計パーセント"], 1)},
+            {**no, "key": "2021年から", "安定度": r2(N["二〇二一年から"]), "一年": r2(N["二〇二一年からの一年パーセント"], 1), "円": r2(N["二〇二一年からの一年パーセント"] * 0.975, 0)}]
+    rows += [{**no, "key": str(i), "年": f"{i}年", "損益": r2(v, 1), "注": "11月まで" if i == 2026 else ""} for i, v in y.items()]
+    save(rows, "old_breakout", "dash_oldcheck.json")
+
+    nm = {"なし": ("なし", "足さない"), "いつも0.1ロット": ("0.1ロット", "0.1ロット"), "いつも0.2ロット": ("0.2ロット", "0.2ロット"),
+          "荒れ具合で決めて、上限0.3ロット": ("上限", "荒れ具合で決める（0.3ロットまで）"), "荒れ具合で決める（1回0.5%）": ("荒れ具合", "荒れ具合で決める（1回0.5%）")}
+    rows = [{"key": nm[k][0], "量": nm[k][1], "安定度": r2(r["二〇二一年から"]), "年": r2(r["二〇二一年からの一年パーセント"], 1), "二〇一八年": r2(r["二〇一八年"], 1), "落ち込み": r2(r["月で見た落ち込み"], 1), "上がった通り": int(r["上がった通り"])} for k, r in T.iterrows()]
+    assert len(rows) == 5 and all(r["上がった通り"] == 144 for r in rows[1:])
+    save(rows, "index_dip", "dash_indexten.json")
+
+    G, Y = rd("gold_breakout", "lines.csv").set_index("線"), rd("gold_breakout", "years.csv")
+    assert (G["判定"] == "×").all()
+    a, b = re.findall(r"[0-9.]+", G.loc[3, "数字"])[:2]
+    no = {"年": None, "損益": None, "注": "", "見込み": None, "足す前": None, "足した後": None}
+    rows = [{**no, "key": "まとめ", "見込み": r2(G.loc[2, "数字"]), "足す前": r2(a), "足した後": r2(b)}]
+    rows += [{**no, "key": str(int(r["年"])), "年": f"{int(r['年'])}年", "損益": r2(r["真ん中144通り"], 1), "注": "11月まで" if r["年"] == 2026 else ""} for r in Y.to_dict("records")]
+    save(rows, "gold_breakout", "dash_goldbreak.json")
+
+
 if __name__ == "__main__":
     plan()
     picks()
@@ -335,3 +368,4 @@ if __name__ == "__main__":
     wild()
     fall()
     index()
+    unseen()
