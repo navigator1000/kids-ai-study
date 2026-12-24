@@ -63,21 +63,23 @@ def month(D, P, v):
 def check():
     D = [d for d in want(G.D0, G.D1) if os.path.exists(path(d))]
     P, gap = load(D)
-    tot = tot1 = 0.0
+    tot, tot1, thin = 0.0, 0.0, []
     for d in D:                                        # 部品を使わない数え直し
         raw, B = lzma.decompress(open(path(d), "rb").read()), {}
         for i in range(0, len(raw), 24):
             if raw[i + 20:i + 24] != b"\0\0\0\0":
                 B[int.from_bytes(raw[i:i + 4], "big")] = (int.from_bytes(raw[i + 4:i + 8], "big"), int.from_bytes(raw[i + 8:i + 12], "big"))
         at = lambda s: B[s][0] if s in B else B[max(t for t in B if t < s)][1]      # noqa: E731
+        if 60 * 60 not in B:                           # 10時ちょうどの1分に取引がない日（1時間足の始値は、その後の最初の取引になる）
+            thin.append(d)
         tot += (at(55 * 60) - at(80 * 60)) / 10
         tot1 += (at(56 * 60) - at(80 * 60)) / 10
     s = short(P).sum()
     H = G.hours()
-    same = sum(abs(H[G.eh(d, 1)] - P[i, 60]) < 1e-9 for i, d in enumerate(D))
-    print("1分足のあるゴトー日", len(D), "日（", D[0], "〜", D[-1], "）、10時の値段が1時間足と同じ", same, "日、使う分に取引がなかった所", gap)
-    print("数え直しとの差", f"{abs(s - tot):.1e}", "OK" if abs(s - tot) < 1e-6 and same == len(D) else "ちがう", "　わざと1分ずらすと変わる", abs(s - tot1) > 1e-3)
-    assert abs(s - tot) < 1e-6 and same == len(D)
+    same = sum(abs(H[G.eh(d, 1)] - P[i, 60]) < 1e-9 for i, d in enumerate(D) if d not in thin)
+    print("1分足のあるゴトー日", len(D), "日（", D[0], "〜", D[-1], "）、10時の値段が1時間足と同じ", same, "日、10時に取引がなかった日", [str(d) for d in thin], "、使う分に取引がなかった所", gap)
+    print("数え直しとの差", f"{abs(s - tot):.1e}", "OK" if abs(s - tot) < 1e-6 and same == len(D) - len(thin) and len(thin) < 9 else "ちがう", "　わざと1分ずらすと変わる", abs(s - tot1) > 1e-3)
+    assert abs(s - tot) < 1e-6 and same == len(D) - len(thin) and len(thin) < 9
 
 
 def line(nm, v):
