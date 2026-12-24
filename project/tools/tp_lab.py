@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """有名な指標を毎年選び直したら、ケルトナーにたどり着けたか（第68部、2026-12-24）。計画書 research/trend_pick.md。
 
-使い方：python3 -I -W ignore project/tools/tp_lab.py <2015年からの15分足> <cache_bw> <12銘柄の1時間足> <コインベースの1時間足> check|run|dec
+使い方：python3 -I -W ignore project/tools/tp_lab.py <2015年からの15分足> <cache_bw> <12銘柄の1時間足> <コインベースの1時間足> check|run|rank|mix|dec
 """
 import os
 import sys
@@ -307,5 +307,76 @@ def dec():
             print(a, "12月", str(d[z[-1]])[:16], "まで　値段", r4(p[z[0]], 1), "→", r4(p[z[-1]], 1), f"（{100 * (p[z[-1]] / p[z[0]] - 1):+.1f}%）　ケルトナー", r4(R[0, 1], 2), "%（1R＝1%）　月初の持ち方", int(s[z[0]]), "　変わった時（世界標準時）", ch)
 
 
+def rank():
+    """後から足した確かめ（判定は変えない）：4時間足の20の指標のうち、ケルトナーは見ていないデータでも上の方にいるか"""
+    import itertools
+    lo, hi, M19, M22 = MI(2015, 9), MI(2017, 8), MI(2019), MI(2022)
+    J = [2 * (28 + i) for i in range(20)]                                # 4時間足・両方の向き・勢いについていく20個
+    C = {a: Coin(a) for a in ("BTC", "ETH")}
+    old, new, nw2 = [], [], []
+    for h in range(12):
+        a, b = (C[k].table(h)[0][J, 0] for k in ("BTC", "ETH"))
+        z = b.copy()
+        z[:, :MI(2016, 8)] = 0
+        old.append(stab_(((a + z) / 2)[:, lo:hi]))
+        new.append(stab_(((a + b) / 2)[:, M19:]))
+        nw2.append(stab_(((a + b) / 2)[:, M22:]))
+    old, new, nw2 = (np.median(x, 0) for x in (old, new, nw2))
+    V, f0 = {}, {}
+    for a in KC.NEW:
+        x = np.load(os.path.join(D1, a + ".npy"))
+        H = pd.DataFrame(dict(o=x[:, 1], h=x[:, 2], l=x[:, 3], c=x[:, 4]), index=pd.to_datetime(x[:, 0], unit="s"))
+        K = Coin(a, H)
+        V[a] = np.stack([K.table(h)[0][J, 0] for h in (0, 3, 6, 9)])     # 見る時刻4通り
+        f0[a] = KC.first(KC.Coin(a)) + 24
+    ten, ten2 = [], []
+    for w in range(4):
+        q = [stab_((V[a][w] + V[b][w])[:, max(f0[a], f0[b]):]) for a, b in itertools.combinations(KC.NEW, 2)]
+        u = [stab_((V[a][w] + V[b][w])[:, max(f0[a], f0[b], M22):]) for a, b in itertools.combinations(KC.NEW, 2)]
+        ten.append(np.median(q, 0))
+        ten2.append(np.median(u, 0))
+    ten, ten2 = np.median(ten, 0), np.median(ten2, 0)
+    R = lambda v: pd.Series(-v).rank().astype(int).to_numpy()            # noqa: E731
+    D = pd.DataFrame(dict(指標=NAMES[:20], BTCとETH_2019年から=new.round(2), 順位=R(new), BTCとETH_2022年から=nw2.round(2), 見ていない2015から17年=old.round(2), 順位_2015=R(old), 見ていない10銘柄の45組=ten.round(2), 順位_10銘柄=R(ten), 十銘柄_2022年から=ten2.round(2)))
+    D["見ていない2つの順位の和"] = D.順位_2015 + D.順位_10銘柄
+    D = D.sort_values("見ていない2つの順位の和")
+    D.to_csv(os.path.join(OUT, "rank.csv"), index=False)
+    print(D.to_string(index=False))
+    print("順位の相関：2019年からと2015〜17年", r4(np.corrcoef(R(new), R(old))[0, 1]), "　2019年からと10銘柄", r4(np.corrcoef(R(new), R(ten))[0, 1]), "　2015〜17年と10銘柄", r4(np.corrcoef(R(old), R(ten))[0, 1]))
+    print("20個の真ん中", r4(np.median(new)), r4(np.median(nw2)), r4(np.median(old)), r4(np.median(ten)), r4(np.median(ten2)))
+
+
+def mix():
+    """後から足した確かめ（判定は変えない）：選ばずに、4時間足の20の指標を全部20分の1ずつ持つ"""
+    J = [2 * (28 + i) for i in range(20)]
+    C = {a: Coin(a) for a in ("BTC", "ETH")}
+    M19, M22 = MI(2019), MI(2022)
+    W, corr = [], []
+    for h in range(12):
+        V, _ = tables(C, h)
+        x, x2 = V[J, 0].mean(0), V[J, 1].mean(0)
+        P = BL.pair(h)
+        for r in range(12):
+            pk = {s: BL.picks(R, r) for s, (_, R) in P.items()}
+            b = np.r_[np.zeros(24), BL.months(pd.concat([BL.legs(DD, pk[s]) for s, (DD, _) in P.items()])) * 2]
+            m0 = max(M19, max(p[0][0] for p in pk.values()) + 24)
+            z = b[M19:M22].std() / x[M19:M22].std()
+            q = dict(元=stab(b[m0:]), 元_2022=stab(b[M22:]), だけ=stab(x[M19:]), だけ_2022=stab(x[M22:]), だけ_費用2倍=stab(x2[M19:]), 相関=np.corrcoef(b[m0:], x[m0:])[0, 1])
+            for tx, k in (("半分", .5), ("同じ", 1.0)):
+                q.update({f"足す_{tx}": stab((b + k * z * x)[m0:]), f"足す_{tx}_2022": stab((b + k * z * x)[M22:])})
+            W.append(q)
+            corr.append([np.corrcoef(b[m0:], V[j, 0, m0:])[0, 1] for j in J])
+    W = pd.DataFrame(W)
+    md = W.median()
+    print("20個を20分の1ずつ（144通りの真ん中）\n", md.round(2).to_string())
+    print("上がった通り（同じ量）", int((W.足す_同じ > W.元).sum()), int((W.足す_同じ_2022 > W.元_2022).sum()), "　20個それぞれとオススメの形の相関の真ん中", r4(np.median(corr)))
+    md.round(3).to_csv(os.path.join(OUT, "mix.csv"))
+
+
+def stab_(x):
+    s = x.std(-1, ddof=1)
+    return np.where(s > 0, x.mean(-1) / np.where(s > 0, s, 1) * 12 ** .5, 0)
+
+
 if __name__ == "__main__":
-    dict(check=check, run=run, dec=dec)[CMD]()
+    dict(check=check, run=run, rank=rank, mix=mix, dec=dec)[CMD]()
