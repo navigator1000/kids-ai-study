@@ -315,5 +315,53 @@ def run():
     print("線", "".join("○" if x else "×" for x in l))
 
 
+def dd(v):
+    e = np.r_[0, np.cumsum(v)]
+    return float((np.maximum.accumulate(e) - e).max())
+
+
+def more():
+    """後から足した確かめ（判定は変えない）：★の線に当てた時・年ごと・買いと売り（1R＝1% の時の数字）"""
+    K = {a: Coin(a) for a in ("BTC", "ETH")}
+    rng = np.random.default_rng(671)
+    out, yr = [], []
+    P = BL.pair(0)
+    b = BL.months(pd.concat([BL.legs(DD, BL.picks(R, 0)) for DD, R in P.values()])) * 2
+    V = {"オススメの形（9時と21時・1月）": (b, None)}
+    for nm, st in (("形B（9時と21時）", 12), ("形A（4時間ごと）", 4)):
+        R = sum(K[a].one(0, step=st)[0] for a in K)                      # BTC と ETH を半分ずつ、1R＝1%
+        V[nm] = (R[1], R[2])
+    z = b[M0:M1].std() / V["形B（9時と21時）"][0][M0:M1].std()
+    V["オススメ＋形B（ぶれをそろえた量）"] = (b + z * V["形B（9時と21時）"][0], None)
+    print("形B の量の倍率", r4(z))
+    L = {a: K[a].look(0) for a in K}
+    S = {a: states(*L[a][0], 20, 2.0)[L[a][1]] for a in K}
+    fk = []
+    for _ in range(2000):
+        u = rng.uniform(.05, .95)
+        fk.append(stab(sum(money(S[a], L[a][2], L[a][3], L[a][4], L[a][5], K[a].cost, K[a].sw, 60, int(u * len(S[a])))[0][1] for a in K)[M0:]))
+    for nm, (v, v2) in V.items():
+        w = v[M0:]
+        out.append(dict(形=nm, 二〇一九年から=r4(stab(w)), 二〇一九から二〇=r4(stab(v[24:48])), 二〇二一から二三=r4(stab(v[48:84])), 二〇二四から二六=r4(stab(v[84:])), 費用2倍="" if v2 is None else r4(stab(v2[M0:])), 一年=r4(12 * w.mean(), 1), 落ち込み=r4(dd(w), 1), 一番悪い月=r4(w.min(), 1), プラスの月=f"{100 * (w > 0).mean():.0f}%"))
+        yr.append(dict(形=nm, **{str(y): r4(v[12 * (y - 2017):12 * (y - 2016)].sum(), 1) for y in range(2019, 2027)}))
+    print(pd.DataFrame(out).to_string(index=False))
+    print("でたらめ2,000組の95%点（形B）", r4(np.quantile(fk, .95)), "　真ん中", r4(np.median(fk)))
+    print(pd.DataFrame(yr).to_string(index=False))
+    pd.DataFrame(out).to_csv(os.path.join(OUT, "star.csv"), index=False)
+    pd.DataFrame(yr).to_csv(os.path.join(OUT, "years.csv"), index=False)
+    # 見る時刻12通りの、時期ごとの真ん中
+    H = []
+    for h in range(12):
+        v = sum(K[a].one(h)[0] for a in K)
+        H.append([stab(v[1][24:]), stab(v[1][48:84]), stab(v[1][84:]), stab(v[2][24:]), 12 * v[1][24:].mean(), dd(v[1][24:])])
+    print("見る時刻12通りの真ん中（2019年から・21〜23年・24〜26年・費用2倍・1年・落ち込み）", np.median(H, 0).round(2), "　いちばん低い時刻", np.min(H, 0).round(2)[:4])
+    # 買いと売り
+    for a in K:
+        for tx, f in (("買い", lambda s: np.maximum(s, 0)), ("売り", lambda s: np.minimum(s, 0))):
+            R, n, on = money(f(S[a]).astype(np.int8), L[a][2], L[a][3], L[a][4], L[a][5], K[a].cost, K[a].sw, 60, 0)
+            v = R[1] * 2
+            print(a, tx, "回数", n, "2019年から", r4(stab(v[24:])), "21〜23年", r4(stab(v[48:84])), "24〜26年", r4(stab(v[84:])), "1年", r4(12 * v[24:].mean(), 1), "%")
+
+
 if __name__ == "__main__":
-    dict(check=check, run=run)[CMD]()
+    dict(check=check, run=run, more=more)[CMD]()
