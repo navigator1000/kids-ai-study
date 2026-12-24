@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """現物を買い、同じ量の無期限先物を売って、資金調達率を受け取る（第88部、2026-12-24）。計画書 research/cash_carry.md。
 
-使い方：python3 -I -W ignore project/tools/carry_lab.py <先物の csv の置き場> <現物の1時間足> <a144.npy> get|check|run
+使い方：python3 -I -W ignore project/tools/carry_lab.py <先物の csv の置き場> <現物の1時間足> <a144.npy> get|check|run|more   （more はうしろに <マーク価格の csv の置き場> <Yahoo の日足の置き場>）
 """
 import json
 import os
@@ -9,6 +9,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+import numba as nb
 import numpy as np
 import pandas as pd
 
@@ -80,31 +81,32 @@ def load(a):
     return X
 
 
-def hold(X, rate="f", mult=1.0, on=None, start=1.0):
-    """資金1から始めて、1時間ごとの資金。on：日ごとの「持つか」（朝9時に決める）。戻り値：資金の並び・証拠金の余裕がいちばん小さかった時・量を合わせ直した回数"""
-    s, p, h, r = (X[k].to_numpy() for k in ("s", "p", "h", rate))
-    n, hr = len(s), X.index.hour.to_numpy()
-    want = np.ones(n, bool) if on is None else on
+@nb.njit(cache=True)
+def _hold(s, p, h, r, hr, want, mult, start):
+    n = len(s)
     E = np.empty(n)
-    cash, q, ref, mg, low, cnt = start, 0.0, 0.0, 0.0, 9.0, 0            # cash：現物を引いた残り（先物の損益と受け取りもここへ入れる）、q：枚数、mg：先物を売った時の値段で数えた証拠金
-    ent = 0.0
+    cash, q, ref, low, cnt, ent = start, 0.0, 0.0, 9.0, 0, 0.0          # cash：現物を引いた残り（受け取りもここへ入れる）、q：枚数、ent：先物を売った値段
     for i in range(n):
         if q > 0:
             cash += r[i] * q * p[i]                                      # 受け取り（マイナスなら払う）
-            m = cash + q * (ent - h[i])                                  # その1時間の高値での証拠金
-            low = min(low, m / (q * h[i]))
+            low = min(low, (cash + q * (ent - h[i])) / (q * h[i]))       # その1時間の高値での証拠金の余裕
         eq = cash + q * s[i] + q * (ent - p[i])
         if hr[i] == 0:                                                   # 朝9時
-            t = want[i]
-            if q > 0 and not t:
+            if q > 0 and not want[i]:
                 eq -= mult * q * (s[i] * SPOT + p[i] * PERP)
                 cash, q = eq, 0.0
-            elif t and (q == 0 or abs(s[i] / ref - 1) >= MOVE):
+            elif want[i] and (q == 0 or abs(s[i] / ref - 1) >= MOVE):
                 w = LEG * eq / s[i]
                 eq -= mult * abs(w - q) * (s[i] * SPOT + p[i] * PERP)
                 cash, q, ent, ref, cnt = eq - w * s[i], w, p[i], s[i], cnt + 1
         E[i] = eq
     return E, low, cnt
+
+
+def hold(X, rate="f", mult=1.0, on=None, start=1.0):
+    """資金1から始めて、1時間ごとの資金。on：日ごとの「持つか」（朝9時に決める）。戻り値：資金の並び・証拠金の余裕がいちばん小さかった時・量を合わせ直した回数"""
+    s, p, h, r = (X[k].to_numpy(float) for k in ("s", "p", "h", rate))
+    return _hold(s, p, h, r, X.index.hour.to_numpy().astype(np.int64), np.ones(len(s), np.bool_) if on is None else on, float(mult), float(start))
 
 
 def monthly(X, E):
@@ -117,11 +119,10 @@ def monthly(X, E):
 def rest(X, days, up, dn=0.0, rate="f"):
     """直近 days 日の平均（年率）が up を超えたら始め、dn を割ったらやめる"""
     y = X[rate].rolling(24 * days).sum().to_numpy() * 365 / days
-    on, o = np.zeros(len(y), bool), False
-    for i in range(len(y)):
-        if X.index.hour[i] == 0:
-            o = (y[i] > up) if not o else not (y[i] < dn)
-        on[i] = o
+    h, on, o = X.index.hour.to_numpy(), np.zeros(len(y), bool), False
+    for i in np.flatnonzero(h == 0).tolist():
+        o = bool(y[i] > up) if not o else not (y[i] < dn)
+        on[i:i + 24] = o
     return on
 
 
@@ -204,5 +205,44 @@ def run():
     print("オススメの形との相関", r4(c), "　1位と同じ窓：オススメの形だけ", r4(np.median([stab(q[41:]) for q in A])), "→ 97.5万円の半分ずつ", r4(np.median([stab(q[41:] / 2 + v.to_numpy()[41:] / 2) for q in A])), "　同じぶれで", r4(np.median([stab(u(q)[41:] + u(v.to_numpy())[41:]) for q in A])))
 
 
+def yahoo(f, tz="Europe/London"):
+    j = json.load(open(f))["chart"]["result"][0]
+    c = pd.Series(j["indicators"]["quote"][0]["close"], index=pd.to_datetime(j["timestamp"], unit="s", utc=True).tz_convert(tz).tz_localize(None).normalize()).dropna()
+    return c[~c.index.duplicated()]
+
+
+def more():
+    """後から足した確かめ（判定は変えない）：強制決済に使われるマーク価格・円で見た時・米国の短期金利との比べ"""
+    mk, yd = sys.argv[5:7]
+    D, lo = {a: load(a) for a in COINS}, {}
+    for a in COINS:
+        K = []
+        for f in sorted(os.listdir(mk)):
+            if f.startswith(a + "USDT_m_"):
+                x = pd.read_csv(os.path.join(mk, f), header=None, usecols=range(5), low_memory=False)
+                K.append(x[pd.to_numeric(x[0], errors="coerce").notna()].astype(float))
+        K = pd.concat(K)
+        K.index = pd.to_datetime(K[0], unit="ms") + pd.Timedelta(hours=1)
+        K = K[~K.index.duplicated()].reindex(D[a].index)
+        X = D[a].assign(h=np.maximum(K[2].fillna(0), K[4].fillna(D[a].p)))
+        E, low, _ = hold(X)
+        lo[a] = low
+        w = (D[a].h / X.h - 1).sort_values(ascending=False).head(3)
+        print(a, "マーク価格の抜け", int(K[2].isna().sum()), "時間　証拠金の余裕がいちばん小さい時", r4(100 * low, 1), "%　先物の高値がマーク価格の高値より高かった所", {str(i): f"{100 * v:.0f}%" for i, v in w.items()})
+        # 朝9時だけ見て直す時、倍率を変えると
+    v = both(D)
+    fx = yahoo(os.path.join(yd, "USDJPYX.json"))
+    m = fx.groupby(fx.index.to_period("M")).last()
+    g = (m / m.shift(1))["2020-01":"2026-11"]
+    y = 100 * ((1 + v / 100) * g.to_numpy() - 1)
+    ir = yahoo(os.path.join(yd, "IRX.json"), "America/New_York")
+    ir = ir.groupby(ir.index.to_period("M")).mean()["2020-01":"2026-11"]
+    R = pd.DataFrame([dict(見方=n, **dict(zip(("一位の窓", "二〇二〇年から", "二一から二三年", "二四から二六年"), five(x))), 一位の窓の一年=12 * x[W1].mean(), 直近12か月=x[-12:].sum(), いちばん悪い月=x.min(), 落ち込み=(x.cumsum().cummax() - x.cumsum()).max())
+                      for n, x in (("ドルで見た時（本命）", v), ("円で見た時（資金はドルのまま）", y), ("円で見た、ドルを持つだけ", 100 * (g - 1)), ("米国の短期金利を引いた残り（ドル）", v - ir.to_numpy() / 12))])
+    R.round(3).to_csv(os.path.join(OUT, "yen.csv"), index=False)
+    print(R.round(2).to_string())
+    print("米国の3か月物の金利の平均：1位と同じ窓", r4(ir[W1].mean()), "%　直近12か月", r4(ir[-12:].mean()), "%")
+
+
 if __name__ == "__main__":
-    dict(get=get, check=check, run=run)[CMD]()
+    dict(get=get, check=check, run=run, more=more)[CMD]()
