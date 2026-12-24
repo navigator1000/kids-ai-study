@@ -27,6 +27,12 @@
   research/next_year/dash_outyear.json   1年回した時の幅（next_year/outlook.csv）と年末年始（year_end/winters.csv・main.csv）
   research/rank/dash_tried.json          ×だった8つの手法（それぞれの lines.csv・gate.csv）
   research/gold_breakout/dash_goldbreak.json オススメの形の決まりを金に当てた結果と年ごとの損益（gold_breakout/lines.csv・years.csv）
+  research/other_coins/dash_expect.json  オススメの形の見込みを、見ていない10銘柄の成績と合わせて下げた値（other_coins/main.csv・more.csv・alone.csv と start_time/grid.csv・old_breakout/dash_oldcheck.json）。dash_plan.json の見込みもこの値
+  research/mix_size/dash_fixyen.json・dash_fixlots.json  仲値の後の売りの年ごとの損益（2010〜2026年）と、オススメの形に何ロット足すか（mix_size/each_year.csv・lots.csv、after_fix/old_lines.csv・old_years.csv）
+  research/when_to_stop/dash_stopline.json  やめる線と始め直し（when_to_stop/lines.csv・restart.csv）
+  research/rank/dash_keepway.json        オススメの形のやり方を変えた時の成績（entry_way/・both_break/・strong_coin/・stack/ の main.csv・ways144.csv・ten.csv）
+  research/slip/dash_fillgap.json        約定のずれの実測（slip/main.csv・slip.csv・worst.csv）
+  research/index_fall/dash_fallold.json  株価指数の急落買いを、見つけた年代と見ていない年代に分けた成績（index_fall/old/both.csv と trades.csv）
 """
 import json
 import os
@@ -52,6 +58,33 @@ def save(rows, *p):
     print("/".join(p), len(rows), os.path.getsize(os.path.join(RES, *p)))
 
 
+def expect():
+    """見込みの直し方（第62部）：BTC と ETH の値と、見ていない10銘柄から2つ選んだ45組の値の、真ん中"""
+    M, W = rd("other_coins", "main.csv").iloc[0], rd("other_coins", "more.csv").set_index("比べ方").loc["費用の後（片方は BTC、もう片方は ETH と同じ費用）"]
+    assert M.iloc[-1] == "○○×" and M["取引"] == 7808, "合否が変わったなら、カードの言葉を書き直す"
+    O = {r["key"]: r for r in json.load(open(os.path.join(RES, "old_breakout", "dash_oldcheck.json"), encoding="utf-8"))["rows"]}["2021年から"]
+    G = rd("start_time", "grid.csv")
+    H = json.load(open(os.path.join(RES, "start_time", "dash_outlook.json"), encoding="utf-8"))
+    H = {r["key"]: r for r in (H["rows"] if isinstance(H, dict) else H)}["RB2-BE-1"]
+    now = {"2019年から": (r2(H["安定度_見込み"]), 2 * G["年"].median()), "2021年から": (O["安定度"], O["一年"])}
+    no = {k: None for k in ("期間", "BTCとETH", "十銘柄", "間", "低", "高", "年_低", "年_高", "回数", "一回", "t値", "最近の一回", "一緒", "一緒の回数", "だけ", "だけの回数")}
+    rows, mid = [], {}
+    for k, (v, y) in now.items():
+        t = float(W["45組の真ん中_" + k])
+        mid[k] = ((v + t) / 2, (v + t) / 2 / v * y)
+        rows.append({**no, "key": k, "期間": k, "BTCとETH": v, "十銘柄": r2(t), "間": r2(mid[k][0])})
+    a, b = mid["2021年から"], mid["2019年から"]
+    A = rd("other_coins", "alone.csv")
+    A = A[A["年"] == "2019〜2026"].set_index("回")
+    x, y = A.loc["BTC か ETH も入った回"], A.loc["BTC も ETH も入らなかった回"]
+    assert x["回数"] + y["回数"] == M["取引"]
+    s = {**no, "key": "まとめ", "低": r2(a[0], 1), "高": r2(b[0], 1), "年_低": r2(a[1], 1), "年_高": r2(b[1], 1), "回数": int(M["取引"]), "一回": r2(M["費用の前の1回R"]), "t値": r2(M["t"], 1), "最近の一回": r2(M["二〇二四年からの1回R"])}
+    s.update({"一緒": r2(x["費用の前R"]), "一緒の回数": int(x["回数"]), "だけ": r2(y["費用の前R"]), "だけの回数": int(y["回数"])})
+    rows.insert(0, s)
+    save(rows, "other_coins", "dash_expect.json")
+    return rows
+
+
 def plan():
     R = rd("risk_size", "result.csv")
     R = R[(R["費用"] == "仕様どおり") & (R["形"] == "RB2-BE-1")].set_index("一R")
@@ -61,6 +94,7 @@ def plan():
     T = T[T["形"] == "RB2-BE-1"]
     G = rd("start_time", "grid.csv")
     I = rd("reb_combo", "intraday.csv").set_index("時刻")     # 1R＝1%、もうけを足さずに1分ごとに数えた値
+    X = {r["key"]: r for r in expect()}["まとめ"]            # 1R＝1% の時の、下げた見込み
     yc = "年"
     assert len(G) == 144 and T["時刻"].nunique() == 12
     rows = []
@@ -68,7 +102,8 @@ def plan():
         t = T[T["一R"] == k]
         cap, lo, hi, dd = C[k] / 1e4, t["一年の増え方_複利"].median(), G[yc].median() * x, t["いちばん大きい落ち込み"].median()
         n = t["目安"].value_counts()
-        rows.append({"key": k, "一R": k, "要る資金": r2(cap, 1), "年_低": r2(lo, 1), "年_高": r2(hi, 1), "円_低": r2(cap * lo / 100, 1), "円_高": r2(cap * hi / 100, 1),
+        a, b = X["年_低"] * x / 2, X["年_高"] * x / 2
+        rows.append({"key": k, "一R": k, "要る資金": r2(cap, 1), "年_低": r2(a, 1), "年_高": r2(b, 1), "円_低": r2(cap * a / 100, 1), "円_高": r2(cap * b / 100, 1), "前の年_低": r2(lo, 1), "前の年_高": r2(hi, 1),
                      "落ち込み": r2(dd, 1), "円_落ち込み": r2(cap * dd / 100, 1), "丸": int(n.get("○", 0)), "三角": int(n.get("△", 0)), "ばつ": int(n.get("×", 0)),
                      "いちばん悪い回": r2(R.at[k, "いちばん悪い回"], 1), "円_悪い回": r2(cap * R.at[k, "いちばん悪い回"] / 100, 1)})
         if k == "1%":
@@ -406,6 +441,83 @@ def fixsell():
     save(rows, "after_fix", "dash_fixdates.json")
 
 
+def fixmore():
+    """仲値の後の売りの、17年の年ごとの損益と、オススメの形に何ロット足すか（第32・46部）"""
+    Y, L, O, C = rd("mix_size", "each_year.csv"), rd("mix_size", "lots.csv"), rd("after_fix", "old_years.csv").set_index("組"), rd("mix_size", "fee.csv")
+    assert list(rd("after_fix", "old_lines.csv")["判定"]) == ["○", "×", "○", "×"] and len(Y) == 17
+    o, z = O.loc["2010〜2016年の全部"], [O.loc[f"{y}年", "費用の前pips"] for y in range(2010, 2017)]
+    no = {k: None for k in ("年", "円", "注", "回数", "前", "t値", "今の値段なら", "勝った年", "年の数", "続いた負け")}
+    y = Y["点一ロットの円"]
+    lose = int((Y[Y["年"].between(2012, 2016)]["点一ロットの円"] < 0).sum())
+    assert all(v > 0 for v in z) and lose == 4, "2012〜2016年の負けの数が変わったなら、カードの言葉を書き直す"
+    rows = [{**no, "key": "まとめ", "回数": int(o["回数"]), "前": r2(o["費用の前pips"], 2), "t値": r2(o["費用の前t値"], 1), "今の値段なら": r2(o["費用の前_今の値段なら何pips"], 1), "勝った年": int((y > 0).sum()), "年の数": len(Y), "続いた負け": lose}]
+    rows += [{**no, "key": str(int(r["年"])), "年": f"{int(r['年'])}年", "円": r2(r["点一ロットの円"] / 1e4, 1), "注": "見ていない年" if r["年"] < 2017 else "11月まで" if r["年"] == 2026 else "", "回数": int(r["回数"])} for r in Y.to_dict("records")]
+    save(rows, "mix_size", "dash_fixyen.json")
+    rows = []
+    for r in L.to_dict("records"):
+        if r["ロット"] in (0, .1, .2, .3, .4, .5):
+            rows.append({"key": f"{r['ロット']:.1f}", "量": "足さない" if r["ロット"] == 0 else f"{r['ロット']:.1f}ロット", "真ん中": r2(r["真ん中の円"] / 1e4, 1), "マイナス": r2(r["マイナスで終わる見込み"], 0), "落ち込み": r2(r["落ち込みの真ん中パーセント"] + 1e-9, 1), "損切り": int(r["損切りで減る円"]) or None, "線": r["線"] if isinstance(r["線"], str) else ""})
+    assert [r["key"] for r in rows if r["線"] == "○○○"] == ["0.1", "0.2", "0.3"], "合う量が変わったなら、カードの言葉を書き直す"
+    c = C[C["ロット"] == .3].set_index("往復の費用")
+    rows[3].update({"往復2pipsの真ん中": r2(c.loc[2.0, "真ん中の円"] / 1e4, 1)})
+    save([{**{"往復2pipsの真ん中": None}, **r} for r in rows], "mix_size", "dash_fixlots.json")
+
+
+def stopline():
+    """やめる線（第48部）と、始め直し（第51部）"""
+    L, R = rd("when_to_stop", "lines.csv"), rd("when_to_stop", "restart.csv")
+    L = L[L["選んだ"] == "◎"].set_index("持ち方")
+    assert (L["線の種類"] == "1. 落ち込み").all() and len(L) == 3, "線の種類が変わったなら、カードの言葉を書き直す"
+    nm = {"オススメの形だけ（1R＝1%）": ("だけ", "オススメの形だけ", "1R＝1%"), "仲値の後の売りだけ（0.1ロット）": ("仲値", "仲値の後の売りだけ", "0.1ロット"), "両方（1R＝1%と0.3ロット）": ("両方", "両方", "1R＝1%と0.3ロット")}
+    rows = []
+    for k, (key, a, b) in nm.items():
+        l, r = L.loc[k], R[R["持ち方"] == k].set_index("決まり")
+        r0, r4 = r.loc["0. 止めない"], r.loc["4. 線の半分だけ戻ったら再開"]
+        assert r4["四つの平均"] == r["四つの平均"].max(), "いちばん良い始め直しが変わったなら、カードの言葉を書き直す"
+        rows.append({"key": key, "持ち方": a, "量": b, "線": r2(l["線パーセント"], 1), "線の円": int(l["線の円"]), "戻す円": int(l["線の円"] / 2), "まちがい": r2(l["間違ってやめる_3年"], 0), "気づける": r2(l["気づける_3年"], 0),
+                     "残る割合": r2(r4["Aで残る割合"], 0), "止めない時の負け": r2(r0["D. はじめから効いていない"] / 1e4, 0), "止めた時の負け": r2(r4["D. はじめから効いていない"] / 1e4, 0)})
+    save(rows, "when_to_stop", "dash_stopline.json")
+
+
+def keepway():
+    """オススメの形のやり方を変えた時（第63・70・76・80部）。どれも144通りの真ん中、1R＝1%"""
+    E, T, B, W, K = rd("entry_way", "main.csv").set_index("入り方"), rd("entry_way", "ten.csv").set_index("入り方"), rd("both_break", "main.csv").set_index("形"), rd("strong_coin", "ways144.csv").median(numeric_only=True), rd("stack", "main.csv").set_index("形")
+    v, y = E.loc["元", "真ん中"], E.loc["元", "一年"]
+    assert abs(W["元"] - v) < .006 and abs(B.loc["元の形", "真ん中"] - v) < .006 and abs(K.loc["元", "安定度"] - v) < .006      # 4つの検証の「元の形」が同じもの
+    a, b = E.loc["戻り0"], E.loc["終値1時間"]
+    L = [("戻り", "抜けた後、線まで戻るのを待って買う", a["真ん中"], a["一年"], "戻らずに走った回が、もうけの元だった"),
+         ("終値", "1時間足が線の上で終わってから買う", b["真ん中"], b["一年"], f"だましは減るが、もうけも減る。見ていない10銘柄では{T.loc['元', '安定度']:.2f}から{T.loc['終値1時間', '安定度']:.2f}に落ちた"),
+         ("片方", "片方しか買えていなければ、12時間後に閉じる", B.loc["12時間後に降りる", "真ん中"], B.loc["12時間後に降りる", "一年パーセント"], "もう片方が後から追いつく日を逃す"),
+         ("強い", "BTC と ETH の、最近強い方だけに注文を出す", W["強い"], W["強い_年"], "弱い方の回でも、同じくらい勝てていた"),
+         ("重なり", "前の回が2つとも残っていたら休む", K.loc["S1 重なったら休む", "安定度"], K.loc["S1 重なったら休む", "年"], "落ち込みは少し減るが、もうけも同じだけ減る"),
+         ("半分", "1日の値幅1つ分で、半分だけ先に利確する", K.loc["P1 1.0倍で半分利確", "安定度"], K.loc["P1 1.0倍で半分利確", "年"], "大きく伸びる回を、自分で小さくしてしまう")]
+    rows = [{"key": "元", "やり方": "今のまま", "安定度": r2(v), "年": r2(y, 1), "分かったこと": "届いたら逆指値で買い、2つとも24時間持つ"}] + [{"key": k, "やり方": n, "安定度": r2(x), "年": r2(z, 1), "分かったこと": t} for k, n, x, z, t in L]
+    assert all(r["年"] < rows[0]["年"] for r in rows[1:])
+    save(rows, "rank", "dash_keepway.json")
+
+
+def fillgap():
+    """約定のずれの実測（第69部）"""
+    M, P, Z = rd("slip", "main.csv").set_index("入る値段"), rd("slip", "slip.csv"), rd("slip", "worst.csv")
+    P = P[P["秒"] == 1].set_index("銘柄")
+    a, b, c = (M.loc[k] for k in ("線ちょうど", "1秒後", "60秒後"))
+    rows = [{"key": "まとめ", "回数": int(P.at["両方", "回数"]), "BTC": r2(P.at["BTC", "平均"], 3), "ETH": r2(P.at["ETH", "平均"], 3), "最悪": r2(Z["s1"].max(), 2), "元の安定度": r2(a["二〇一九年から"]), "一秒後": r2(b["二〇一九年から"]), "一分後": r2(c["二〇一九年から"]), "年の円": int(round((a["一年"] - b["一年"]) * 9750, -2))}]
+    assert rows[0]["回数"] == 1842
+    save(rows, "slip", "dash_fillgap.json")
+
+
+def fallold():
+    """株価指数の急落買いを、見つけた年代（2017〜26年）と見ていない年代（2012〜16年）に分けて見る（第47部）"""
+    B = rd("index_fall", "old", "both.csv").set_index(["物", "いつ"])
+    rows = []
+    for k, n, px in (("SP", "S&P500", 12e4), ("NAS", "ナスダック100", 45e4), ("JP", "日経225", None)):
+        a, b, c = B.loc[(n, "2017〜26年")], B.loc[(n, "2013〜16年")], B.loc[(n, "合わせて")]
+        yen = None if px is None else int(round(c["回数"] * c["一回パーセント"] / 100 * px / (179 / 12), -2))      # 2012年1月〜2026年11月の179か月で割る。0.1ロットの大きさは index_fall2.md
+        rows.append({"key": k, "指数": n, "判定": "×" if k == "JP" else "△", "後の回数": int(a["回数"]), "後の一回": r2(a["一回パーセント"]), "前の回数": int(b["回数"]), "前の一回": r2(b["一回パーセント"]), "合わせて": r2(c["一回パーセント"]), "一年の円": yen, "前の最悪": r2(b["一番の負けパーセント"], 1)})
+    assert rows[0]["前の一回"] > 0 and rows[1]["前の一回"] > 0 and rows[2]["前の一回"] < 0
+    save(rows, "index_fall", "dash_fallold.json")
+
+
 def outyear():
     O, W, M = rd("next_year", "outlook.csv"), rd("year_end", "winters.csv"), rd("year_end", "main.csv")
     O = O[O["もとにした期間"] == "2021年から"]
@@ -440,6 +552,12 @@ def tried():
 
 
 if __name__ == "__main__":
+    unseen()
+    fixmore()
+    stopline()
+    keepway()
+    fillgap()
+    fallold()
     fixsell()
     outyear()
     tried()
@@ -453,4 +571,3 @@ if __name__ == "__main__":
     wild()
     fall()
     index()
-    unseen()
