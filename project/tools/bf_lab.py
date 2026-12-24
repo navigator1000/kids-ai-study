@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ランキング1位を超えられるか：通った形を、同じぶれの重さで一緒に回す（第82部、2026-12-24）。計画書 research/beat_first.md。
 
-使い方：python3 -I -W ignore project/tools/bf_lab.py <日足> <指数> <a144.npy> <ドル円の1時間足> <ドル円の1分足> <指数の時間足> <2010〜2016年の1分足> <12銘柄の1時間足> <cache_bw> check|run
+使い方：python3 -I -W ignore project/tools/bf_lab.py <日足> <指数> <a144.npy> <ドル円の1時間足> <ドル円の1分足> <指数の時間足> <2010〜2016年の1分足> <12銘柄の1時間足> <cache_bw> check|run|more   （more は環境変数 CBH にコインベースの1時間足の場所）
 """
 import datetime as dt
 import itertools
@@ -333,5 +333,96 @@ def run():
     print("年ごと（%、a だけ（1R＝1%）と同じぶれにした時）\n", Y.T.to_string())
 
 
+def dec_d():
+    """形 d の2026年12月（コインベースの1時間足、9時と21時）。1R＝0.5%の%"""
+    out = {}
+    for a in BL.COINS:
+        x = np.load(os.path.join(CB, a + ".npy"))
+        x = x[np.argsort(x[:, 0])]
+        ix = pd.date_range("2026-01-01", pd.Timestamp(x[-1, 0], unit="s"), freq="h")
+        q = pd.DataFrame(x[:, 1:5], index=pd.to_datetime(x[:, 0], unit="s"), columns=["l", "h", "o", "c"])      # 列は 安値・高値・始値・終値
+        q = q[~q.index.duplicated()]
+        K = KC.Coin.__new__(KC.Coin)
+        c = q.c.reindex(ix).ffill()
+        K.ix, K.c, K.a = ix, c.to_numpy(), a
+        K.o, K.h, K.l = (q[k].reindex(ix).fillna(c.shift()).fillna(c).to_numpy() for k in "ohl")
+        K.cost, K.sw = (.000535, .2549) if a == "BTC" else (.001714, .3549)
+        K.t = ix.as_unit("s").asi8 // 3600
+        (H, Lo, C), b, p, A, m, d = K.look(0)
+        t = np.arange(K.t[0] + (0 - K.t[0]) % 12, K.t[-1] + 1, 12)
+        t = t[len(t) - len(p):]
+        w = pd.to_datetime(t * 3600, unit="s")
+        mm = np.where(w >= "2026-12-01", 0, np.where(w >= "2026-11-01", 1, -1))      # 0：12月、1：11月（前の数字との照らし合わせ用）
+        s_ = KC.states(H, Lo, C, 20, 2.0)[b]
+        R, n, on = KC.money(s_, p, A, np.where(w >= "2026-03-01", np.where(mm < 0, 2, mm), -1).astype(np.int64), d, K.cost, K.sw, 60, 0)
+        out[a] = (R[1][0], R[1][1], str(w[-1]))
+    return out
+
+
+def more():
+    """後から足した確かめ（判定は変えない）：割り引きの間の値、97.5万円の1年、2026年12月"""
+    G = ready()
+    with mp.get_context("fork").Pool(4) as p:
+        Q = p.map(one, range(12), 1)
+    kp = [x for q in Q for x in q[1]]
+    cut = G["cut"]
+    # 1. もうけの割り引きを変えた時の安定度（4つ一緒、重さはそのまま）
+    rows = []
+    c1, D = G["c"][0], G["c"][2]
+    b1 = G["b"][0]
+    Sb, Sc = trail(b1, 84), trail(c1)
+    for nm, f in (("割り引かない", lambda q: 1.0), ("間の値（見つけた成績と、見ていない成績の真ん中）", lambda q: (1 + cut[q]) / 2), ("見ていない成績まで（判定の線4）", lambda q: cut[q]), ("もうけを半分", lambda q: .5), ("もうけをゼロ（費用だけは残る形ではなく、平均0）", lambda q: 0.0)):
+        rows.append((nm, f))
+    T = []
+    for h, r, v, a, d in kp:
+        S = dict(a=SA[h, r], b=Sb, c=Sc, d=trail(d, 0, int(np.flatnonzero(d)[0])))
+        X = dict(a=a, b=b1[84:], c=c1, d=d)
+        for nm, f in rows:
+            k = {q: -(1 - f(q)) * X[q][M0:].mean() for q in KEYS}
+            for w in ("abcd", "abc", "ab", "a"):
+                T.append(dict(割り引き=nm, 組=w, **dict(zip(NM_[:4], five(blend(X, S, w, k))[:4]))))
+    T = pd.DataFrame(T).groupby(["割り引き", "組"], sort=False).median().round(2)
+    T.to_csv(os.path.join(OUT, "discount.csv"))
+    print(T.to_string())
+    # 2. 97.5万円の1年：2021年1月〜2026年11月から、続いた3か月を4つ引く（第30部と同じ作り方）
+    rng = np.random.default_rng(820)
+    N = 40000
+    i, s = rng.integers(0, 144, N), rng.integers(48, 117, (N, 4))
+    m = np.concatenate([np.stack([s[:, j] + q for q in range(3)], 1) for j in range(4)], 1)
+    A, Dd = np.array([2 * x[3] for x in kp]), np.array([2 * x[4] for x in kp])
+    u = .1 * float(L.full_hourly("GSPC").c.iloc[-1]) * L.YEN / CAP * 100
+    cc, bb = 2 * D.months(D.a, D.b, np.ones(len(D.a))) * u, b1[84:] / CAP * 100
+    R = []
+    for lab, f in (("数えたまま", lambda q: 1.0), ("間の値", lambda q: (1 + cut[q]) / 2), ("見ていない成績まで", lambda q: cut[q])):
+        low = lambda x, q: x - (1 - f(q)) * x[..., 48:].mean(-1, keepdims=True)      # noqa: E731
+        a_, d_, b_, c_ = low(A, "a"), low(Dd, "d"), low(bb, "b"), low(cc, "c")
+        for nm, y in (("a だけ（1R＝1%）", a_[i[:, None], m]), ("a＋b 0.1ロット", a_[i[:, None], m] + b_[m]), ("a＋b 0.3ロット", a_[i[:, None], m] + 3 * b_[m]), ("a＋b 0.3＋c 0.1ロット", a_[i[:, None], m] + 3 * b_[m] + c_[m]), ("a＋b 0.3＋c 0.3ロット", a_[i[:, None], m] + 3 * b_[m] + 3 * c_[m]),
+                      ("a＋b 0.3＋c 0.3＋d（1R＝1%）", a_[i[:, None], m] + 3 * b_[m] + 3 * c_[m] + d_[i[:, None], m]), ("b 0.3＋c 0.3ロット（暗号なし）", 3 * b_[m] + 3 * c_[m])):
+            z, q = y.sum(1), np.cumsum(np.c_[np.zeros(N), y], 1)
+            dd = (np.maximum.accumulate(q, 1) - q).max(1)
+            R.append(dict(もうけ=lab, 回し方=nm, 一年の真ん中の円=round(np.median(z) * CAP / 100, -2), 悪い方から5パーセントの円=round(np.quantile(z, .05) * CAP / 100, -2), マイナスで終わる=r4(100 * (z < 0).mean(), 1), 落ち込みの真ん中=r4(np.median(dd), 1), 落ち込み10パーセント超え=r4(100 * (dd > 10).mean(), 1)))
+    R = pd.DataFrame(R)
+    R.to_csv(os.path.join(OUT, "year.csv"), index=False)
+    print(R.to_string(index=False))
+    # 3. 決まりを固めた後の2026年12月
+    e = dec_d()
+    K = {a: KC.Coin(a).one(0)[0][1][118] for a in BL.COINS}
+    print("形 d：コインベースで数えた2026年11月", {a: r4(v[1], 3) for a, v in e.items()}, "　バイナンス", {a: r4(v, 3) for a, v in K.items()}, "（1R＝0.5%の%、始まりの建て玉の扱いだけ違う）")
+    print("形 d の2026年12月（1R＝1%、半分ずつの合計、円）", round(sum(v[0] for v in e.values()) * CAP / 100), "　最後に見た時刻", {a: v[2] for a, v in e.items()}, "　銘柄ごと（%）", {a: r4(v[0], 3) for a, v in e.items()})
+
+
+CB = os.environ.get("CBH", "")
+SA = {}
+
+
+def fill_sa(h):
+    P = BL.pair(h)
+    return {(h, r): rb(P, r)[2] for r in range(12)}
+
+
 if __name__ == "__main__":
-    dict(check=check, run=run)[CMD]()
+    if CMD == "more":
+        with mp.get_context("fork").Pool(4) as _p:
+            for _q in _p.map(fill_sa, range(12), 1):
+                SA.update(_q)
+    dict(check=check, run=run, more=more)[CMD]()
