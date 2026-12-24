@@ -5,6 +5,7 @@
   python3 -I -W ignore project/tools/gt_lab.py <1時間足の置き場> check [<yahoo.json>]   道具の確かめ（成績は出さない）
   python3 -I -W ignore project/tools/gt_lab.py <1時間足の置き場> gate                    段階1（関門）
   python3 -I -W ignore project/tools/gt_lab.py <1時間足の置き場> check2 <1分足の置き場>      段階2の確かめ（成績は出さない）
+  python3 -I -W ignore project/tools/gt_lab.py <1時間足の置き場> late <1分足の置き場>        後から足した確かめ：9時55分と10時の差
   python3 -I -W ignore project/tools/gt_lab.py <1時間足の置き場> run <1分足の置き場> <a144.npy>   段階2
 """
 import datetime as dt
@@ -263,5 +264,19 @@ def run():
             print(f"オススメの形（1R＝1%）に、ドル円を資金の{k}倍の量で足すと：{base:.3f} → {np.median([sd(a + k * x, 0) for a in A]):.3f}、月の相関 {np.median([np.corrcoef(a, x)[0, 1] for a in A]):.2f}、1年 {12 * k * x.mean():+.2f}%")
 
 
+def late():
+    """後から足した確かめ（判定は変えない）：関門を10時で見たせいで、9時55分の山を見落としていないか。1分足のある日だけで、9時からの平均の道と、9時55分と10時の差を出す"""
+    H, T, P, p8 = two()
+    pip = 100 * (P - P[:, [0]])
+    se = lambda x: x.std(ddof=1) / np.sqrt(len(x))      # noqa: E731
+    print("1分足のあるゴトー日", len(T), "日（", T.d.min(), "〜", T.d.max(), "）　10時の値段が1時間足と同じ日", sum(abs(H[eh(d, 1)] - P[i, 60]) < 1e-9 for i, d in enumerate(T.d)))
+    W = [dict(時刻=f"{9 + k // 60}時{k % 60:02d}分", 九時からの平均pips=r4(np.nanmean(pip[:, k])), 誤差=r4(se(pip[np.isfinite(pip[:, k]), k]))) for k in (5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 53, 54, 55, 56, 57, 58, 59, 60, 65, 75, 90, 120, 180)]
+    pd.DataFrame(W).to_csv(os.path.join(OUT, "late.csv"), index=False)
+    print(pd.DataFrame(W).T.to_string(header=False))
+    d = pip[:, 55] - pip[:, 60]
+    A = table(H)[lambda t: t.g].pip
+    print(f"9時55分は10時より {d.mean():+.2f}pips 高い（誤差 {se(d):.2f}）。2017年からの9時→10時の平均 {A.mean():+.2f}pips に足すと、9時→9時55分の見込みは {A.mean() + d.mean():+.2f}pips（費用は{COST}pips）")
+
+
 if __name__ == "__main__":
-    dict(check=check, gate=gate, check2=check2, run=run)[sys.argv[2]]()
+    dict(check=check, gate=gate, check2=check2, run=run, late=late)[sys.argv[2]]()
