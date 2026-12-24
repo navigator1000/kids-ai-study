@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """4つ一緒の守り（第96部、2026-12-24）。計画書 research/four_guard.md。
 
-使い方：python3 -I -u -W ignore project/tools/gu_lab.py check|run <qu_lab.py と同じ引数>
+使い方：python3 -I -u -W ignore project/tools/gu_lab.py check|run|real <qu_lab.py と同じ引数>
 """
 import multiprocessing as mp
 import os
@@ -195,5 +195,42 @@ def run():
         print("○" if q[1] else "×", q[0], "：", q[2])
 
 
+def real():
+    """後から足した確かめ（判定は変えない）：本当の並びに線を当てる・ユーロドルの年ごと"""
+    A, ca, V, cost, cut, D = data()
+    L = pd.read_csv(os.path.join(OUT, "stops.csv")).set_index(["a_の口座", "線"]).円
+    mth = lambda j, y0: str(pd.Period(f"{y0}-01", "M") + int(j))         # noqa: E731
+    R = []
+    for ac in A:
+        T = A[ac][:, 24:] + sum(V[k][24:119] for k in "bce")
+        for nm, v in (("全体", T), (JA["a"], A[ac][:, 24:])):
+            f = fall(v)
+            x = L[ac, nm]
+            on = (f >= x - 1e-9).any(1)
+            R.append(dict(線=f"{nm}（a は{ac}）", 期間="2019-01〜2026-11", 額=x, 途中で触れた割合=r4(100 * on.mean(), 0), いちばん深い落ち込みの真ん中=round(np.median(f.max(1)), -2)))
+    for k in "bce":
+        y0 = 2019
+        v = V[k][24:119][None]
+        x, f = L["Vantage", JA[k]], fall(v)[0]
+        R.append(dict(線=JA[k], 期間="2019-01〜2026-11", 額=x, 途中で触れた割合=int((f >= x).any()) * 100, いちばん深い落ち込みの真ん中=round(f.max(), -2)))
+    m = lambda s: np.bincount((s.index.year - 2010) * 12 + s.index.month - 1, s.fillna(0), 204)[:203][None]      # noqa: E731
+    for k in "be":
+        f, x = fall(m(D[k]))[0], L["Vantage", JA[k]]
+        R.append(dict(線=JA[k], 期間="2010-01〜2026-11", 額=x, 途中で触れた割合=int((f >= x).any()) * 100, いちばん深い落ち込みの真ん中=round(f.max(), -2), 触れた月=mth(np.argmax(f >= x), 2010) if (f >= x).any() else ""))
+    R = pd.DataFrame(R)
+    R.to_csv(os.path.join(OUT, "real_path.csv"), index=False)
+    print(R.fillna("").to_string(index=False))
+    f = fall(m(D.e))[0]
+    print("ユーロドルの朝の売りの下がり（1万通貨、円、2010年から）：深い月", {mth(j, 2010): int(round(f[j], -2)) for j in np.argsort(-f)[:12]}, "　いま", mth(202, 2010), int(round(f[-1], -2)), "　直前24か月の合計", int(round(m(D.e)[0][-24:].sum(), -2)))
+    z, c = pd.Series(Q._G["z"], EU.DAYS).dropna() * 1e4, pd.Series(Q._G["c"], EU.DAYS)
+    Y = z.groupby(z.index.year).agg(回数="size", 平均bp="mean", ぶれ="std")
+    Y["t"] = Y.平均bp / Y.ぶれ * Y.回数 ** .5
+    Y["一万通貨の円"] = (D.e.groupby(D.index.year).sum()).round(-2)
+    Y.round(2).to_csv(os.path.join(OUT, "euro_years.csv"))
+    print(Y.round(2).to_string())
+    for nm, q in (("2007〜2016年11月", z[:"2016-11"]), ("2016年12月〜2023年5月", z["2016-12":"2023-05"]), ("2023年6月〜2026年11月", z["2023-06":])):
+        print(nm, "費用の前の平均", r4(q.mean(), 2), "bp、t", r4(q.mean() / q.std() * len(q) ** .5), "、回数", len(q))
+
+
 if __name__ == "__main__":
-    dict(check=check, run=run)[CMD]()
+    dict(check=check, run=run, real=real)[CMD]()
