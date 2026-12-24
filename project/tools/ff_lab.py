@@ -4,6 +4,7 @@
 使い方（<時間足> は Dukascopy の月ごとの時間足、<日足> は Yahoo の GSPC.json・TNX.json・IEF.json の場所）
   python3 -I -W ignore project/tools/ff_lab.py <時間足> check <日足>   道具と日付の確かめ（成績は出さない）
   python3 -I -W ignore project/tools/ff_lab.py <時間足> run <日足>     本番
+  python3 -I -W ignore project/tools/ff_lab.py <時間足> low_check <日足>・low <日足>   第28部（株が負けた月の月末だけ買う、month_end_buy.md）
 """
 import json
 import os
@@ -300,5 +301,127 @@ def run():
     pd.DataFrame(near).to_csv(os.path.join(OUT, "near.csv"), index=False)
 
 
+# ------------------------------------------------------------ 第28部：株が負けた月の月末だけ買う（month_end_buy.md）
+def long():
+    """1962年からの S&P500 の終値と10年債の動き、ATR（1962〜69年は高値と安値がないので終値で）"""
+    A, o = ohlc("GSPC"), json.load(open(os.path.join(sys.argv[3], "GSPC_old.json")))["chart"]["result"][0]
+    ix = pd.to_datetime([pd.Timestamp(0) + pd.Timedelta(seconds=x) for x in o["timestamp"]]).normalize()
+    Z = pd.DataFrame({k: o["indicators"]["quote"][0][k] for k in ("open", "high", "low", "close")}, index=ix).dropna(subset=["close"])
+    S = pd.concat([Z[Z.index < A.index[0]], A])
+    assert S.index.is_monotonic_increasing and S.index.is_unique
+    j = json.load(open(os.path.join(sys.argv[3], "TNX_old.json")))["chart"]["result"][0]
+    y0 = pd.Series(j["indicators"]["quote"][0]["close"], index=pd.to_datetime([pd.Timestamp(0) + pd.Timedelta(seconds=x) for x in j["timestamp"]]).normalize()).dropna()
+    y = pd.concat([y0, daily("TNX")]).reindex(S.index).ffill()
+    p = S.close.shift()
+    S["atr"] = pd.concat([S.high.fillna(S.close) - S.low.fillna(S.close), (S.high - p).abs(), (S.low - p).abs(), (S.close - p).abs()], axis=1).max(axis=1).rolling(14).mean()
+    return S, bond(y).fillna(0).to_numpy()
+
+
+def low():
+    S, B = long()
+    c, b = S.close.to_numpy(), np.cumprod(1 + B)
+    L = [q for q in ends(S, B, 5) if S.index[q[1]] < pd.Timestamp("2026-12-01")]
+    E = pd.DataFrame([(S.index[i], S.index[z], x, c[z] / c[i] - 1, z) for i, z, x in L], columns=["見る日", "閉じる日", "差", "動き", "z"])
+    rows = []
+
+    def put(nm, x, ok=""):
+        x = np.asarray(x, float)
+        rows.append(dict(組=nm, 回数=len(x), 一回パーセント=r4(100 * x.mean(), 3), t値=r4(tval(x)), 勝率=r4(100 * (x > 0).mean(), 1), 答え=ok))
+        print(f"{nm}：{len(x)}回、1回 {100 * x.mean():+.3f}%（t {tval(x):.2f}）、勝率 {100 * (x > 0).mean():.0f}% {ok}")
+        return x.mean(), tval(x)
+    old = E["閉じる日"] < "1990-01-01"
+    buy = E["差"] < 0
+    m, t = put("線1：1962〜1989年の買い（費用の前）", E["動き"][old & buy])
+    one = m > 0 and t >= 1.5
+    rows[-1]["答え"] = "○" if one else "×"
+    put("　くらべ：同じ期間の、合図のない月", E["動き"][old & ~buy])
+    for a, z in ((1962, 1969), (1970, 1979), (1980, 1989), (1990, 1999), (2000, 2009), (2010, 2018), (2019, 2026)):
+        w = E["閉じる日"].dt.year.between(a, z)
+        put(f"　{a}〜{z}年の買い", E["動き"][w & buy])
+    # 線2：ほかの国。S&P500 の合図が出ていない月だけ
+    quiet = {(d.year, d.month) for d, q in zip(E["閉じる日"], buy) if not q}
+    W, W2, each = {}, {}, []
+    for n, nm in (("N225", "日経225"), ("GDAXI", "ドイツ"), ("FTSE", "イギリス"), ("HSI", "香港"), ("FCHI", "フランス"), ("AXJO", "オーストラリア"), ("GSPTSE", "カナダ"), ("KS11", "韓国")):
+        j = json.load(open(os.path.join(sys.argv[3], n + ".json")))["chart"]["result"][0]
+        off = j["meta"].get("gmtoffset", 0)
+        x = pd.Series(j["indicators"]["quote"][0]["close"], index=pd.to_datetime([pd.Timestamp(0) + pd.Timedelta(seconds=k + off) for k in j["timestamp"]]).normalize()).dropna()
+        x = x[~x.index.duplicated(keep="last")]
+        x = x[x.index < "2026-12-01"]
+        q = [(x.index[z], g, x.iloc[z] / x.iloc[i] - 1) for i, z, g in ends(pd.DataFrame({"close": x}), np.zeros(len(x)), 5)]
+        for d, g, r in q:
+            k = (d.year, d.month)
+            if g < 0:
+                (W if k in quiet else W2).setdefault(k, []).append(r)
+        each.append((nm, [r for d, g, r in q if g < 0 and (d.year, d.month) in quiet], [r for d, g, r in q if g < 0], [r for d, g, r in q if g >= 0]))
+    m, t = put("線2：ほかの8か国、S&P500 の合図がない月（月ごとの平均）", [np.mean(v) for v in W.values()])
+    two = m > 0 and t >= 1.5
+    rows[-1]["答え"] = "○" if two else "×"
+    put("　S&P500 も合図が出た月（参考）", [np.mean(v) for v in W2.values()])
+    for nm, a, e, f in each:
+        put(f"　{nm}：S&P500 の合図がない月", a)
+        put(f"　{nm}：合図の月ぜんぶ", e)
+        put(f"　{nm}：合図のない月", f)
+    # 線3：月末だけのことか
+    n = len(c)
+    m_ = S.index.year * 12 + S.index.month
+    last = np.r_[m_[1:] != m_[:-1], True]
+    pos = np.zeros(n, int)                                               # 月の終わりから数えて何日前か
+    k = 0
+    for i in range(n - 1, -1, -1):
+        k = 0 if last[i] else k + 1
+        pos[i] = k
+    i = np.arange(15, n - 5)
+    sig = (c[i] / c[i - 15] - b[i] / b[i - 15]) < 0
+    fwd = c[i + 5] / c[i] - 1
+    far = (pos[i] >= 10) & (pos[i] <= 19)                                # 月末の5日と重ならない所（月の前半）で入る
+    ctl = pd.Series(fwd[sig & far], index=S.index[i][sig & far])
+    ctl = ctl.groupby([ctl.index.year, ctl.index.month]).mean()          # 同じ月の中の日は1つにまとめる
+    a = E["動き"][buy].to_numpy()
+    put("　くらべ：月末以外で、過去15日に株が負けた後の5日", ctl)
+    d = a.mean() - ctl.mean()
+    t = d / np.sqrt(a.var(ddof=1) / len(a) + ctl.var(ddof=1) / len(ctl))
+    three = d > 0 and t >= 1.5
+    print(f"線3：月末の買い（1962〜2026年、{len(a)}回、{100 * a.mean():+.3f}%）との差 {100 * d:+.3f}%（t {t:.2f}） {'○' if three else '×'}")
+    rows.append(dict(組="線3：月末の買い（1962〜2026年）と、月末以外との差", 回数=len(a), 一回パーセント=r4(100 * d, 3), t値=r4(t), 勝率="", 答え="○" if three else "×"))
+    # 線4：ランキングの物差し
+    near, med = [], []
+    for N in (3, 4, 5, 6, 7):
+        for X in (0, 0.01, 0.02, 0.03, 0.04):
+            q = partA(S, B, N, X)
+            w = q[4] > 0
+            v = four(q[0][w], q[1][w], q[2][w], COST)
+            med.append(v[0])
+            near.append(dict(見る日=f"{N}営業日前", 差=f"−{100 * X:.0f}%より下", 回数=int((q[0][w] >= "2019-01-01").sum()), 二〇一九年から=r4(v[0]), 二〇二一から二三年=r4(v[1]), 二〇二四から二六年=r4(v[2]), 費用2倍=r4(v[3])))
+            if (N, X) == (5, 0):
+                v0 = v
+    four_ = v0[0] >= 0.5 and v0[3] >= 0 and np.median(med) >= 0.5
+    say("線4：ランキングの物差し", v0, f"　近い形の真ん中 {np.median(med):.2f}（{min(med):.2f}〜{max(med):.2f}） {'○' if four_ else '×'}")
+    rows.append(dict(組="線4：2019年からの安定度（2021〜23年／2024〜26年／費用2倍／近い形の真ん中）", 回数="", 一回パーセント=f"{v0[0]:.2f}（{v0[1]:.2f}／{v0[2]:.2f}／{v0[3]:.2f}／{np.median(med):.2f}）", t値="", 勝率="", 答え="○" if four_ else "×"))
+    star = v0[0] >= 1 and min(v0[1:]) >= 0.5
+    ans = "×" if not (one and two and three and four_) else "★（仮）" if star else "△"
+    print("答え：", ans)
+    rows.append(dict(組="答え", 回数="", 一回パーセント="", t値="", 勝率="", 答え=ans))
+    pd.DataFrame(rows).to_csv(os.path.join(OUT, "low.csv"), index=False)
+    pd.DataFrame(near).to_csv(os.path.join(OUT, "low_near.csv"), index=False)
+
+
+def low_check():
+    """1990年からの買いが第27部と同じになるか、1962年からの値段がつながっているか（成績は出さない）"""
+    S, B = long()
+    print("日数", len(S), S.index[0].date(), S.index[-1].date(), "　1日の動きのいちばん大きい所", r4(100 * S.close.pct_change().abs().max(), 1), S.close.pct_change().abs().idxmax().date(), "　つなぎ目の動き", r4(100 * S.close.pct_change().loc["1990-01-02"], 2))
+    A, y = ohlc("GSPC"), daily("TNX")
+    A["atr"] = pd.concat([A.high - A.low, (A.high - A.close.shift()).abs(), (A.low - A.close.shift()).abs()], axis=1).max(axis=1).rolling(14).mean()
+    p, q = partA(A, bond(y.reindex(A.index).ffill()).fillna(0).to_numpy()), partA(S, B)
+    a, b = pd.Series(p[1], index=p[0]), pd.Series(q[1], index=q[0])
+    z = pd.concat([a, b], axis=1).dropna()
+    print("第27部と同じ月", len(z), "　違う月", int((z.iloc[:, 0] - z.iloc[:, 1]).abs().gt(1e-9).sum()), "　1962〜1989年の月", int((b.index < "1990-01-01").sum()))
+    assert (z.iloc[:, 0] - z.iloc[:, 1]).abs().max() < 1e-9 and len(z) > 440
+    for n in ("N225", "GDAXI", "FTSE", "HSI", "FCHI", "AXJO", "GSPTSE", "KS11"):
+        j = json.load(open(os.path.join(sys.argv[3], n + ".json")))["chart"]["result"][0]
+        x = pd.Series(j["indicators"]["quote"][0]["close"], index=j["timestamp"]).dropna()
+        d = pd.to_datetime([pd.Timestamp(0) + pd.Timedelta(seconds=k + j["meta"].get("gmtoffset", 0)) for k in x.index])
+        print(n, len(x), d[0].date(), "　土日", int((d.dayofweek > 4).sum()), "　1日の動きの最大", r4(100 * x.pct_change().abs().max(), 1), "　15日以上のすき間", int((pd.Series(d).diff().dt.days > 14).sum()))
+
+
 if __name__ == "__main__":
-    dict(check=check, run=run)[sys.argv[2]]()
+    dict(check=check, run=run, low=low, low_check=low_check)[sys.argv[2]]()
