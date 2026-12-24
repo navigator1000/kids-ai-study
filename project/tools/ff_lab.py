@@ -375,9 +375,14 @@ def low():
     fwd = c[i + 5] / c[i] - 1
     far = (pos[i] >= 10) & (pos[i] <= 19)                                # 月末の5日と重ならない所（月の前半）で入る
     ctl = pd.Series(fwd[sig & far], index=S.index[i][sig & far])
-    ctl = ctl.groupby([ctl.index.year, ctl.index.month]).mean()          # 同じ月の中の日は1つにまとめる
+    put("　くらべ（はじめの数え方。月ごとの平均）", ctl.groupby([ctl.index.year, ctl.index.month]).mean())
+    # 直した所：月ごとの平均にすると、すぐに戻った月は合図の日が少ないのに同じ重みになり、高く出る。月の決まった1日（終わりから15営業日前）だけで数える
+    one_day = sig & (pos[i] == 14)
+    ctl = pd.Series(fwd[one_day], index=S.index[i][one_day])
     a = E["動き"][buy].to_numpy()
-    put("　くらべ：月末以外で、過去15日に株が負けた後の5日", ctl)
+    put("　くらべ：月の終わりから14営業日前に、過去15日に株が負けていた時の5日", ctl)
+    al = pd.Series(fwd[sig & far], index=S.index[i][sig & far])
+    print(f"　　（合図の日をぜんぶ同じ重みで数えると {100 * al.mean():+.3f}%、{len(al)}日。合図に関係なく全部の日なら {100 * fwd.mean():+.3f}%）")
     d = a.mean() - ctl.mean()
     t = d / np.sqrt(a.var(ddof=1) / len(a) + ctl.var(ddof=1) / len(ctl))
     three = d > 0 and t >= 1.5
