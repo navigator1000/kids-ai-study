@@ -147,11 +147,19 @@ def one(h):
                 past[y, -len(g):] += g
         Sa = np.array([np.nan, np.nan] + [past[y][-min(24, 12 * y - 11):].std(ddof=1) for y in range(2, 10)])
         g = np.bincount(kb, (T.raw.to_numpy() * rng.choice((-1, 1), len(T)) - BF.FEE) * 100, 204)[:203]
-        i = rng.integers(0, len(Dp.t) - ln.max() - 1, len(ln))
-        c = Dp.months(i, i + ln, Dp.wd[i])
-        d = sum(BF.KC.money(s0[a], sg[a][2], sg[a][3], sg[a][4], sg[a][5], K[a].cost, K[a].sw, z0[a], int(rng.uniform(.05, .95) * len(s0[a])))[0][1] for a in K) / 2
+        while True:                                                      # 9時の値段は2018年4月から。2018年に1日も当たらず2019年のぶれが出せない時だけ引き直す
+            i = rng.integers(0, len(Dp.t) - ln.max() - 1, len(ln))
+            c = Dp.months(i, i + ln, Dp.wd[i])
+            if (BF.trail(c)[2:] > 0).all():
+                break
+        while True:                                                      # 2017〜18年の成績が2か月より短く、2019年のぶれが出せない時だけ引き直す
+            d = sum(BF.KC.money(s0[a], sg[a][2], sg[a][3], sg[a][4], sg[a][5], K[a].cost, K[a].sw, z0[a], int(rng.uniform(.05, .95) * len(s0[a])))[0][1] for a in K) / 2
+            if np.isfinite(BF.trail(d, 0, int(np.flatnonzero(d)[0]))[2:]).all():
+                break
         Y = dict(a=x, b=g[off:], c=c, d=d, f=Z["f"][h, w])
         S = dict(a=Sa, b=BF.trail(g, off), c=BF.trail(c), d=BF.trail(d, 0, int(np.flatnonzero(d)[0])), f=Z["fv"][h, w])
+        bad = [k for k in KEY5 if not (np.isfinite(Y[k][24:]).all() and np.isfinite(S[k][2:]).all() and (S[k][2:] > 0).all())]
+        assert not bad, (h, w, bad, [S[k] for k in bad], [np.flatnonzero(~np.isfinite(Y[k]))[:5] for k in bad])
         F.append([BF.stab(BF.blend(Y, S, q)) for q in ("abcdf", "f")])
     return rows, keep, F, fee
 
