@@ -2219,6 +2219,7 @@ S1・S4案・R03 は前に全部の期間を見て決めた形なので、ラン
 | `xd_lab.py` | S&P500 の合図で BTC と ETH を買う（`cross_dip.md`）：`check`、`run` |
 | `ye_lab.py` | 年末年始だけのオススメの形の成績（`year_end.md`） |
 | `fp_lab.py` | FX でよく言われる3つの手法（`fx_popular.md`）：`check`・`run` |
+| `io_lab.py` | 急落買いと FOMC の前の買いを、見ていない2012〜2016年で確かめる（`index_fall_old.md`）：`days`・`check`・`count`・`run`・`both`・`fomc` |
 | `jm_lab.py` | 急に動いた後は戻るのか続くのか、13の市場の地図（`jump_map.md`）：`check`・`run`・`more` |
 | `bo_lab.py` | オススメの形で、片方だけ抜けた時に途中で降りる・両方を待つ（`both_break.md`）：`check`・`run` |
 | `oc_lab.py` | オススメの形と同じ注文を見ていない10銘柄に当てる（`other_coins.md`）：`check`・`run`・`more` |
