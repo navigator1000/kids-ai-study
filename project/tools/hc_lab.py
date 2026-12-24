@@ -2,7 +2,7 @@
 """国内の口座を2つ足して、3つの手法を一緒に回す（第91部、2026-12-24）。計画書 research/home_cfd.md。
 
 使い方
-  python3 -I -u -W ignore project/tools/hc_lab.py check|run|yen <bf_lab.py の9つの場所>
+  python3 -I -u -W ignore project/tools/hc_lab.py check|run|yen|real <bf_lab.py の9つの場所>      （real は後から足した確かめ：本当に注文できる量で回した時）
   python3 -I -u -W ignore project/tools/hc_lab.py six   <日足> <指数> <a144.npy>          6つの指数の押し目買い（第56部の道具をそのまま使う）
   python3 -I -u -W ignore project/tools/hc_lab.py clock <ck_lab.py の6つの場所>           時刻の総当たり（第55部の道具をそのまま使う）
 """
@@ -274,7 +274,6 @@ def run():
     E.to_csv(os.path.join(OUT, "fee.csv"))
     print("費用を変えた時（3つ一緒、144通りの真ん中）\n", E.割り引き十二月.unstack(0).to_string(), "\n1位の窓\n", E.一位の窓.unstack(0).to_string())
     kp = [x for q in Q for x in q[1]]
-    np.save(os.path.join(OUT, "blend.npy"), np.array([x[2] for x in kp]).round(5))
     yr = pd.DataFrame({"3つ一緒": [np.median([x[2][12 * y:12 * y + 12].sum() / x[2].std(ddof=1) for x in kp]) for y in range(8)]}, index=range(2019, 2027)).round(2)
     yr.to_csv(os.path.join(OUT, "years.csv"), index_label="年")
     print("年ごと（月のぶれの何倍か）", yr["3つ一緒"].to_dict())
@@ -321,6 +320,36 @@ def yen():
     print(R.to_string(index=False))
 
 
+def real():
+    """後から足した確かめ（判定は変えない）：97.5万円で本当に注文できる量のまま、同じ物差しで見る。144通りの真ん中"""
+    load()
+    ready()
+    CAP, A = BF.CAP, np.load(ARG[2])
+    u = .1 * float(L.full_hourly("GSPC").c.iloc[-1]) * L.YEN / CAP * 100
+    C, one_ = G["C"], np.ones(len(G["C"].a))
+    B = {q: fee_b(q)[84:] / CAP * 100 for q in (FEE, 2 * FEE, 1.0, 1.6)}
+    Cc = {(w, m): 2 * C.months(C.a, C.b, one_, mult=m, hold=w) * u for w in (HOLD, VAN) for m in (1.0, 2.0)}
+    k, k7 = dict(a=G["cut"]["a"], c=G["cut"]["c"]), .22
+    R = []
+    WAY = [("a だけ", 1, 0, FEE, 0, HOLD), ("a＋b 3万通貨（国内FX）", 1, 3, FEE, 0, HOLD), ("a＋b 3万通貨（国内FX）＋c 0.3枚（国内CFD）", 1, 3, FEE, 3, HOLD), ("a＋b 3万通貨（国内FX）＋c 0.3ロット（Vantage）", 1, 3, FEE, 3, VAN),
+           ("a＋b 5万通貨（国内FX）＋c 0.3枚（国内CFD）", 1, 5, FEE, 3, HOLD), ("a＋b 5万通貨（国内FX）＋c 0.3ロット（Vantage）", 1, 5, FEE, 3, VAN), ("a を半分（1R＝0.5%）＋b 3万通貨（国内FX）＋c 0.3枚（国内CFD）", .5, 3, FEE, 3, HOLD),
+           ("a を半分（1R＝0.5%）＋b 3万通貨（国内FX）＋c 0.3ロット（Vantage）", .5, 3, FEE, 3, VAN), ("a＋b 3万通貨（国内FX、1.0pips）＋c 0.3枚（国内CFD）", 1, 3, 1.0, 3, HOLD), ("a＋b 0.3ロット＋c 0.3ロット（全部 Vantage）", 1, 3, 1.6, 3, VAN)]
+    for nm, la, lb, fee, lc, w in WAY:
+        b, c = B[fee][BF.M0:BF.NM], Cc[w, 1.0][BF.M0:]
+        V = la * A[:, BF.M0:] + lb * b + lc * c
+        cc = k["c"] if w == HOLD else k7
+        D = la * (A[:, BF.M0:] - (1 - k["a"]) * A[:, BF.M0:].mean(1, keepdims=True)) + lb * (b - (1 - cut_b(fee)) * b.mean()) + lc * (c - (1 - cc) * c.mean())
+        dec = la * 2 * DEC["a"] + (lb * DEC["b"] + lc * 200) / CAP * 100      # 2026年12月：a は1R＝1%に直す。S&P500 は0.1ロットで+200円
+        D = np.c_[D, np.full(len(D), dec)]
+        md = lambda X: r4(np.median([stab(x) for x in X]), 2)            # noqa: E731
+        R.append(dict(回し方=nm, 一位の窓=md(V[:, 53:]), 一位を超えた数=int(sum(stab(x) > 1.27 for x in V[:, 53:])), 二〇一九年から=md(V), 二一から二三年=md(V[:, 24:60]), 二四から二六年=md(V[:, 60:]), 割り引き十二月=md(D), 一年の円_割り引き=round(12 * np.median(D[:, :95].mean(1)) * CAP / 100, -2)))
+    R = pd.DataFrame(R)
+    R.to_csv(os.path.join(OUT, "real.csv"), index=False)
+    print(R.to_string(index=False))
+    E = np.median([stab(x) for x in A[:, BF.M0:]])
+    assert abs(E - .94) < .01                                            # a だけは、今までの見込み（0.94）と同じはず
+
+
 def six():
     sys.argv = ["x", *ARG[:3], "run"]
     import d6_lab as D6
@@ -342,4 +371,4 @@ def clock():
 
 
 if __name__ == "__main__":
-    dict(check=check, run=run, yen=yen, six=six, clock=clock)[CMD]()
+    dict(check=check, run=run, yen=yen, real=real, six=six, clock=clock)[CMD]()
