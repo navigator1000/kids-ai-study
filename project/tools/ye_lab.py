@@ -33,9 +33,8 @@ def main():
     cost = dict(O.V.COST)
     S = {h: O.TL.Session(cache, O.TL.SETS["BTCとETH"], h, O.P.family("RB", 2), cost) for h in (0, 12)}
     T = O.form_rows(S, cache, (0, 12), cost, ("遅れなし", 0, 0, "-"))
-    st = O.V.stab(O.months(T, "R")) if hasattr(O.V, "stab") else np.nan
     x = O.months(T, "R")
-    print("2019年からの安定度", r4(x.mean() / x.std(ddof=1) * 12 ** .5), st, "（前の数字 1.475）、取引", int(T.trade.sum()))
+    print("2019年からの安定度", r4(x.mean() / x.std(ddof=1) * 12 ** .5), "（前の数字 1.475）、取引", int(T.trade.sum()))
     T = T[T.trade].reset_index(drop=True)
     T["一回の費用R"] = T.R - T.R2                      # 費用1倍ぶんの R
     T["休み"] = holiday(T.d)
