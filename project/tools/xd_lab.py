@@ -153,7 +153,7 @@ def run():
          dict(線=4, 内容="オススメの形に足した時の見込み", 数字=f"{b0:.3f} → {b1:.3f}（月の相関 {np.median([np.corrcoef(a, x)[0, 1] for a in A]):.2f}）", 判定="○" if l4 else "×")]
     pd.DataFrame(R).to_csv(os.path.join(OUT, "lines.csv"), index=False)
     near.round(2).to_csv(os.path.join(OUT, "near.csv"))
-    print(pd.DataFrame(R).to_string(index=False), "\\n答え：", "★（仮）" if l1 and l2 and l3 else "△" if mid else "×", f"　でたらめの真ん中 {np.median(fk):.2f}、本物以上 {int((fk >= v[0]).sum())}/2000")
+    print(pd.DataFrame(R).to_string(index=False), "\n答え：", "★（仮）" if l1 and l2 and l3 else "△" if mid else "×", f"　でたらめの真ん中 {np.median(fk):.2f}、本物以上 {int((fk >= v[0]).sum())}/2000")
     print(near.round(2).to_string())
     Q = []
     for a, l in L.items():
