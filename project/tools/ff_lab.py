@@ -4,6 +4,7 @@
 使い方（<時間足> は Dukascopy の月ごとの時間足、<日足> は Yahoo の GSPC.json・TNX.json・IEF.json の場所）
   python3 -I -W ignore project/tools/ff_lab.py <時間足> check <日足>   道具と日付の確かめ（成績は出さない）
   python3 -I -W ignore project/tools/ff_lab.py <時間足> run <日足>     本番
+  python3 -I -W ignore project/tools/ff_lab.py <時間足> pre_check <日足>・pre <日足>   第36部（雇用統計と CPI の前の晩に買う、pre_release.md）
   python3 -I -W ignore project/tools/ff_lab.py <時間足> low_check <日足>・low <日足>   第28部（株が負けた月の月末だけ買う、month_end_buy.md）
 """
 import json
@@ -428,5 +429,94 @@ def low_check():
         print(n, len(x), d[0].date(), "　土日", int((d.dayofweek > 4).sum()), "　1日の動きの最大", r4(100 * x.pct_change().abs().max(), 1), "　15日以上のすき間", int((pd.Series(d).diff().dt.days > 14).sum()))
 
 
+# ------------------------------------------------------------ 第36部：雇用統計と CPI の前の晩に買う（pre_release.md）
+CPI17 = """2017-01-18 2017-02-15 2017-03-15 2017-04-14 2017-05-12 2017-06-14 2017-07-14 2017-08-11 2017-09-14 2017-10-13 2017-11-15 2017-12-13
+2018-01-12 2018-02-14 2018-03-13 2018-04-11 2018-05-10 2018-06-12 2018-07-12 2018-08-10 2018-09-13 2018-10-11 2018-11-14 2018-12-12""".split()
+
+
+def releases():
+    keep = list(sys.argv)
+    sys.argv = ["x", "x", "x"]
+    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ev_lab.py"), encoding="utf-8").read()
+    ns = {"__file__": os.path.join(os.path.dirname(os.path.abspath(__file__)), "ev_lab.py"), "__name__": "ev"}
+    exec(compile(src, "ev_lab.py", "exec"), ns)                          # 日付の表だけを借りる
+    E = ns["events"]()
+    sys.argv = keep
+    a = pd.Timestamp("2017-01-01")
+    return [x for x in E["雇用統計"] if x >= a], sorted([pd.Timestamp(x) for x in CPI17] + [x for x in E["CPI"] if x >= a])
+
+
+def night(days, P, a=14, b=8):
+    """前の営業日の a 時に買い、当日の b 時に閉じる。日・平均の値動き（スワップの後、費用の前）・指数ごとの R と量"""
+    L = []
+    for d in days:
+        p = d - pd.Timedelta(days=3 if d.dayofweek == 0 else 1)
+        x = []
+        for O, A in P.values():
+            e, c, v = O.get(at(p, a)), O.get(at(d, b)), A.asof(d)
+            x.append((np.nan, np.nan) if e is None or c is None or not v > 0 else (c / e - 1 - SWAP * (d - p).days, e / v))
+        x = np.array(x)
+        if np.isfinite(x).all():
+            L.append((d, x[:, 0].mean(), x[:, 0] @ x[:, 1] / len(x), COST * x[:, 1].mean()))
+    d, g, R, c = zip(*L)
+    return pd.DatetimeIndex(d), np.array(g), np.array(R), np.array(c)
+
+
+def pre(go=True):
+    P = {k: index(k) for k in ("NAS100", "SP500")}
+    nf, cp = releases()
+    H = M.hours("USA500IDXUSD")
+    rg = ((H.h - H.l) / H.o).set_axis(H.t)
+    for nm, L in (("雇用統計", nf), ("CPI", cp)):
+        x = [(rg.get(at(d, 8)), np.median([v for v in (rg.get(at(d + pd.Timedelta(days=k), 8)) for k in (-7, -6, -1, 1, 6, 7)) if v is not None] or [np.nan])) for d in L if L[0] <= d < pd.Timestamp("2026-12-01")]
+        ok = [a is not None and a > 1.3 * b for a, b in x]
+        print(nm, len(L), "回、", L[0].date(), "〜", L[-1].date(), "　発表の時間の S&P500 が前後の日の1.3倍より動いた", sum(ok), "　値段のない日", [str(d.date()) for d, (a, b) in zip(L, x) if a is None])
+        sm = [str(d.date()) for d, k in zip(L, ok) if not k and d < pd.Timestamp("2019-01-01")]
+        print("　　2017〜18年で、動きの小さかった日", sm)
+    if not go:
+        return
+    rng = np.random.default_rng(36)
+    D = {"雇用統計": night(nf, P), "CPI": night(cp, P)}
+    both = sorted(set(nf) | set(cp))
+    d, g, R, c = night(both, P)
+    n = g - COST
+    rows = []
+
+    def put(nm, x):
+        rows.append(dict(組=nm, 回数=len(x), 一回パーセント=r4(100 * np.mean(x), 3), t値=r4(tval(x)), 勝率=r4(100 * np.mean(np.asarray(x) > 0), 1), 一番の負け=r4(100 * np.min(x), 2)))
+        print(rows[-1])
+        return float(np.mean(x))
+    m0 = put("雇用統計と CPI", n)
+    parts = [put(k, v[1] - COST) for k, v in D.items()] + [put("2017〜2021年", n[d < "2022-01-01"]), put("2022〜2026年", n[d >= "2022-01-01"])]
+    bad = {x + pd.Timedelta(days=k) for x in both + fomc() for k in (-1, 0, 1)}
+    al = night([t for t in P["SP500"][1].index if t not in bad and t >= pd.Timestamp("2017-01-01")], P)
+    pool = pd.DataFrame({"y": al[0].year, "w": al[0].dayofweek, "g": al[1]})
+    G = {k: v.g.to_numpy() for k, v in pool.groupby(["y", "w"])}
+    F = np.array([np.mean([G[(x.year, x.dayofweek)][rng.integers(len(G[(x.year, x.dayofweek)]))] for x in d]) for _ in range(SETS)]) - COST
+    p95 = float(np.quantile(F, .95))
+    put("発表のない日ぜんぶ", al[1] - COST)
+    near = []
+    for a in (12, 14, 15):
+        for b in (6, 7, 8):
+            for nm, Q in (("両方", P), ("S&P500", {"SP500": P["SP500"]}), ("ナスダック100", {"NAS100": P["NAS100"]})):
+                z = night(both, Q, a, b)[1] - COST
+                near.append(dict(買う=f"前の日の{a}時", 閉じる=f"当日の{b}時", 物=nm, 一回パーセント=r4(100 * z.mean(), 3), t値=r4(tval(z))))
+    up = sum(q["一回パーセント"] > 0 for q in near)
+    l = [m0 > 0 and tval(n) >= 2, min(parts) > 0, m0 > p95, up >= 0.8 * len(near)]
+    print(f"でたらめ：真ん中 {100 * np.median(F):+.3f}%、95%点 {100 * p95:+.3f}%、本物以上 {(F >= m0).sum()}/{SETS}　近い形でプラス {up}/{len(near)}")
+    print("線", "".join("○" if q else "×" for q in l), "→", "FOMC と合わせて物差しへ" if all(l) else "FOMC の前だけを△のまま残す")
+    rows.append(dict(組="線1〜4", 回数="", 一回パーセント="".join("○" if q else "×" for q in l), t値="", 勝率="", 一番の負け=""))
+    rows.append(dict(組="でたらめの95%点", 回数="", 一回パーセント=r4(100 * p95, 3), t値="", 勝率="", 一番の負け=""))
+    # ランキングの物差し（合わせた形は、線を全部通った時だけ使う）
+    fo = partB(fomc(), P)
+    for nm, L in (("雇用統計と CPI", [(d, R, c)]), ("FOMC も合わせた形", [(d, R, c), (fo[0], fo[2], fo[3])])):
+        v, w = sum(months(q[0], q[1] - q[2]) for q in L), sum(months(q[0], q[1] - 2 * q[2]) for q in L)
+        s = [M.stab(v), M.stab(v[24:60]), M.stab(v[60:]), M.stab(w)]
+        say("物差し：" + nm, s)
+        rows.append(dict(組="物差し：" + nm, 回数="", 一回パーセント="／".join(f"{q:.2f}" for q in s), t値="", 勝率="", 一番の負け=""))
+    pd.DataFrame(rows).to_csv(os.path.join(OUT, "pre_main.csv"), index=False)
+    pd.DataFrame(near).to_csv(os.path.join(OUT, "pre_near.csv"), index=False)
+
+
 if __name__ == "__main__":
-    dict(check=check, run=run, low=low, low_check=low_check)[sys.argv[2]]()
+    dict(check=check, run=run, low=low, low_check=low_check, pre=pre, pre_check=lambda: pre(False))[sys.argv[2]]()
