@@ -37,13 +37,14 @@ def dip_one(h):
 
 
 def past_sd(net, pk):
-    """毎年1月に知っている、いま選ばれている設定の直前24か月のぶれ（2017年9月から）"""
+    """毎年1月に知っている、いま選ばれている設定のぶれ。直前24か月と、2017年9月からの全部の、大きい方（静かな2年の後に量がふくらむのを防ぐ）"""
     v = np.full(10, np.nan)
     for y in range(2, 10):
         b = 12 * y
         ix = next(k for p, e, k in pk if p <= b < e)
         if len(ix):
-            v[y] = net[ix, max(D.S.M0, b - 24):b].mean(0).std(ddof=1)
+            g = net[ix, D.S.M0:b].mean(0)
+            v[y] = max(g[-24:].std(ddof=1), g.std(ddof=1))
     return v
 
 
@@ -158,6 +159,8 @@ def one(h):
 def check():
     G = load()
     assert np.isfinite(Z["x"]).all() and np.isfinite(Z["v"][:, :, 2:]).all() and np.isfinite(Z["fv"][:, :, 2:]).all()
+    assert (Z["v"][:, :, 2:] > .05).all() and (Z["fv"][:, :, 2:] > .01).all()
+    print("f のぶれ：いちばん小さい", BF.r4(Z["v"][:, :, 2:].min(), 3), "　真ん中", BF.r4(np.median(Z["v"][:, :, 2:]), 3), "　でたらめのいちばん小さい", BF.r4(Z["fv"][:, :, 2:].min(), 3))
     print("割り引き", {k: BF.r4(v) for k, v in sorted(G["cut"].items())}, "　f の2019年からの1回", BF.r4(float(Z["mean"]), 4), "R")
     m = np.genfromtxt(os.path.join(BF.RES, "dip_limit", "months.csv"), delimiter=",", encoding="utf-8")
     m = m[np.isfinite(m).all(1)]
