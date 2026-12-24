@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """強いコインを買い、弱いコインを売る（第71部、2026-12-24）。計画書 research/cross_rank.md。
 
-使い方：python3 -I -W ignore project/tools/cr_lab.py <全銘柄の日足 npz> <a144.npy> check|run
+使い方：python3 -I -W ignore project/tools/cr_lab.py <全銘柄の日足 npz> <a144.npy> check|run|more
 """
 import os
 import re
@@ -98,8 +98,9 @@ def pay(U, B, side):
     turn = 0.0
     for t, a, b in B:
         w = np.zeros(n)
-        w[a] += 1 / len(a)
-        if side == "AB":
+        if side != "S":
+            w[a] += 1 / len(a)
+        if side in ("AB", "S"):
             w[b] -= 1 / len(b)
         x = np.abs(w - w0).sum() * COST / 2
         turn += np.abs(w - w0).sum() / 2
@@ -226,6 +227,39 @@ def run():
         print("オススメの形に、56通りの平均を足す：", n, "　元", r4(q[0]), "→", r4(q[1]), "　2022年から", r4(q[2]), "→", r4(q[3]), "　相関", r4(q[4]))
 
 
+def more():
+    """後から足した確かめ（判定は変えない）：弱いコインを売るだけ・20銘柄を全部売るだけ・スワップがなかったら"""
+    U = Uni()
+    M19, M21, M22, M24 = 24, 48, 60, 84
+    R, K = [], {}
+    for L in LS:
+        for k in KS:
+            for w in range(7):
+                B = book(U, L, k, w)
+                K["弱いコインを売るだけ", L, k, w] = pay(U, B, "S")[0]
+                if L == 21 and k == 5:
+                    K["20銘柄を全部売るだけ", L, k, w] = pay(U, [(t, a, U.top[t][U.top[t] >= 0]) for t, a, b in B], "S")[0]
+                v = pay(U, B, "AB")[0]
+                G, F2 = v[0], v[1] - v[2]                                # F2：売買の費用だけ
+                K["買いと売り、スワップがなかったら", L, k, w] = np.vstack([G, G - F2, G - 2 * F2])
+    for (n, L, k, w), v in K.items():
+        R.append(dict(形=n, L=L, k=k, 曜日=w, 費用の前=stab(v[0, M19:]), 費用の後=stab(v[1, M19:]), 二〇一九から二〇=stab(v[1, M19:M21]), 二一から二三=stab(v[1, M21:M24]), 二四から二六=stab(v[1, M24:]), 二〇二二年から=stab(v[1, M22:]), 費用2倍=stab(v[2, M19:]), 一年の後=1200 * v[1, M19:].mean(), 一番悪い月=100 * v[1, M19:].min()))
+    R = pd.DataFrame(R)
+    md = R.groupby("形").median(numeric_only=True).drop(columns=["L", "k", "曜日"]).round(2)
+    print(md.T.to_string())
+    md.to_csv(os.path.join(OUT, "more.csv"))
+    W = np.load(A144)
+    for n in md.index:
+        x = np.mean([v[1] for q, v in K.items() if q[0] == n], 0)
+        q = []
+        for y in W:
+            z = y[M19:M22].std() / x[M19:M22].std()
+            q.append([stab(y[M19:]), stab((y + z * x)[M19:]), stab(y[M22:]), stab((y + z * x)[M22:]), np.corrcoef(y[M19:], x[M19:])[0, 1]])
+        q = np.median(q, 0)
+        print("オススメの形に足す：", n, "　元", r4(q[0]), "→", r4(q[1]), "　2022年から", r4(q[2]), "→", r4(q[3]), "　相関", r4(q[4]))
+        print("   年ごと（費用の後、%）", {y: r4(100 * x[12 * (y - 2017):12 * (y - 2016)].sum(), 0) for y in range(2019, 2027)})
+
+
 _P = {}
 
 
@@ -261,4 +295,4 @@ def pay_fast(U, B, side):
 
 
 if __name__ == "__main__":
-    dict(check=check, run=run)[CMD]()
+    dict(check=check, run=run, more=more)[CMD]()
