@@ -75,7 +75,8 @@ def load(real=True):
     YEN = z["yen"].astype(float)                                         # 当時の終値（円、分割を戻したもの）
     if real:
         O, C, D = (a[k].astype(np.float64) for k in "OCD")
-        O[~(O > 0) | z["err"]], C[~(C > 0)] = np.nan, np.nan
+        none = ~(K.V > 0)                                                # 売買がゼロの日は、Yahoo が前の日の値段をそのまま入れている。その日は買えないし、売れない
+        O[~(O > 0) | z["err"] | none], C[~(C > 0) | none] = np.nan, np.nan
         D[1:][D[1:] > .1 * C[:-1]] = 0.0                                 # 前の終値の10%を超える配当は、数字の誤りとみなして足さない（本物でも、少なめに数える側）
         T, J = C.shape
         last = np.full(J, -1)
