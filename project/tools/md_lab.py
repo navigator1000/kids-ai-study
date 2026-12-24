@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """月曜だけ株価指数を買う（第41部、2026-12-24）。計画書 research/monday_index.md。
 
-使い方：python3 -I -W ignore project/tools/md_lab.py <指数の時間足> check|run <Yahoo の日足>
+使い方：python3 -I -W ignore project/tools/md_lab.py <指数の時間足> check|run|old <Yahoo の日足>
 """
 import json
 import os
@@ -198,5 +198,23 @@ def run():
     pd.DataFrame(C).to_csv(os.path.join(OUT, "countries.csv"), index=False)
 
 
+def old():
+    """後から足した確かめ（判定は変えない）：先物の日足は日曜の夜に始まるので、月曜の「始値→終値」が、売買する時刻とほぼ同じになる"""
+    rows = []
+    for n, ja in (("ESF", "S&P500 の先物"), ("NQF", "ナスダック100の先物")):
+        j = json.load(open(os.path.join(sys.argv[3], n + ".json")))["chart"]["result"][0]
+        q = j["indicators"]["quote"][0]
+        t = pd.to_datetime(j["timestamp"], unit="s", utc=True).tz_convert("America/New_York").tz_localize(None).normalize()
+        d = pd.DataFrame({k: q[k] for k in ("open", "close")}, index=t).dropna()
+        d = d[~d.index.duplicated(keep="last") & (d.index.dayofweek < 5) & (d.index < "2026-12-01")]
+        r = d.close / d.open - 1
+        for a, b in (("2000", "2009"), ("2010", "2016"), ("2000", "2016"), ("2017", "2020"), ("2021", "2023"), ("2024", "2026")):
+            x = r[a:b]
+            m = x.index.dayofweek == 0
+            rows.append(dict(物=ja, 年=f"{a}〜{b}", 月曜の回数=int(m.sum()), 月曜パーセント=r4(100 * x[m].mean(), 3), 月曜のt値=r4(tval(x[m])), ほかの4日=r4(100 * x[~m].mean(), 3), 差のt値=r4(diff(x, m)[1])))
+    pd.DataFrame(rows).to_csv(os.path.join(OUT, "futures.csv"), index=False)
+    print(pd.DataFrame(rows).to_string(index=False))
+
+
 if __name__ == "__main__":
-    dict(check=check, run=run)[sys.argv[2]]()
+    dict(check=check, run=run, old=old)[sys.argv[2]]()
