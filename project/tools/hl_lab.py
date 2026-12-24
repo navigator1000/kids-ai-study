@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """水平線（レジサポ転換）とトレンドラインを13の市場で数える（第79部、2026-12-24）。計画書 research/hline.md。
 
-使い方：python3 -I -W ignore project/tools/hl_lab.py <指数の時間足> <暗号> <金> <時間足> <1分足> <2018年11月までの金の時間足> <ユーロなどの時間足> <ドル円の時間足> <コインベース> <Yahoo> check|run
+使い方：python3 -I -W ignore project/tools/hl_lab.py <指数の時間足> <暗号> <金> <時間足> <1分足> <2018年11月までの金の時間足> <ユーロなどの時間足> <ドル円の時間足> <コインベース> <Yahoo> check|run|more
 """
 import itertools
 import multiprocessing as mp
@@ -405,5 +405,53 @@ def run():
     print(T.to_string(index=False))
 
 
+def vary(a):
+    """水平線の反発とレジサポ転換を、線の引き方を変えて。費用の前の合計と回数（本物、ずらした線40組）"""
+    global W, TOL
+    nm, w, tol = a
+    W, TOL = w, tol
+    cost, swap, _ = TG[nm]
+    b = SM.Bars(nm, 1)
+    X = Lines(b)
+    R = []
+    for sd in [None] + list(range(40)):
+        for p in "AC":
+            q = X.find(p, 2, None if sd is None else np.random.default_rng([791, sd, "AC".index(p)]))
+            e = q[:, 0].astype(int) + 1                                   # 触れた足
+            up = q[:, 1]
+            # 触れた後の24本で、跳ね返る向き・抜けた向きに ATR いくつ分進んだか（費用も損切りもなし。線の値段から）
+            r = (b.c[np.minimum(e + 23, len(b.c) - 1)] - q[:, 2]) * up / b.atr[q[:, 0].astype(int)]
+            v = np.zeros(3), 0
+            for tp in ("利確2倍", "利確なし"):
+                x, n = fast(b, q, tp, "両方", cost, swap, nm in LL.FXN)
+                v = v[0] + x.sum(1), v[1] + n
+            R.append([v[0][0], v[1], np.nansum(r), np.isfinite(r).sum()])
+    return a, np.array(R).reshape(41, 2, 4)
+
+
+def more():
+    """後から足した確かめ（判定は変えない）：線の引き方を変えても、本物の線は跳ね返りにくいか。市場ごとではどうか"""
+    G = [(w, t) for w in (3, 5, 8) for t in (.15, .25, .4)]
+    with mp.Pool(4) as pool:
+        Q = dict(pool.map(vary, [(nm, w, t) for w, t in G for nm in TG], 1))
+    T = []
+    for w, t in G:
+        x = np.stack([Q[nm, w, t] for nm in TG]).sum(0)
+        for i, nm in enumerate(("水平線の反発", "レジサポ転換")):
+            a, z = x[:, i, 0] / x[:, i, 1], x[:, i, 2] / x[:, i, 3]
+            T.append(dict(使い方=nm, 山と谷の幅=w, 同じとみなす幅=t, 回数=int(x[0, i, 1] / 2), 本物=r4(a[0], 3), ずらした線の真ん中=r4(np.median(a[1:]), 3), 本物が上回った組=int((a[0] > a[1:]).sum()), 二四本後_本物=r4(z[0], 3), 二四本後_ずらした線=r4(np.median(z[1:]), 3), 二四本後に上回った組=int((z[0] > z[1:]).sum())))
+    T = pd.DataFrame(T).sort_values(["使い方", "山と谷の幅"], ascending=[False, True])
+    T.to_csv(os.path.join(OUT, "vary.csv"), index=False)
+    print(T.to_string(index=False))
+    E = []
+    for nm in TG:
+        x = Q[nm, 5, .25]
+        a, z = x[:, 0, 0] / x[:, 0, 1], x[:, 0, 2] / x[:, 0, 3]
+        E.append(dict(市場=nm, 反発_本物=r4(a[0], 3), ずらした線=r4(np.median(a[1:]), 3), 上回った組=int((a[0] > a[1:]).sum()), 二四本後_本物=r4(z[0], 3), 二四本後_ずらした線=r4(np.median(z[1:]), 3)))
+    E = pd.DataFrame(E)
+    E.to_csv(os.path.join(OUT, "bounce_markets.csv"), index=False)
+    print(E.to_string(index=False))
+
+
 if __name__ == "__main__":
-    dict(check=check, run=run)[CMD]()
+    dict(check=check, run=run, more=more)[CMD]()
