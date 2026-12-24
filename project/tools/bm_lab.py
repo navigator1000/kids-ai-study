@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """月末の3〜4日だけ、米国債を買う（第74部、2026-12-24）。計画書 research/bond_month_end.md。
 
-使い方：python3 -I -W ignore project/tools/bm_lab.py <Yahoo の日足> <a144.npy> check|run
+使い方：python3 -I -W ignore project/tools/bm_lab.py <Yahoo の日足> <a144.npy> check|run|more
 """
 import json
 import os
@@ -151,5 +151,27 @@ def run():
     print("オススメの形に足す（同じぶれ）：", r4(q[0]), "→", r4(q[1]), "　2022年から", r4(q[2]), "→", r4(q[3]), "　相関", r4(q[4]))
 
 
+def more():
+    """後から足した確かめ（判定は変えない）：費用がいくらまでなら残るか・円でいくらか・10年だけと超長期だけ"""
+    E = {s: excess(s) for s in ("IEF", "TLT")}
+    P = [pd.Period(x, "M") for x in ("2019-01", "2026-11", "2022-01")]
+    T = []
+    for nm in ("IEF", "TLT"):
+        for k in (2, 3, 4, 5):
+            v = window(E[nm], k)
+            v = v[(v.index >= P[0]) & (v.index <= P[1])]
+            T.append(dict(中身={"IEF": "10年", "TLT": "超長期"}[nm], 日数=k, 平均=r4(100 * v.mean(), 3), ぶれ=r4(100 * v.std(), 2), **{f"費用{c}%": r4(stab(v - c / 100)) for c in (0, .02, .04, .06, .1)}, 百万円あたり1年=r4(12 * 1e6 * (v.mean() - COST[nm]), 0)))
+    T = pd.DataFrame(T)
+    T.to_csv(os.path.join(OUT, "cost.csv"), index=False)
+    print(T.to_string(index=False))
+    G = par10()
+    for a, b in (("1970-02", "1981-12"), ("1982-01", "2002-07")):
+        for k in (1, 2, 3, 4):
+            v = window(G, k)
+            v = v[(v.index >= pd.Period(a, "M")) & (v.index <= pd.Period(b, "M"))]
+            print(a, b, k, "日", r4(100 * v.mean(), 3), "t", r4(tval(v)), end="　")
+        print()
+
+
 if __name__ == "__main__":
-    dict(check=check, run=run)[CMD]()
+    dict(check=check, run=run, more=more)[CMD]()
