@@ -363,5 +363,88 @@ def combo():
     print("○" if ok else "×", "4. 3つ一緒が、1位の窓も「割り引き＋12月」もよくなる ：", r4(a["一位の窓"]), "→", r4(b["一位の窓"]), "、", r4(a["割り引き十二月"], 3), "→", r4(b["割り引き十二月"], 3))
 
 
+def fx_months(K, T):
+    """合図も線もドル建てのまま、売買だけ円建ての板でする時の月の成績"""
+    t, p = usdjpy()
+    v = np.zeros(NM)
+    for (s, a), g in T.groupby(["s", "coin"]):
+        D = K.S[s][0][a]
+        t0 = D.t.as_unit("s").asi8[g.i.to_numpy()]
+        q = np.interp(t0 + 86400, t, p) / np.interp(t0 + 900 * g.j.to_numpy(), t, p)
+        x = g.net.to_numpy() + g.side.to_numpy() * (D.c[g.i.to_numpy()] / D.atr[g.i.to_numpy()]) * (q - 1)
+        v += np.bincount(g.m, x * .25, NM)[:NM]
+    return v
+
+
+VAR = ("Vantage・ドル建て", "国内・ドル建て", "国内・合図はドル建て、売買は円建て", "国内・円建て", "国内・円建て・メンテナンス込み")
+
+
+def more_one(h):
+    out = {k: [] for k in VAR}
+    yen(False)
+    A, B = Book(h, VAN), Book(h, HOME)
+    yen(True)
+    C, D = Book(h, HOME), Book(h, HOME, True)
+    for r in range(12):
+        T = B.trades(r)
+        for k, v in zip(VAR, (mon(A.trades(r)), mon(T), fx_months(B, T), mon(C.trades(r)), mon(D.trades(r)))):
+            out[k].append(v)
+    return {k: np.array(v) for k, v in out.items()}
+
+
+def more():
+    """後から足した確かめ（判定は変えない）：値段の建て方とメンテナンスを144通りで・証拠金・円"""
+    with mp.get_context("fork").Pool(4) as p:
+        Q = p.map(more_one, range(12), 1)
+    X = {k: np.concatenate([q[k] for q in Q]) for k in VAR}
+    R = [dict(数え方=k, **{n: r4(np.median(z)) for n, z in zip(NM_[:4], np.array([five(v)[:4] for v in X[k]]).T)}, 一年パーセント=r4(np.median(12 * X[k][:, M0:].mean(1))),
+              Vantageよりよくなった数=int(sum(stab(v[M0:]) > stab(u[M0:]) for u, v in zip(X[VAR[0]], X[k]))), 一位を超えた数=int(sum(stab(v[M1:]) > 1.273 for v in X[k]))) for k in VAR]
+    R = pd.DataFrame(R)
+    R.to_csv(os.path.join(OUT, "price.csv"), index=False)
+    print(R.to_string(index=False))
+    # 証拠金：1R＝1% の時に、同時に持っている額が資金の何倍になるか
+    yen(True)
+    K = Book(0, HOME, True)
+    T = K.trades(0)
+    T = T[T.m >= M0]
+    t0 = (T.d.astype("datetime64[s]").astype("int64").to_numpy() // 900) + 4 * T.s.to_numpy()
+    o = t0.min()
+    n = np.zeros(int(t0.max() - o + 200))
+    np.add.at(n, t0 - o + T.j.to_numpy(), .01 * T.w.to_numpy())
+    np.add.at(n, t0 - o + 96, -.01 * T.w.to_numpy())
+    n = np.cumsum(n)
+    print("1R＝1% の時に同時に持つ額（資金の何倍か）：持っている時の真ん中", r4(np.median(n[n > 1e-9])), "、99%点", r4(np.quantile(n, .99)), "、最大", r4(n.max()), "　2倍までの口座で要る証拠金は最大で資金の", r4(50 * n.max(), 0), "%")
+    # 円：97.5万円、1年（12か月）の合計。第91部と同じ引き方
+    sys.argv = ["x", "run", *NINE]
+    import hc_lab as HC
+    HC.load()
+    G, BF, CAP = HC.ready(), HC.BF, HC.BF.CAP
+    u = .1 * float(HC.L.full_hourly("GSPC").c.iloc[-1]) * HC.L.YEN / CAP * 100
+    C, b = G["C"], HC.fee_b(.6)[84:] / CAP * 100
+    c = 2 * C.months(C.a, C.b, np.ones(len(C.a)), hold=HC.VAN) * u
+    N, rng = 40000, np.random.default_rng(930)
+    i, s = rng.integers(0, 144, N), rng.integers(48, 117, (N, 4))
+    m = np.concatenate([np.stack([s[:, j] + q for q in range(3)], 1) for j in range(4)], 1)
+    k = dict(a=G["cut"]["a"], b=HC.cut_b(.6), c=.22)
+    Y = []
+    for nm, x in (("見た成績のまま", dict(a=1.0, b=1.0, c=1.0)), ("割り引いた時", k)):
+        sh = lambda v, f: v - (1 - f) * v[..., 48:119].mean(-1, keepdims=True)      # noqa: E731
+        for ac, key in (("Vantage", VAR[0]), ("国内", VAR[4])):
+            A = 2 * X[key]
+            for la, lb, lc in ((1, 0, 0), (1, 3, 0), (1, 3, 3), (1, 5, 3)):
+                y = la * sh(A, x["a"])[i[:, None], m] + lb * sh(b, x["b"])[m] + lc * sh(c, x["c"])[m]
+                z, q = y.sum(1), np.cumsum(np.c_[np.zeros(N), y], 1)
+                dd = (np.maximum.accumulate(q, 1) - q).max(1)
+                V = la * A[:, M0:] + lb * b[M0:NM] + lc * c[M0:]
+                D = la * (A[:, M0:] - (1 - k["a"]) * A[:, M0:].mean(1, keepdims=True)) + lb * (b[M0:NM] - (1 - k["b"]) * b[M0:NM].mean()) + lc * (c[M0:] - (1 - k["c"]) * c[M0:].mean())
+                D = np.c_[D, np.full(len(D), la * 2 * HC.DEC["a"] + (lb * HC.DEC["b"] + lc * 200) / CAP * 100)]
+                w = "オススメの形" + (f"＋仲値の後{lb}万通貨" if lb else "") + (f"＋S&P500 {lc / 10}ロット" if lc else "")
+                Y.append(dict(数え方=nm, 暗号資産の口座=ac, 回し方=w, 一年の真ん中の円=round(np.median(z) * CAP / 100, -2), 悪い方から5パーセント=round(np.quantile(z, .05) * CAP / 100, -2), マイナスの割合=r4(100 * (z < 0).mean(), 0), 落ち込みの95パーセント点=round(np.quantile(dd, .95) * CAP / 100, -2),
+                              一位の窓=r4(np.median([stab(v[53:]) for v in V])), 二〇一九年から=r4(np.median([stab(v) for v in V])), 割り引き十二月=r4(np.median([stab(v) for v in D]))))
+    Y = pd.DataFrame(Y)
+    Y.to_csv(os.path.join(OUT, "yen.csv"), index=False)
+    print(Y.to_string(index=False))
+
+
 if __name__ == "__main__":
-    dict(check=check, run=run, combo=combo)[CMD]()
+    dict(check=check, run=run, combo=combo, more=more)[CMD]()
