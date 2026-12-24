@@ -230,5 +230,71 @@ def run():
     print(H.to_string(index=False))
 
 
+def more():
+    """後から足した確かめ（判定は変えない）：費用をそろえた比べ、費用の前の比べ、10銘柄が自分の成績で選び直した時"""
+    P = settings()
+    F = load(["BTC", "ETH"] + NEW)
+    f0 = {a: first(F, a) for a in NEW}
+    X = {a: rows(a, P, F) for a in NEW}
+    Y = {a: rows(a, P, F, BTC_COST, BTC_SWAP) for a in NEW}              # BTC と同じ費用で回せたとしたら
+    B, E = rows("BTC", P, F, BTC_COST, BTC_SWAP), rows("ETH", P, F)
+    out = []
+
+    def line(nm, f, ref):
+        v = {}
+        for t0, tx in ((24, "2019年から"), (48, "2021年から"), (84, "2024年から")):
+            q = [stab(f(p, q)[max(f0[p], f0[q], t0):]) for p, q in itertools.combinations(NEW, 2)]
+            r = stab(ref[t0:])
+            v.update({f"45組の真ん中_{tx}": r4(np.median(q)), f"BTCとETH_{tx}": r4(r), f"BTCとETHより上の組_{tx}": int((np.array(q) > r).sum())})
+        out.append(dict(比べ方=nm, **v))
+    line("費用の前", lambda p, q: monthly(X[p], "gross") + monthly(X[q], "gross"), monthly(B, "gross") + monthly(E, "gross"))
+    line("費用の後（片方は BTC、もう片方は ETH と同じ費用）", lambda p, q: (monthly(X[p], "net") + monthly(Y[q], "net") + monthly(Y[p], "net") + monthly(X[q], "net")) / 2, monthly(B, "net") + monthly(E, "net"))
+    line("費用の後（どちらも ETH と同じ費用）", lambda p, q: monthly(X[p], "net") + monthly(X[q], "net"), monthly(rows("BTC", P, F), "net") + monthly(E, "net"))
+    # 自分の成績で毎年選び直した時
+    ST = [(k, n, s, v) for k in (.3, .4, .5, .6, .7, .8, 1.0, 1.2) for n in (0, 3, 5, 10, 20, 50) for s in (1, -1) for v in ("なし", "静か", "荒い")]
+
+    def grid(a, cost=COST, swap=SWAP):
+        R = np.zeros((2, len(ST), NM))
+        for i, h in enumerate((0, 12)):
+            f = F[a, h]
+            for j, (k, n, s, v) in enumerate(ST):
+                hit, g = hits(f, k, n, s, v)
+                q = np.where(hit)[0]
+                r = (s * (f["c"][q] - g[q]) - cost * g[q] - (swap * g[q] if s > 0 else 0)) / f["atr"][q] * .25
+                z = (f["m"][q] >= 0) & (f["m"][q] < NM)
+                R[i, j] = np.bincount(f["m"][q][z], r[z], NM)
+        return R
+
+    def walk(R, m0):
+        """毎年1月、数え始めてから12か月以上あれば、それまでの安定度で1つ選ぶ（入った月が6割以上・平均プラスだけ）"""
+        v = np.full(NM, np.nan)
+        for b in range(24, NM, 12):
+            if b - m0 < 12:
+                continue
+            w = np.zeros(NM)
+            for i in range(2):
+                tr = R[i][:, m0:b]
+                sd = tr.std(1)
+                sc = np.where((sd > 0) & ((tr != 0).mean(1) >= .6) & (tr.mean(1) > 0), tr.mean(1) / np.where(sd > 0, sd, 1), -np.inf)
+                if np.isfinite(sc.max()):
+                    w += R[i][np.argmax(sc)]
+            v[b:b + 12] = w[b:b + 12]
+        return v
+    G = {a: grid(a) for a in NEW + ["ETH"]}
+    G["BTC"] = grid("BTC", BTC_COST, BTC_SWAP)
+    st0 = {a: int(F[a, 12]["m"][np.isfinite(F[a, 12]["med"])][0]) + 1 for a in G}
+    fin = lambda v, t: stab(v[t:][np.isfinite(v[t:])])                   # noqa: E731
+    W = {(p, q): walk(G[p] + G[q], max(st0[p], st0[q])) for p, q in itertools.combinations(NEW, 2)}
+    w0 = walk(G["BTC"] + G["ETH"], max(st0["BTC"], st0["ETH"]))
+    v = {}
+    for t0, tx in ((24, "2019年から"), (48, "2021年から"), (84, "2024年から")):
+        q = np.array([fin(w, t0) for w in W.values()])
+        v.update({f"45組の真ん中_{tx}": r4(np.median(q)), f"BTCとETH_{tx}": r4(fin(w0, t0)), f"BTCとETHより上の組_{tx}": int((q > fin(w0, t0)).sum())})
+    out.append(dict(比べ方="それぞれの組が、自分の成績で毎年選び直す（費用は ETH と同じ、BTC だけ BTC の費用）", **v))
+    D = pd.DataFrame(out)
+    D.to_csv(os.path.join(OUT, "more.csv"), index=False)
+    print(D.T.to_string(header=False))
+
+
 if __name__ == "__main__":
-    dict(check=check, run=run)[CMD]()
+    dict(check=check, run=run, more=more)[CMD]()
