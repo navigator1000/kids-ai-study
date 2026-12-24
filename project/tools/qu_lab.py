@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """4つ目にユーロドルの朝の売りを足す（第95部、2026-12-24）。計画書 research/four_safe.md。
 
-使い方：python3 -I -u -W ignore project/tools/qu_lab.py check|run|real <2026年12月のユーロドルの1分足> <2016年11月までのユーロドルの時間足> <ユーロなどの時間足> <ドル円の時間足> <Yahoo の日足 yd2> <bf_lab.py の9つの場所>
+使い方：python3 -I -u -W ignore project/tools/qu_lab.py check|run|real|fee <2026年12月のユーロドルの1分足> <2016年11月までのユーロドルの時間足> <ユーロなどの時間足> <ドル円の時間足> <Yahoo の日足 yd2> <bf_lab.py の9つの場所>
 """
 import datetime as dt
 import glob
@@ -61,7 +61,7 @@ def setup():
     G["cut"]["e"] = float(np.clip(np.nanmean(R[o]) / np.nanmean(R[n]), 0, 1))
     assert np.isfinite(G["cut"]["e"])
     HC.DEC["e"] = .5 * D.R.sum()
-    _G.update(G=G, BF=HC.BF, e=v, e2=v2, D=D, z=z, c=c, P=P)
+    _G.update(G=G, BF=HC.BF, e=v, e2=v2, D=D, z=z, c=c, w=w, P=P)
     return G
 
 
@@ -214,5 +214,48 @@ def real():
         print("○" if ok else "×", f"5. 本当に注文できる量（{ac}）：割り引き＋12月", g.割り引き十二月, "→", h.割り引き十二月, "、マイナスの1年", g["割り引き_マイナス％"], "→", h["割り引き_マイナス％"], "%（割り引き）、", g["見たまま_マイナス％"], "→", h["見たまま_マイナス％"], "%（見たまま）")
 
 
+def fee():
+    """後から足した確かめ（判定は変えない）：ユーロドルとドル円の往復の費用を変えた時（a 1R＝1%・b 3万通貨・c 0.3ロット・e 1万通貨）、年ごと"""
+    G = setup()
+    CAP, M0 = _G["BF"].CAP, JX.M0
+    with mp.get_context("fork").Pool(4) as p:
+        Q = p.map(book_one, range(12), 1)
+    X = {k: 2 * np.concatenate([q[k] for q in Q]) for k in ("Vantage", "国内")}
+    u = .1 * float(HC.L.full_hourly("GSPC").c.iloc[-1]) * HC.L.YEN / CAP * 100
+    C = G["C"]
+    c = 2 * C.months(C.a, C.b, np.ones(len(C.a)), hold=HC.VAN) * u
+    x = _G["P"].at.reindex(EU.DAYS.tz_localize("Europe/London").tz_convert("UTC").as_unit("s").asi8 + 9 * 3600).to_numpy()
+    R, Y = [], {}
+    old_ = np.asarray(EU.DAYS < "2016-12-01")
+    for qe in (.4, .7, 1.0, 1.4):
+        k = _G["c"] * qe / .7
+        y = (_G["z"] - k) * x * 1e4 * 161.53 / CAP * 100
+        ok = np.isfinite(y)
+        e = np.bincount(EU.MI[ok], y[ok], EU.N0)[120:]
+        w = (_G["z"] - k) * _G["w"]                                      # 割り引きは計画のとおり R で
+        ce = float(np.clip(np.nanmean(w[old_]) / np.nanmean(w[~old_]), 0, 1))
+        de = float((_G["D"].pips - (qe - .7)).sum()) * 161.53 / CAP * 100
+        for qb in (.6, .9, 1.2):
+            b, cb = HC.fee_b(qb)[84:] / CAP * 100, HC.cut_b(qb)
+            r = dict(ユーロドルの往復=qe, ドル円の往復=qb)
+            for ac in X:
+                A = X[ac]
+                V = A[:, M0:] + 3 * b[M0:119] + 3 * c[M0:] + e[M0:]
+                D = V - ((1 - G["cut"]["a"]) * A[:, M0:].mean(1, keepdims=True) + 3 * (1 - cb) * b[M0:119].mean() + 3 * .78 * c[M0:].mean() + (1 - ce) * e[M0:].mean())
+                D = np.c_[D, np.full(len(D), 2 * HC.DEC["a"] + 3 * HC.DEC["b"] / CAP * 100 + 600 / CAP * 100 + de)]
+                r.update({f"{ac}_1位の窓": r4(np.median([stab(v[53:]) for v in V])), f"{ac}_割り引き十二月": r4(np.median([stab(v) for v in D]))})
+                if qe == .7 and qb == .6:
+                    Y[ac] = {y_: int(round(np.median(V[:, 12 * j:12 * j + 12].sum(1)) * CAP / 100, -2)) for j, y_ in enumerate(range(2019, 2027))}
+                    dd = [(np.maximum.accumulate(np.r_[0, np.cumsum(v)]) - np.r_[0, np.cumsum(v)]).max() for v in V]
+                    Y[ac + "の落ち込み（月末、真ん中）"] = int(round(np.median(dd) * CAP / 100, -2))
+            R.append(r)
+    R = pd.DataFrame(R)
+    R.to_csv(os.path.join(OUT, "fee.csv"), index=False)
+    print(R.to_string(index=False))
+    print("年ごとの円", Y)
+    g = _G["z"][~old_]
+    print("e の1回の値動き（費用の前）：平均", r4(1e4 * np.nanmean(g), 2), "ベーシスポイント、ぶれ", r4(1e4 * np.nanstd(g), 1), "、勝率（0.7pips の後）", r4(100 * np.nanmean((_G["z"] - _G["c"])[~old_][np.isfinite(g)] > 0), 1), "%、いちばん悪い日", r4(100 * np.nanmin(g), 2), "%")
+
+
 if __name__ == "__main__":
-    dict(check=check, run=run, real=real)[CMD]()
+    dict(check=check, run=run, real=real, fee=fee)[CMD]()
