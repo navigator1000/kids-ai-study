@@ -276,6 +276,10 @@ def late():
     d = pip[:, 55] - pip[:, 60]
     A = table(H)[lambda t: t.g].pip
     print(f"9時55分は10時より {d.mean():+.2f}pips 高い（誤差 {se(d):.2f}）。2017年からの9時→10時の平均 {A.mean():+.2f}pips に足すと、9時→9時55分の見込みは {A.mean() + d.mean():+.2f}pips（費用は{COST}pips）")
+    G = [dict(見たもの=nm, 日数=int(np.isfinite(v).sum()), 平均pips=r4(np.nanmean(v)), 誤差=r4(se(v[np.isfinite(v)]))) for nm, v in
+         (("9時→9時55分", pip[:, 55]), ("9時→10時", pip[:, 60]), ("9時55分と10時の差", d), ("9時55分→10時15分", pip[:, 75] - pip[:, 55]), ("9時55分→11時", pip[:, 120] - pip[:, 55]))]
+    pd.DataFrame(G).to_csv(os.path.join(OUT, "late_gap.csv"), index=False)
+    print(pd.DataFrame(G).to_string(index=False))
 
 
 if __name__ == "__main__":

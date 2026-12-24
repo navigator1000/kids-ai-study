@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""ドル円の仲値の後：ゴトー日の9時55分に売り、10時20分に買い戻す（第25部、2026-12-24）。計画書 research/after_fix.md。
+
+値段は Dukascopy の売値の1分足（USDJPY_<年-月-日>.bi5）。日本時間の9時＝UTC の0時。
+  python3 -I -W ignore project/tools/af_lab.py <1時間足の置き場> check <1分足の置き場>              道具の確かめ（成績は出さない）
+  python3 -I -W ignore project/tools/af_lab.py <1時間足の置き場> gate <1分足の置き場>               段階1（関門、2025年1月〜2026年3月25日）
+  python3 -I -W ignore project/tools/af_lab.py <1時間足の置き場> run <1分足の置き場> [<a144.npy>]    段階2
+"""
+import datetime as dt
+import lzma
+import os
+import sys
+
+import numpy as np
+import pandas as pd
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import gt_lab as G  # noqa: E402
+
+OUT = os.path.join(HERE, "..", "research", "after_fix")
+MD = sys.argv[3]
+SEEN = dt.date(2026, 3, 30)                            # この日から後は、思いついた時に見た日
+COST, NM, SELL, BUY = 1.6, 87, 55, 80                  # 月の番号は2019年1月が0、2026年3月が86
+IN, EX = (53, 54, 55, 56, 57), (70, 75, 80, 90, 105)
+r4 = lambda x, n=2: round(float(x), n)                 # noqa: E731
+path = lambda d: os.path.join(MD, f"USDJPY_{d}.bi5")   # noqa: E731
+
+
+def want(a, b):
+    """ゴトー日のうち、a 以上 b 以下の日"""
+    return [d for d in G.gotobi(G.bank()) if a <= d <= b]
+
+
+def load(D):
+    """P[日, 分]＝その分の始値（取引のない分は、直前の終値）。分は日本時間9時から数えて1日ぶん"""
+    P, gap = np.full((len(D), 1440), np.nan), 0
+    for i, d in enumerate(D):
+        a = np.frombuffer(lzma.decompress(open(path(d), "rb").read()), G.DT)
+        a = a[a["v"] > 0]
+        k = a["t"].astype(int) // 60
+        P[i, k] = a["o"] / 1000
+        c = np.full(1440, np.nan)
+        c[k] = a["c"] / 1000
+        c = pd.Series(c).ffill().to_numpy()
+        gap += int(np.isnan(P[i, SELL])) + int(np.isnan(P[i, BUY]))
+        P[i] = np.where(np.isfinite(P[i]), P[i], np.r_[np.nan, c[:-1]])
+    return P, gap
+
+
+def short(P, a=SELL, b=BUY):
+    """売って買い戻した pips（費用の前）"""
+    return 100 * (P[:, a] - P[:, b])
+
+
+def month(D, P, v):
+    """月ごとの損益（%、入った値段に対して）。2019年1月〜2026年3月"""
+    m = np.array([(d.year - 2019) * 12 + d.month - 1 for d in D])
+    ok = (m >= 0) & (m < NM)
+    return np.bincount(m[ok], weights=(v / P[:, SELL])[ok], minlength=NM)
+
+
+def check():
+    D = [d for d in want(G.D0, G.D1) if os.path.exists(path(d))]
+    P, gap = load(D)
+    tot = tot1 = 0.0
+    for d in D:                                        # 部品を使わない数え直し
+        raw, B = lzma.decompress(open(path(d), "rb").read()), {}
+        for i in range(0, len(raw), 24):
+            if raw[i + 20:i + 24] != b"\0\0\0\0":
+                B[int.from_bytes(raw[i:i + 4], "big")] = (int.from_bytes(raw[i + 4:i + 8], "big"), int.from_bytes(raw[i + 8:i + 12], "big"))
+        at = lambda s: B[s][0] if s in B else B[max(t for t in B if t < s)][1]      # noqa: E731
+        tot += (at(55 * 60) - at(80 * 60)) / 10
+        tot1 += (at(56 * 60) - at(80 * 60)) / 10
+    s = short(P).sum()
+    H = G.hours()
+    same = sum(abs(H[G.eh(d, 1)] - P[i, 60]) < 1e-9 for i, d in enumerate(D))
+    print("1分足のあるゴトー日", len(D), "日（", D[0], "〜", D[-1], "）、10時の値段が1時間足と同じ", same, "日、使う分に取引がなかった所", gap)
+    print("数え直しとの差", f"{abs(s - tot):.1e}", "OK" if abs(s - tot) < 1e-6 and same == len(D) else "ちがう", "　わざと1分ずらすと変わる", abs(s - tot1) > 1e-3)
+    assert abs(s - tot) < 1e-6 and same == len(D)
+
+
+def line(nm, v):
+    n = v - COST
+    return dict(組=nm, 回数=len(v), 費用の前pips=r4(v.mean()), 費用の前t値=r4(G.tval(v)), 費用の後pips=r4(n.mean()), 費用の後t値=r4(G.tval(n)), 勝率=r4(100 * (n > 0).mean(), 1), いちばん悪い回pips=r4(n.min(), 1))
+
+
+def gate():
+    os.makedirs(OUT, exist_ok=True)
+    D = want(dt.date(2025, 1, 1), SEEN - dt.timedelta(days=1))
+    miss = [d for d in D if not os.path.exists(path(d))]
+    if miss:
+        sys.exit(f"まだ {len(miss)} 日たりない：{miss[0]}〜{miss[-1]}")
+    P, _ = load(D)
+    v, y = short(P), np.array([d.year for d in D])
+    R = pd.DataFrame([line("2025年1月〜2026年3月25日（見ていない日）", v), line("　2025年", v[y == 2025]), line("　2026年1〜3月", v[y == 2026])])
+    R.to_csv(os.path.join(OUT, "gate.csv"), index=False)
+    print(R.to_string(index=False), "\n関門：", "○ 段階2へ" if v.mean() > COST else "× ここで終わり")
+    W = pd.DataFrame([dict(売る時刻=f"9時{a}分", **{f"{10 + (b - 60) // 60}時{(b - 60) % 60:02d}分": r4(short(P, a, b).mean() - COST) for b in EX}) for a in IN])
+    W.to_csv(os.path.join(OUT, "gate_near.csv"), index=False)
+    print("参考：時刻を変えた時の、費用の後の平均 pips\n", W.to_string(index=False))
+
+
+def run():
+    os.makedirs(OUT, exist_ok=True)
+    D = want(G.D0, G.D1)
+    assert all(os.path.exists(path(d)) for d in D if d < SEEN), "1分足がそろっていない"
+    D = [d for d in D if os.path.exists(path(d))]
+    P, _ = load(D)
+    old, y = np.array([d < SEEN for d in D]), np.array([d.year for d in D])
+    D0, P0, y0 = [d for d in D if d < SEEN], P[old], y[old]
+    v = short(P0)
+    x, x2 = month(D0, P0, v - COST), month(D0, P0, v - 2 * COST)
+    st = [G.stab(x), G.stab(x[24:60]), G.stab(x[60:]), G.stab(x2)]
+    near = pd.DataFrame([[G.stab(month(D0, P0, short(P0, a, b) - COST)) for b in EX] for a in IN], index=[f"9時{a}分" for a in IN], columns=[f"10時{b - 60:02d}分" for b in EX])
+    rng, k, fk = np.random.default_rng(25), np.arange(len(D0)), []
+    for _ in range(2000):
+        a = rng.integers(90, 870, len(D0))
+        fk.append(G.stab(month(D0, P0, 100 * (P0[k, a] - P0[k, a + BUY - SELL]) - COST)))
+    fk, md = np.array(fk), float(np.median(near.to_numpy()))
+    p95, e = float(np.quantile(fk, .95)), v[y0 <= 2018] - COST
+    l1, l2, l3, l4 = st[0] >= 1 and min(st[1:]) >= .5, md >= .8, st[0] > p95, e.mean() > 0
+    R = pd.DataFrame([dict(線=1, 内容="2019年から／2021〜23年／2024〜26年3月／費用2倍", 数字="／".join(f"{q:.2f}" for q in st), 判定="○" if l1 else "×"),
+                      dict(線=2, 内容="25通りの真ん中（下〜上）", 数字=f"{md:.2f}（{near.to_numpy().min():.2f}〜{near.to_numpy().max():.2f}）", 判定="○" if l2 else "×"),
+                      dict(線=3, 内容="でたらめな時刻の95%点", 数字=f"{p95:.2f}（真ん中 {np.median(fk):.2f}、本物以上 {int((fk >= st[0]).sum())}/2000）", 判定="○" if l3 else "×"),
+                      dict(線=4, 内容="2017〜2018年の費用の後の平均", 数字=f"{e.mean():+.2f}pips（t {G.tval(e):.2f}、{len(e)}回）", 判定="○" if l4 else "×")])
+    mid = st[0] >= .5 and st[3] >= 0 and md >= .5 and l3
+    R.to_csv(os.path.join(OUT, "lines.csv"), index=False)
+    near.round(2).to_csv(os.path.join(OUT, "near.csv"))
+    print(R.to_string(index=False), "\n答え：", "★（仮）" if l1 and l2 and l3 and l4 else "△" if mid else "×")
+    print(near.round(2).to_string())
+    Y = pd.DataFrame([line("見ていない日ぜんぶ", v)] + [line(f"{q}年" + ("（3月25日まで）" if q == 2026 else ""), v[y0 == q]) for q in sorted(set(y0))] + [line("思いついた時に見た日（2026年3月30日から）", short(P[~old]))])
+    Y.to_csv(os.path.join(OUT, "years.csv"), index=False)
+    print(Y.to_string(index=False))
+    W = pd.DataFrame([dict(分=t, 時刻=f"{9 + t // 60}時{t % 60:02d}分", 九時55分からの平均pips=r4(np.mean(100 * (P0[:, t] - P0[:, SELL])))) for t in (0, 30, 45, 50, 53, 54, 55, 56, 57, 58, 60, 65, 70, 75, 80, 90, 105, 120, 180, 360)])
+    W.to_csv(os.path.join(OUT, "path.csv"), index=False)
+    print(W.T.to_string(header=False))
+    if len(sys.argv) > 4:
+        A = np.load(sys.argv[4])[:, 24:24 + NM]
+        for lot in (0.1, 0.5):                         # 1ロット＝10万ドル。1pips＝1ロットで1,000円、資金97.5万円
+            q = np.bincount([(d.year - 2019) * 12 + d.month - 1 for d in D0 if d.year >= 2019], weights=(v[y0 >= 2019] - COST) * 1000 * lot / 975000 * 100, minlength=NM)
+            print(f"{lot}ロット：1年 {12 * q.mean() * 9750:+,.0f}円、オススメの形に足した見込み {np.median([G.stab(a) for a in A]):.3f} → {np.median([G.stab(a + q) for a in A]):.3f}（2026年3月まで）")
+
+
+if __name__ == "__main__":
+    dict(check=check, gate=gate, run=run)[sys.argv[2]]()
