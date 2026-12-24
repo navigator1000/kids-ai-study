@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """オススメの形の「毎年1月の選び直し」は要るのか（第81部、2026-12-24）。計画書 research/repick.md。
 
-使い方：python3 -I -W ignore project/tools/pk_lab.py <12銘柄の1時間足> <12時間足> <cache_bw> check|run
+使い方：python3 -I -W ignore project/tools/pk_lab.py <12銘柄の1時間足> <12時間足> <cache_bw> check|run|more
 """
 import multiprocessing as mp
 import os
@@ -146,7 +146,7 @@ def check():
                 w = np.bincount(f["m"][i], r, NM)[:NM]
                 e = np.abs(w - R[j]) * (np.arange(NM) >= first(D))
                 n += 1
-                bad += (e * use * (np.arange(NM) >= first(D) + (0 if v == "なし" else 11))).max() > 1e-6      # 静か・荒いの境目は1年分の真ん中なので、上場した日の扱いの違いが消える1年後から
+                bad += (e * use * (np.arange(NM) >= first(D) + (2 if v == "なし" else 11))).max() > 1e-6      # 数え始めの日（値動きの真ん中が出る120日目）が、上場した日の扱いで1日ずれる。静か・荒いの境目は1年分の真ん中なので1年後から
                 far += e.sum()
     print("10銘柄の設定ごとの成績の数え直し", n, "通り、違い", bad, "　取引所が止まった月も入れた、ずれの合計", r4(far / n, 3), "R（1通りあたり、9年分）")
     assert bad == 0
@@ -202,5 +202,37 @@ def run():
     print("2026年11月までで選んだ、2027年の設定（上位3つ）\n", N.to_string(index=False))
 
 
+def near(h):
+    """D の近い形（線の高さ6 × 平均の日数4、上なら買い・下なら売り）と、D の中身。10銘柄にも当てる"""
+    P = BL.pair(h)
+    G, X = [], {s: coins10(s) for s in P}
+    for k in (.4, .5, .6, .7, .8, 1.0):
+        for n in (5, 10, 20, 50):
+            pk = [(k, n, 1, "なし"), (k, n, -1, "なし")]
+            T = pd.concat([BL.legs(DD, [(M0, NM, st)]) for DD, _ in P.values() for st in pk], ignore_index=True)
+            v = BL.months(T)
+            j = [ST.index(st) for st in pk]
+            w = sum((S[j].sum(0) / np.maximum(c, 1)) for S, c in X.values())
+            d = dict(始まり=h, 線=k, 平均=n, 安定度=stab(v[M0:]), 二二年から=stab(v[60:]), 十銘柄=stab(w[M0:]), 十銘柄_2022=stab(w[60:]))
+            if (k, n) == (.6, 20):
+                y = [24 * v[m:m + 12].mean() for m in range(M0, NM, 12)]
+                d.update(回数=len(T) / 7.92, 買い=stab(BL.months(T[T.side > 0])[M0:]), 売り=stab(BL.months(T[T.side < 0])[M0:]), 二一から二三=stab(v[48:84]), 二四から二六=stab(v[84:]), 年=y)
+            G.append(d)
+    return G
+
+
+def more():
+    """後から足した確かめ（判定は変えない）：D の近い形と、見ていない10銘柄での D"""
+    with mp.Pool(4) as pool:
+        Q = pd.DataFrame([x for q in pool.map(near, range(12), 1) for x in q])
+    T = Q.groupby(["線", "平均"])[["安定度", "二二年から", "十銘柄", "十銘柄_2022"]].median().round(2).reset_index()
+    T.to_csv(os.path.join(OUT, "near.csv"), index=False)
+    print("D の近い形24通り（始まりの時刻12通りの真ん中）\n", T.pivot(index="線", columns="平均", values="安定度").to_string(), "\n2022年から\n", T.pivot(index="線", columns="平均", values="二二年から").to_string(), "\n見ていない10銘柄（費用は ETH と同じ）\n", T.pivot(index="線", columns="平均", values="十銘柄").to_string())
+    print("24通りの真ん中", T.安定度.median(), T.二二年から.median(), "　10銘柄", T.十銘柄.median(), T.十銘柄_2022.median())
+    D = Q[(Q.線 == .6) & (Q.平均 == 20)]
+    print("D の中身（真ん中）：1年の回数", r4(D.回数.median(), 0), "　買いだけ", r4(D.買い.median()), "　売りだけ", r4(D.売り.median()), "　2021〜23年", r4(D.二一から二三.median()), "　2024〜26年", r4(D.二四から二六.median()), "　10銘柄", r4(D.十銘柄.median()), r4(D.十銘柄_2022.median()))
+    print("年ごと（1R＝1%、%）", dict(zip(range(2019, 2027), np.median(np.array(D.年.tolist()), 0).round(1))))
+
+
 if __name__ == "__main__":
-    dict(check=check, run=run)[CMD]()
+    dict(check=check, run=run, more=more)[CMD]()
