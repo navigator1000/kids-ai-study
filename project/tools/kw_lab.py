@@ -49,29 +49,30 @@ def build():
         err = ~lock & ((o > pc + w + 1.5 * tk) | (o < pc - w - 1.5 * tk))
         jump = np.abs(v[0] / np.r_[np.nan, v[3][:-1]] - 1) > K.LIMIT
         err |= np.isnan(pc) & jump                                       # 分割の日などで制限を確かめられない時は、30%を超えたら誤りとみなす
-        return t, up, err, tk / cl, (h > pc + w + 1.5 * tk) & ~lock, np.isfinite(pc)
+        return t, up, err, tk / cl, (h > pc + w + 1.5 * tk) & ~lock, np.isfinite(pc), cl
     with ThreadPoolExecutor(4) as p:
         R = list(p.map(one, code))
     S = (len(days), len(code))
-    U, E, T = np.zeros(S, bool), np.zeros(S, bool), np.full(S, np.nan, np.float32)
+    U, E, T, Y = np.zeros(S, bool), np.zeros(S, bool), np.full(S, np.nan, np.float32), np.full(S, np.nan, np.float32)
     over = tot = 0
-    for j, (t, up, er, tk, ov, ok) in enumerate(R):
+    for j, (t, up, er, tk, ov, ok, cl) in enumerate(R):
         k = (t < len(at)) & (at[np.minimum(t, len(at) - 1)] >= 0)
         i = at[t[k]]
-        U[i, j], E[i, j], T[i, j] = up[k], er[k], tk[k]
+        U[i, j], E[i, j], T[i, j], Y[i, j] = up[k], er[k], tk[k], cl[k]
         g = t[k] >= 14790
         over, tot = over + int(ov[k][g].sum()), tot + int(ok[k][g].sum())
-    np.savez_compressed(ARG[2], up=U, err=E, tick=T)
+    np.savez_compressed(ARG[2], up=U, err=E, tick=T, yen=Y)
     print("2010年7月からの日数", tot, "　高値が制限を超えた日", over, "　ストップ高で引けた日", int(U[days >= 14790].sum()), "　制限の外の寄り", int(E[days >= 14790].sum()))
 
 
 def load(real=True):
     """real：ストップ高は買えない・値段が付かない日は持ち続ける・制限の外の寄りは消す"""
-    global DAY, M, N, X, TK, ORD, OK_
+    global DAY, M, N, X, TK, ORD, TICK, YEN
     K.load()
     DAY, M, X = K.DAY, K.M, K.X
     z, a = np.load(ARG[2]), np.load(ARG[0])
-    TK = tick = np.nan_to_num(z["tick"].astype(float))
+    TK = TICK = tick = np.nan_to_num(z["tick"].astype(float))
+    YEN = z["yen"].astype(float)                                         # 当時の終値（円、分割を戻したもの）
     if real:
         O, C, D = (a[k].astype(np.float64) for k in "OCD")
         O[~(O > 0) | z["err"]], C[~(C > 0)] = np.nan, np.nan
