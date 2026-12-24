@@ -2,6 +2,7 @@
 """通った形を全部一緒に、97.5万円・最小ロットで回した時の1年（第30部、2026-12-24）。計画書 research/all_together.md。
 
 使い方：python3 -I -W ignore project/tools/al_lab.py <日足> <指数> <a144.npy> <ドル円の1時間足> <ドル円の1分足> <指数の時間足> check|run
+        同じ引数 awake <暗号> <金> <時間足> <1分足>   後から足した確かめ：夜中の合図を見送った時（後の4つは sc10_lab.py と同じ場所）
 """
 import datetime as dt
 import os
@@ -15,6 +16,7 @@ sys.path.insert(0, HERE)
 RES = os.path.join(HERE, "..", "research")
 OUT = os.path.join(RES, "all_together")
 YD, IDX, A144, FXH, FXM, IXH, CMD = sys.argv[1:8]
+REST = sys.argv[8:12]
 sys.argv = [sys.argv[0], YD, IDX, A144]
 import ny_lab as Y                                                       # noqa: E402  Y.A＝オススメの形（144通り × 119か月、%）、Y.V＝押し目買い0.1ロット（%）
 sys.argv = [sys.argv[0], FXH, "x", FXM]
@@ -171,5 +173,41 @@ def run():
     print(E.to_string(index=False))
 
 
+def awake():
+    """後から足した確かめ（判定は変えない）：0〜7時の合図を見送り、BTC は5分遅れて入った時"""
+    F, L = forms()
+    sys.argv = [sys.argv[0]] + REST
+    import sc10_lab as T10
+    _, K = T10.ready()
+    BTC = 0.01 * 59612.76 * YEN
+    get = lambda **k: T10.years(K[T10.MAIN][1], **k)                     # noqa: E731
+    t = get()
+    x0 = np.r_[np.zeros(24), np.bincount(t.m, (t.g - t.c) * BTC, 95)]
+    print("BTC の急落買いを数え直した時の差（円、月ごとの最大）", r4(np.abs(x0 - F["BTC の急落買い"])[24:].max(), 2))
+    assert np.abs(x0 - F["BTC の急落買い"])[24:].max() < 20
+    F2 = dict(F)
+    t = get(dl=5, awake=True)
+    F2["BTC の急落買い"] = np.r_[np.zeros(24), np.bincount(t.m, (t.g - t.c) * BTC, 95)]
+    n = {"BTC の急落買い": (t.m >= 24).sum() / 5.917}
+    for nm, p, k in (("S&P500 の急落買い", "index_fall/SP500/trades.csv", "GSPC"), ("ナスダック100の急落買い", "index_fall/trades.csv", "NDX")):
+        _, d, y = falls(p, 0.0002, 0.1 * last(k) * YEN)
+        d = pd.DatetimeIndex(d)
+        b = (d.hour + 9) % 24 >= 7
+        F2[nm] = bins(mon(d)[b], y[b])
+        n[nm] = (b & (d >= "2021-01-01")).sum() / 5.917
+    d, rows = Draw(), []
+    z0 = d.look(np.zeros(NM))
+    rows.append(dict(足す形="なし（オススメの形だけ）", 割引="", 一年の取引="", 一年の円_2021年から="", **z0))
+    for nm in ("BTC の急落買い", "S&P500 の急落買い", "ナスダック100の急落買い"):
+        for lab, k in (("数えたまま", 1.0), ("利益を半分", 0.5)):
+            rows.append(dict(足す形=nm, 割引=lab, 一年の取引=r4(n[nm]), 一年の円_2021年から=round(F2[nm][48:].mean() * 12, -2), **d.look(cut(F2[nm], k))))
+    for nm, g in (("BTC の急落買い＋仲値の後", ["BTC の急落買い", "仲値の後に売る"]), ("FOMC の前を除く5つ", [q for q in F2 if not q.startswith("FOMC")])):
+        for lab, k in (("数えたまま", 1.0), ("利益を半分", 0.5)):
+            rows.append(dict(足す形=nm, 割引=lab, 一年の取引="", 一年の円_2021年から=round(sum(F2[q][48:].mean() for q in g) * 12, -2), **d.look(sum(cut(F2[q], k) for q in g))))
+    T = pd.DataFrame(rows)
+    T.to_csv(os.path.join(OUT, "awake.csv"), index=False)
+    print(T.to_string(index=False))
+
+
 if __name__ == "__main__":
-    dict(check=check, run=run)[CMD]()
+    dict(check=check, run=run, awake=awake)[CMD]()
