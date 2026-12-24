@@ -215,5 +215,30 @@ def run():
                 print("候補", nm, WAYS[w], FORMS[j], r4(s1[i, j, w]), r4(s2[i, j, w]))
 
 
+def more():
+    """後から足した確かめ（判定は変えない）：BTC の急落の後の4時間。落ち方と、その時の荒れ具合で分ける"""
+    out = []
+    for nm in ("BTC", "ETH"):
+        M = Mk(nm)
+        H = LL.hourly(nm)
+        H = H[(H.t >= 1483228800 - 86400 * 40) & (H.t < 1796083200)].reset_index(drop=True)
+        w = ((H.h - H.l) / H.c).rolling(4).mean().to_numpy() * 100       # 直近4時間の、1時間足の値幅の平均（%）
+        assert len(w) == len(M.t) and np.allclose(H.o, M.o)
+        for h in (1, 4, 24):
+            for m in (.5, 1.0):
+                for wt, lo, hi in (("全部", 0, 99), ("静か（値幅1.5%未満）", 0, 1.5), ("荒い（1.5〜3%）", 1.5, 3), ("とても荒い（3%以上）", 3, 99)):
+                    s = M.sig(h, m, True)
+                    s = s[(w[s] >= lo) & (w[s] < hi)]
+                    e = M.take(s, 4)
+                    g = (M.o[e + 4] / M.o[e] - 1) * 100
+                    q = dict(銘柄=nm, 直近=f"{h}時間", 落ちた大きさ=f"ATRの{m}倍", その時=wt, 回数=len(e), その後4時間=r4(g.mean()) if len(e) else "", t=r4(g.mean() / g.std(ddof=1) * len(g) ** .5) if len(e) > 2 else "")
+                    for tx, z in (("2020年まで", M.m[e] < 48), ("2021年から", M.m[e] >= 48)):
+                        q[tx] = f"{int(z.sum())}回 {g[z].mean():+.2f}%" if z.any() else "0回"
+                    out.append(q)
+    D = pd.DataFrame(out)
+    D.to_csv(os.path.join(OUT, "wild.csv"), index=False)
+    print(D.to_string(index=False))
+
+
 if __name__ == "__main__":
-    dict(check=check, run=run)[CMD]()
+    dict(check=check, run=run, more=more)[CMD]()
