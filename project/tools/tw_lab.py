@@ -118,7 +118,7 @@ def one(h):
         y = (pa + pf)[24:]
         dec = CAP * 2 * HC.DEC["a"] / 100 + Rf[9] * float(F["d"][h, r])
         c = (pa[24:] - (1 - cut["a"]) * pa[24:].mean()) + (pf[24:] - (1 - cut["f"]) * pf[24:].mean())
-        row |= dict(本当の量の窓=stab(y[53:]), 本当の量_2019年から=stab(y), 本当の量_割り引き十二月=stab(np.r_[c, dec]), fの1R_今年=Rf[9], 上限で減らした注文=100 * (sc[on] < .999).mean(), 置けなかった注文=100 * (Nf[on] == 0).mean(), aだけの窓=stab(pa[77:]))
+        row |= dict(本当の量の窓=stab(y[53:]), 本当の量_2019年から=stab(y), 本当の量_割り引き十二月=stab(np.r_[c, dec]), fの1R_今年=Rf[9], fの費用=float((Nf * T.c.to_numpy())[on].sum() / 95), 上限で減らした注文=100 * (sc[on] < .999).mean(), 置けなかった注文=100 * (Nf[on] == 0).mean(), aだけの窓=stab(pa[77:]))
         rows.append(row)
         keep.append((pa[24:], pf[24:], c, dec, v))
     rng, Rs = np.random.default_rng(10350 + h), [t for _, _, t in B.S.values()]
