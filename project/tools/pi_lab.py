@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """有名な指標の通信簿：28の指標 × 13の市場 × 3つの時間足（第66部、2026-12-24）。計画書 research/popular.md。
 
-使い方：python3 -I -W ignore project/tools/pi_lab.py <指数の時間足> <暗号> <金> <時間足> <1分足> <2018年11月までの金の時間足> <ユーロなどの時間足> <ドル円の時間足> <コインベース> <Yahoo> check|check2|run
+使い方：python3 -I -W ignore project/tools/pi_lab.py <指数の時間足> <暗号> <金> <時間足> <1分足> <2018年11月までの金の時間足> <ユーロなどの時間足> <ドル円の時間足> <コインベース> <Yahoo> check|check2|run|more
 """
 import os
 import sys
@@ -582,5 +582,35 @@ def run():
     print("11の市場で両方1以上：", [(list(TG)[a + 2], TF[b], NAMES[i], SIDE[d], r4(s1[a + 2, b, i, d]), r4(s2[a + 2, b, i, d])) for a, b, i, d in zip(*np.where(z))])
 
 
+def more():
+    """後から足した確かめ（判定は変えない）：費用とスワップがなかったとしたら"""
+    M = {nm: Mk(nm) for nm in TG}
+    V = np.zeros((13, 3, 28, 2, NM))                                     # 費用なし・費用あり（両方の向き）
+    for a, nm in enumerate(TG):
+        for b, tf in enumerate(TF):
+            B = M[nm].B[tf]
+            z = np.zeros(len(B["t"]))
+            for i in range(28):
+                V[a, b, i, 0] = months(B["S"][i], 0, B["g"], z, z, B["m"], 0)[0][0, 0]
+                V[a, b, i, 1] = months(B["S"][i], 0, B["g"], B["fee"], B["w"], B["m"], 0)[0][0, 0]
+    GR = {"暗号（2）": slice(0, 2), "金": slice(2, 3), "株価指数（6）": slice(3, 9), "為替（4）": slice(9, 13)}
+    out = []
+    for g, k in GR.items():
+        for fam, q in (("勢いについていく", slice(0, TREND)), ("逆張り", slice(TREND, 28))):
+            for b, tf in enumerate(TF):
+                x = V[k, b, q]
+                f = lambda y, a, c: r4(np.median(stab(y[..., a:c])))     # noqa: E731
+                out.append(dict(市場=g, なかま=fam, 足=tf, 費用の前_前半=f(x[:, :, 0], A0, A1), 費用の前_後半=f(x[:, :, 0], A1, NM), 費用の後_前半=f(x[:, :, 1], A0, A1), 費用の後_後半=f(x[:, :, 1], A1, NM), 費用の前に両方プラス=f"{int(((stab(x[:, :, 0, A0:A1]) > 0) & (stab(x[:, :, 0, A1:]) > 0)).sum())}/{x.shape[0] * x.shape[1]}"))
+    D = pd.DataFrame(out)
+    D.to_csv(os.path.join(OUT, "free.csv"), index=False)
+    print(D.to_string(index=False))
+    al = stab(V[:, :, :, 0, A0:])
+    T = []
+    for x in np.argsort(-al[2:].ravel())[:15]:
+        a, b, i = np.unravel_index(x, al[2:].shape)
+        T.append(dict(市場=list(TG)[a + 2], 足=TF[b], 指標=NAMES[i], 費用の前=r4(al[a + 2, b, i]), 前半=r4(stab(V[a + 2, b, i, 0, A0:A1])), 後半=r4(stab(V[a + 2, b, i, 0, A1:])), 費用の後=r4(stab(V[a + 2, b, i, 1, A0:]))))
+    print("11の市場で、費用の前がいちばん良かった15通り\n", pd.DataFrame(T).to_string(index=False))
+
+
 if __name__ == "__main__":
-    dict(check=check, check2=check2, run=run)[CMD]()
+    dict(check=check, check2=check2, run=run, more=more)[CMD]()
