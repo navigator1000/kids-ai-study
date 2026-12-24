@@ -7,6 +7,7 @@
   python3 -I -W ignore project/tools/af_lab.py <1時間足の置き場> run <1分足の置き場> [<a144.npy>]    段階2
   python3 -I -W ignore project/tools/af_lab.py <1時間足の置き場> more <1分足の置き場>              後から足した表：費用・遅れ・損切り・落ち込み・円
   python3 -I -W ignore project/tools/af_lab.py <1時間足の置き場> gate_all <1分足の置き場>          第26部（after_fix_all.md）の関門：ゴトー日でない営業日
+  python3 -I -W ignore project/tools/af_lab.py <1時間足の置き場> spread <1分足の置き場> <買値の1分足の置き場>   後から足した確かめ：仲値の前後の値の開き
 """
 import datetime as dt
 import lzma
@@ -172,6 +173,21 @@ def gate_all():
     print(W.to_string(index=False))
 
 
+def spread():
+    """後から足した確かめ（判定は変えない）：9時55分の前後で、売値と買値の差が広がっていないか。<買値の1分足> は同じ名前のファイルの置き場"""
+    def op(f):
+        q = np.frombuffer(lzma.decompress(open(f, "rb").read()), G.DT)
+        q, x = q[q["v"] > 0], np.full(1440, np.nan)
+        x[q["t"].astype(int) // 60] = q["o"] / 1000
+        return x
+    D = [d for d in want(G.D0, G.D1) if os.path.exists(path(d)) and os.path.exists(os.path.join(sys.argv[4], f"USDJPY_{d}.bi5"))]
+    B, K = np.array([op(path(d)) for d in D]), np.array([op(os.path.join(sys.argv[4], f"USDJPY_{d}.bi5")) for d in D])
+    w = 100 * (K - B)
+    W = pd.DataFrame([dict(時刻=f"{9 + t // 60}時{t % 60:02d}分", 差の真ん中pips=r4(np.nanmedian(w[:, t])), 上から1割pips=r4(np.nanquantile(w[:, t], .9))) for t in (0, 30, 45, 50, 53, 54, 55, 56, 57, 60, 65, 75, 80, 90, 120, 180)])
+    W.to_csv(os.path.join(OUT, "spread.csv"), index=False)
+    print("日数", len(D), D[0], "〜", D[-1], "\n", W.to_string(index=False))
+
+
 def highs(D, a, b):
     """a 分から b 分までの、1分ごとの高値（売っている間に、いちばん逆へ行った所を見る）"""
     X = np.full((len(D), b - a), np.nan)
@@ -229,4 +245,4 @@ def more():
 
 
 if __name__ == "__main__":
-    dict(check=check, gate=gate, run=run, more=more, gate_all=gate_all)[sys.argv[2]]()
+    dict(check=check, gate=gate, run=run, more=more, gate_all=gate_all, spread=spread)[sys.argv[2]]()
