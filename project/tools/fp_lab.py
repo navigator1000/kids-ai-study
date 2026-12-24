@@ -129,7 +129,15 @@ def days(n):
         a = np.frombuffer(lzma.decompress(open(f, "rb").read()), FS.DT)
         a = a[a["v"] > 0]
         L.append(pd.DataFrame({q: a[q] / 1e5 for q in "ohlc"}, index=pd.Timestamp(f[-8:-4] + "-01-01") + pd.to_timedelta(a["t"].astype(np.int64), unit="s")))
+    # その年の日足のファイルはまだないので、2026年は時間足から同じ区切り（UTC の0時）で作る
+    for f in sorted(glob.glob(os.path.join(DAY, "..", "h2", n + "_2026-*.bi5"))):
+        a = np.frombuffer(lzma.decompress(open(f, "rb").read()), FS.DT)
+        a = a[a["v"] > 0]
+        t = pd.Timestamp(f[-11:-4] + "-01") + pd.to_timedelta(a["t"].astype(np.int64), unit="s")
+        h = pd.DataFrame({q: a[q] / 1e5 for q in "ohlc"}, index=t)
+        L.append(h.groupby(h.index.normalize()).agg(o=("o", "first"), h=("h", "max"), l=("l", "min"), c=("c", "last")))
     d = pd.concat(L)
+    assert d.index.is_monotonic_increasing and d.index.is_unique
     d = d[(d.index.dayofweek < 5) & (d.index < "2026-12-01")]
     p = d.c.shift()
     d["atr"] = (np.maximum(d.h, p) - np.minimum(d.l, p)).rolling(14).mean()
