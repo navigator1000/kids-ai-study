@@ -128,8 +128,9 @@ def run():
     T["一位を超えた割合"] = n.一位の窓.apply(lambda v: 100 * (v > 1.273).mean())
     o = W[(W.始まり == 0) & (W.月 == 1)].set_index(["口座", "形"])
     T["九時一月の一位の窓"], T["九時一月の二〇一九年から"] = o.一位の窓, o.二〇一九年から
-    F = pd.DataFrame([x for q in Q for x in q[1]], columns=["形", "v"]).groupby("形").v.quantile(.95)
-    T["でたらめの九五"] = [F[k[1]] if k[0] == "国内" else np.nan for k in T.index]
+    F = pd.DataFrame([x for q in Q for x in q[1]], columns=["形", "v"]).groupby("形").v
+    T["でたらめの九五"] = [F.quantile(.95)[k[1]] if k[0] == "国内" else np.nan for k in T.index]
+    T["くじの真ん中"] = [F.median()[k[1]] if k[0] == "国内" else np.nan for k in T.index]      # 後から足した：設定をくじで選んだ時の真ん中
     T.round(3).to_csv(os.path.join(OUT, "forms.csv"))
     print(T.round(2).to_string())
     g = T.loc["国内"]
