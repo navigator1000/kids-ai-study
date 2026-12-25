@@ -3,7 +3,9 @@
 
 使い方
   python3 -I -W ignore project/tools/rt_lab.py coin  <バイナンスの1時間足の置き場> <コインベースの1時間足の置き場> <home7.npz> <書き出す npz>
+  python3 -I -W ignore project/tools/rt_lab.py line1 <sj_lab.py と同じ11個> <coin の npz> <見る曜日。毎日土 など> <形。N5,N,D など>     （1つの形に約1分）
   python3 -I -W ignore project/tools/rt_lab.py check <sj_lab.py と同じ11個> <coin の npz> <form_sheet.py year の csv> <h1first.npz>
+  python3 -I -W ignore project/tools/rt_lab.py why   <check と同じ>     後から足した確かめ：夜の株の円がどこでちがうか
 """
 import contextlib
 import datetime as dt
@@ -20,6 +22,7 @@ CMD, *ARG = sys.argv[1:]
 OUT = os.path.join(HERE, "..", "research", "week_sheet")
 BOX, FEE, FROM = 225_000, .00075, 96                                     # home7.npz の1箱、片道の費用、2018年1月の番号（2010年1月＝0）
 DAYS = ["毎日", *"月火水木金土日"]
+J = None
 
 
 # ---------------------------------------------------------------- 線1の前半：週に1回だけ売買するトレンド
@@ -75,7 +78,9 @@ def coin():
 
 
 # ---------------------------------------------------------------- 線1の後半・線2・線3
-def check():
+def ready():
+    """本体の道具で、週末版の夜の一覧 X と昼の株の点数を用意する"""
+    global J, V, T4, Z, M, W, R, E, S, C, L, D
     sys.argv = ["x", "none", *ARG[:11]]
     import sj_lab as J
     os.makedirs(OUT, exist_ok=True)
@@ -88,14 +93,27 @@ def check():
     X = {n: J.lists(LN, score, n, r0) for n in (5, 10)}
     X[10] = [(d, e, p[~K_[e, p]]) for d, e, p in X[10]]                  # 10銘柄の形は、権利落ちの晩に配当の出る銘柄を休む
     C.older(X0, lambda e: e - r0[min(e + 1, len(r0) - 1)])
-    q, rows = np.load(ARG[11]), []
-    for d, lab in enumerate(DAYS):
-        G = dict(H, t=q["T"][d], dec=np.r_[H["dec"][:4], q["dec"][d]])
-        for nm in ("形 N5",) if d not in (0, 6) else ("形 N5", "形 N", "形 D"):
-            rows.append(dict(暗号資産を見る日=lab, **C.form(nm, X[V.FORM[nm][0]], G, H1, dr)))
-    F = pd.DataFrame(rows)
-    F.to_csv(os.path.join(OUT, "coin.csv"), index=False)
-    print(F.round(2).to_string(index=False))
+    return H, H1, dr, X
+
+
+def line1():
+    H, H1, dr, X = ready()
+    q, f = np.load(ARG[11]), os.path.join(OUT, "coin.csv")
+    for nm in ("形 " + s for s in ARG[13].split(",")):
+        for d, lab in enumerate(DAYS):
+            if lab not in ARG[12]:
+                continue
+            G = dict(H, t=q["T"][d], dec=np.r_[H["dec"][:4], q["dec"][d]])
+            r = pd.DataFrame([dict(暗号資産を見る日=lab, **C.form(nm, X[V.FORM[nm][0]], G, H1, dr))])
+            r["形"] = nm + " 週末版"
+            r = pd.concat([pd.read_csv(f), r]) if os.path.exists(f) else r
+            r.drop_duplicates(["暗号資産を見る日", "形"], keep="last").to_csv(f, index=False)
+    print(pd.read_csv(f).round(3).to_string(index=False))
+
+
+def check():
+    H, H1, dr, X = ready()
+    q, F = np.load(ARG[11]), pd.read_csv(os.path.join(OUT, "coin.csv"))
 
     # 線2：為替の日付
     P = pd.read_csv(ARG[12], dtype={"銘柄": str})
@@ -112,12 +130,14 @@ def check():
     # 線3：2026年の通し稽古（1月〜11月）
     lo, hi, n = dt.date(2026, 1, 1), dt.date(2026, 11, 30), 5
     P["日"] = pd.to_datetime(P.日).dt.date
-    a, lim, noon = np.load(ARG[0]), np.load(ARG[2]), np.load(ARG[13])["n"]
+    a, noon = np.load(ARG[0]), np.load(ARG[13])["n"]
+    with np.load(ARG[2]) as z:
+        lim = {k: z[k] for k in ("yen", "up", "tick")}
     day, code = a["days"], {str(c): i for i, c in enumerate(a["code"])}
     row = {int(d): i for i, d in enumerate(day)}
     at = lambda d: row.get((d - dt.date(1970, 1, 1)).days)               # noqa: E731
     O, Cl, Dv, vol = a["O"], a["C"], np.nan_to_num(a["D"]), a["V"] > 0
-    week = lambda s, d: [i for i in (at(d + dt.timedelta(k)) for k in range(7 - d.weekday())) if i is not None]      # noqa: E731
+    week = lambda d: [i for i in (at(d + dt.timedelta(k)) for k in range(7 - d.weekday())) if i is not None]      # noqa: E731
     book, note = [], []
 
     def put(leg, i, yen):
@@ -127,7 +147,7 @@ def check():
     for z in P.itertuples():
         if z.種類 in ("夜の株", "昼の株"):
             j = code[z.銘柄]
-            for i in week(P, z.日):
+            for i in week(z.日):
                 if not (vol[i, j] and Cl[i, j] > 0):
                     continue
                 yen = float(lim["yen"][i, j])
@@ -173,7 +193,7 @@ def check():
     Q["月ごとの連れ動き"] = [np.corrcoef(A[c], B[c])[0, 1] for c in A]
     print("\n2026年1月〜11月の通し稽古（円）\n" + Q.round(2).to_string(), "\n12時30分の値段がなくて買えなかった昼の株", len(note), "件")
     pd.concat({"紙": A, "本体": B}, axis=1).round(0).to_csv(os.path.join(OUT, "rehearsal.csv"))
-    f = F[F.形 == "形 N5 夕方版"].set_index("暗号資産を見る日")
+    f = F[F.形 == "形 N5 週末版"].set_index("暗号資産を見る日")
     x, y = f.loc["毎日"], f.loc["土"]
     drop = [x[c] - y[c] for c in ("厳しい", "窓", "二〇一九年から")]
     legs = Q.違い.drop("合計").abs()
@@ -183,5 +203,38 @@ def check():
         print("○" if ok else "×", f"線{no}", s)
 
 
+def why():
+    """夜の株の円のちがいを「同じ日に同じ銘柄を買った分」と「どちらかだけが買った分」に分ける"""
+    H, H1, dr, X = ready()
+    P = pd.read_csv(ARG[12], dtype={"銘柄": str})
+    P, day, code = P[P.種類 == "夜の株"], M.DAY.astype("datetime64[D]"), {str(c): i for i, c in enumerate(J.K.CODE if hasattr(J, "K") else np.load(ARG[0])["code"])}
+    mine, first = {}, {}
+    for z in P.itertuples():
+        d = np.datetime64(z.日)
+        w = (d.astype(int) + 3) // 7
+        for i in np.flatnonzero(((day.astype(int) + 3) // 7 == w) & (day >= d)):
+            mine[int(i), code[z.銘柄]] = z.量
+    main_ = {}
+    for i, e, p in X[5]:
+        for j in p:
+            main_[int(i), int(j)] = min(np.floor(V.WIDE[5] * R.PUT / 5 / W.YEN[i - 1, j]), 99)
+    lo, hi, rows = np.datetime64("2026-01-01"), np.datetime64("2026-12-01"), []
+    for (i, j) in sorted(set(mine) | {k for k in main_ if day[k[0]] >= np.datetime64("2026-01-05")}):
+        e = int(M.NEXT[i])
+        if e >= len(day) or not lo <= day[e] < hi:
+            continue
+        g = np.nan_to_num(W.N[e, j]) * R.LAST[i, j]
+        rows.append((str(day[i]), j, mine.get((i, j), 0) * g, main_.get((i, j), 0) * g, (i, j) in mine, (i, j) in main_))
+    T = pd.DataFrame(rows, columns=["買う日", "j", "紙の円", "本体の円", "紙", "本体"])
+    T["分け方"] = np.where(T.紙 & T.本体, "同じ銘柄", np.where(T.紙, "紙だけ", "本体だけ"))
+    print(T.groupby("分け方").agg(件=("j", "size"), 紙の円=("紙の円", "sum"), 本体の円=("本体の円", "sum")).round(0).to_string())
+    T.groupby("分け方").agg(件=("j", "size"), 紙の円=("紙の円", "sum"), 本体の円=("本体の円", "sum")).round(0).to_csv(os.path.join(OUT, "why.csv"))
+    a, b = T[T.分け方 == "紙だけ"].紙の円, T[T.分け方 == "本体だけ"].本体の円
+    name = np.load(ARG[0])["code"]
+    T["銘柄"], T["割合"] = [str(name[j]) for j in T.j], [100 * float(np.nan_to_num(W.N[M.NEXT[int(np.searchsorted(day, np.datetime64(d)))], j])) for d, j in zip(T.買う日, T.j)]
+    print(T[T.分け方 != "同じ銘柄"][["買う日", "銘柄", "分け方", "割合", "紙の円", "本体の円"]].round(2).to_string(index=False))
+    print("合計", round(T.紙の円.sum()), round(T.本体の円.sum()), "　1件の平均とばらつき：紙だけ", a.mean().round(1), a.std().round(1), "　本体だけ", b.mean().round(1), b.std().round(1), "　差の目安（1標準偏差）", round(float((len(a) * a.var() + len(b) * b.var()) ** .5)), "円")
+
+
 if __name__ == "__main__":
-    dict(coin=coin, check=check)[CMD]()
+    dict(coin=coin, line1=line1, check=check, why=why)[CMD]()

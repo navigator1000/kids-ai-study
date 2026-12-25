@@ -165,6 +165,7 @@ def week():
     ZN, ZD = np.load(ARG[1]), np.load(ARG[2])
     first, form, out, k = dt.date.fromisoformat(ARG[4]), ARG[5], ARG[6], float(ARG[7]) if len(ARG) > 7 else 1.
     last, u, box = int(C.business[-1]), days(first), k * FORM[form][2]
+    E.fresh(C, first)
     J.last_same(last, ARG[4])
     z = np.load(ARG[3])
     A, B, L = nights(last, form, k), noons(last, form, k), []
@@ -176,14 +177,14 @@ def week():
     add("\n## 夜の株（毎日：引けの値段で買い、翌朝の寄りの値段で売る）\n\n| 番号 | 会社 | 株数 | 目安の値段 | 配当の月 |\n|---|---|---|---|---|")
     for t, c, q, y in A:
         if t == "夜の株":
-            add(f"| {c} | {name(c)} | {q} | {y:,.0f}円 | {E.months(c, C.date[last]) or 'なし'} |")
+            add(f"| {c} | {name(c)} | {q or '休み'} | {y:,.0f}円 | {E.months(c, C.date[last]) or 'なし'} |")
     add("\n控え（買えない銘柄が出た時だけ、上から）：" + "、".join(f"{c}×{q}" for t, c, q, y in A if t == "控え"))
     if form != "N5" and rest:
         add(f"\n{rest[0]} の引けだけは、「配当の月」に{rest[0].month}月がある銘柄を買わない。")
     if B:
         add("\n## 昼の株（毎日：12時30分の値段で買い、その日の引けの値段で売る）\n\n| 番号 | 会社 | 株数 | 目安の値段 |\n|---|---|---|---|")
         for _, c, q, y in B:
-            add(f"| {c} | {name(c)} | {q} | {y:,.0f}円 |")
+            add(f"| {c} | {name(c)} | {q or '休み'} | {y:,.0f}円 |")
     add(f"\n## 為替\n\n| 日 | ドル円 {usd:,}通貨 | ユーロドル {eur:,}通貨 |\n|---|---|---|")
     for d in money_days(C.date[last].astype(object), first):
         g, (a, b) = d in gotobi(d.year, d.month), euro(d)

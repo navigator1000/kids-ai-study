@@ -16,7 +16,7 @@ import pandas as pd
 T0, HERE, ARG = time.time(), os.path.dirname(os.path.abspath(__file__)), sys.argv[1:]
 sys.path.insert(0, HERE)
 sys.argv = ["x", "list"]
-from form_d_list import trees                                            # noqa: E402
+from form_d_list import fresh, trees                                            # noqa: E402
 sys.argv = ["x", "table", ARG[0], "none", "none"]
 import recount_day as L                                                  # noqa: E402
 C, FORM = L.C, {"J5": (5, 210_938), "J": (10, 210_938)}                  # 銘柄の数、昼の株に使うお金（円）
@@ -34,6 +34,7 @@ def last_same(i, day):
 def main():
     z, back, out = np.load(ARG[1]), int(ARG[3]) if len(ARG) > 3 else 0, []
     end = int(C.business[-1])
+    fresh(C, ARG[2])
     last_same(end, ARG[2])
     pos = lambda v: np.argsort(np.argsort(v, kind="stable"), kind="stable") / len(v)      # noqa: E731
     for i in [int(b) for b in C.business[-1 - back:]]:

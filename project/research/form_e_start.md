@@ -74,6 +74,18 @@ python3 -I -W ignore project/tools/form_check.py <値段の置き場> project/re
 - 朝に売った銘柄を同じ日に買い直せない会社なら、「控え」を使い、きのう買っていない銘柄を上から順に5つ（10銘柄の形は10）買う。
 - 形 D5 の週末版は、一覧を作る曜日で結果が変わったので使わない。
 
+**1週間ぶんの注文を1枚にまとめて出す道具ができた（第234部、[week_sheet.md](week_sheet.md)）。** 夜の株・昼の株・ドル円・ユーロドル・高配当株・金・暗号資産の全部が、日付と量つきで1枚にのる。週末に3行、約1分半。見本は[12月28日〜30日の紙](week_sheet/sheet_2026-12-28_N5.md)。
+
+```
+python3 -I -W ignore project/tools/form_d_list.py get <新しい値段の置き場>
+python3 -I -W ignore project/tools/form_sheet.py coin <暗号資産の値段.npz>
+python3 -I -W ignore project/tools/form_sheet.py week <値段の置き場> project/research/form_d_start/model_2026.npz project/research/form_j_start/model_day_2026.npz <暗号資産の値段.npz> <次の営業日> <N5・N・D> <書き出す md> [<大きさ 0.25 など>]
+```
+
+- **暗号資産は土曜に1回見るだけでよい。** 毎日見る時と比べて、割り引いた1年の差は200円ほど。
+- 2026年1月〜11月をこの紙だけで回すと28.6万円、本体の道具では27.6万円だった。
+- 値段がそろっていない時は、一覧を出さずに「×× 値段がそろっていないので止めた」と出る。10分ほど置いて1行目からやり直す。
+
 ## やめる線（月末の、いちばん良かった所からの落ち込み。万円）
 
 | | 形 N5 夕方版 | 形 N 夕方版 | 形 D 夕方版 | 形 D5 夕方版 |

@@ -22,7 +22,7 @@ import pandas as pd
 T0, HERE, ARG = time.time(), os.path.dirname(os.path.abspath(__file__)), sys.argv[1:]
 sys.path.insert(0, HERE)
 sys.argv = ["x", "list"]
-from form_d_list import trees                                            # noqa: E402
+from form_d_list import fresh, trees                                            # noqa: E402
 sys.argv = ["x", "table", ARG[0], "none", "none"]
 import recount_learn as L                                                # noqa: E402
 C = L.C
@@ -72,6 +72,7 @@ def main():
     z, zd = np.load(ARG[1]), np.load(ARG[2])
     back, out = int(ARG[4]) if len(ARG) > 4 else 0, []
     day = [int(b) for b in C.business]
+    fresh(C, ARG[3])
     use = day[-(back + max(DAYS.values())):]
     s, at = scores(use, z), {i: k for k, i in enumerate(use)}
     for last in day[-1 - back:]:

@@ -41,9 +41,23 @@ def one(a):
         v = np.array([[np.nan if z is None else z for z in q[k]] for k in ("open", "high", "low", "close", "volume")], np.float64)
         div = np.array([[D(z["date"]), z["amount"]] for z in e.get("dividends", {}).values()], np.float64).reshape(-1, 2)
         spl = np.array([[D(z["date"]), z["numerator"] / z["denominator"]] for z in e.get("splits", {}).values()], np.float64).reshape(-1, 2)
+        if v.shape[1] and np.isnan(v[3, -1]) and v[4, -1] > 0 and m.get("regularMarketPrice") and D(m.get("regularMarketTime", 0)) == D(x["timestamp"][-1]):
+            v[3, -1] = m["regularMarketPrice"]                           # 夜中から朝は、最後の日の終値だけが空で返ってくる（第234部で気づいた）。同じ返事にある「最後に付いた値段」で埋める
         np.savez(os.path.join(d, code + ".npz"), t=np.array([D(z) for z in x["timestamp"]], np.int32), v=v, d=div, p=spl, kind=m.get("instrumentType", ""), name=m.get("longName") or m.get("shortName") or "")
         return 1
     return 0
+
+
+def fresh(C, day, k=-1):
+    """値段の表 C の最後の営業日が、買う日 day の1つ前の営業日か、値段の付いた銘柄が前の日の9割以上あるかを確かめる。ちがえば、古い一覧を出さずに止める"""
+    import datetime as dt
+    import holidays
+    last, n, m = str(C.date[C.business[k]]), *(int((C.money[C.business[q]] > 0).sum()) for q in (k, k - 1))
+    jp, d = holidays.Japan(years=range(2008, 2040)), dt.date.fromisoformat(str(day)[:10]) - dt.timedelta(days=1)
+    while d.weekday() > 4 or d in jp or (d.month, d.day) in ((12, 31), (1, 1), (1, 2), (1, 3)):
+        d -= dt.timedelta(days=1)
+    if last != str(d) or n < .9 * m:
+        raise SystemExit(f"\n×× 値段がそろっていないので止めた。値段の最後の日は{last}（{n}銘柄。その前の日は{m}銘柄）、{day}に買う一覧に要るのは{d}の終値。値段を取り直してから、もう一度")
 
 
 def get():
@@ -88,6 +102,7 @@ def today():
     sys.argv = ["x", "table", ARG[0], "none", "none"]
     import recount_learn as L
     C = L.C
+    fresh(C, C.date[C.business[-1]], -2)
     pos = lambda v: np.argsort(np.argsort(v, kind="stable"), kind="stable") / len(v)      # noqa: E731
     for i in [int(b) for b in C.business[-1 - back:]]:
         j = C.group(i)
