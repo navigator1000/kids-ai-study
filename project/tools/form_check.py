@@ -5,7 +5,7 @@
   python3 -I -W ignore project/tools/form_d_list.py get <新しい値段の置き場>                                （約1分。その日に一覧を作ったなら、同じ置き場でよい）
   python3 -I -W ignore project/tools/form_check.py <値段の置き場> <夜の式> <昼の式> [<日ごとの記録 csv>]
 日ごとの記録（ふだんは research/shelf_life/daily.csv）に、まだ無い日を書き足してから、直前12か月の平均で判定する。
-決まり：× が出た形は止める。△ は量を半分にする。○ はそのまま（2019〜2026年で確かめた数字は research/shelf_life.md）
+決まり：× が出た形は止める。△ と ○ はそのまま続ける（△ の間は量を増やさない）。確かめた数字は research/shelf_life.md と research/check_rule.md
 """
 import json
 import os
@@ -79,7 +79,7 @@ def main():
     for nm, f in q["形"].items():
         w = np.array(f["分位"]) + f["夜"] * near.夜 / base["夜"] + f["昼"] * near.昼 / base["昼"] + f["昼の範囲"]
         mid, low = w[len(w) // 2], 100 * np.interp(0, w, np.linspace(0, 1, len(w)))
-        mark = "○ そのまま" if mid >= 1e5 and low <= 10 else "△ 量を半分に" if mid >= 5e4 and low <= 20 else "× 止める"
+        mark = "○ そのまま" if mid >= 1e5 and low <= 10 else "△ 続ける（増やさない）" if mid >= 5e4 and low <= 20 else "× 止める"
         print(f"  {mark}　{nm}　{mid / 1e4:.1f}万円、マイナスの年 {low:.0f}%")
     print(f"{time.time() - T0:.0f}秒")
 
