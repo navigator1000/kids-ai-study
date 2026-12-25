@@ -1,21 +1,21 @@
-順位,月1回版,銘柄,会社,点数の平均,終値,株数
-1,◎,4125,Sanwayuka Industry Corporation,0.962,2567.0,19
-2,◎,2986,"LA Holdings Co., Ltd.",0.952,2508.0,20
-3,◎,5038,"eWeLL Co.,Ltd.",0.945,2099.0,24
-4,◎,1904,"Taisei Oncho Co., Ltd.",0.941,1179.0,42
-5,◎,9381,AIT Corporation,0.928,2353.0,21
-6,,8596,"Kyushu Leasing Service Co., Ltd.",0.92,1473.0,34
-7,,2681,"2nd RETAILING Co., Ltd.",0.919,1720.0,29
-8,,4362,"Nippon Fine Chemical Co., Ltd.",0.916,2552.0,19
-9,,3612,"World Co., Ltd.",0.912,1472.0,34
-10,,5011,"Nichireki Group Co., Ltd.",0.912,2019.0,25
-11,,8929,"Aoyama Zaisan Networks Company,Lim",0.91,1178.0,42
-12,,7811,"Nakamoto Packs Co., Ltd.",0.91,2469.0,20
-13,,9739,NSW Inc.,0.905,2617.0,19
-14,,4274,"Hosoya Pyro-Engineering Co., Ltd.",0.903,1079.0,46
-15,,4783,"NCD Co., Ltd.",0.902,2489.0,20
-16,,7313,"TS TECH Co., Ltd.",0.898,1696.0,29
-17,,1719,Hazama Ando Corporation,0.896,1871.5,27
-18,,6741,"Nippon Signal Co., Ltd.",0.893,1748.0,28
-19,,6208,"Ishikawa Seisakusho, Ltd.",0.893,1545.0,32
-20,,1860,Toda Corporation,0.891,1572.0,32
+順位,月1回版,銘柄,会社,点数の平均,終値,株数,配当の月
+1,◎,4125,Sanwayuka Industry Corporation,0.962,2567.0,19,3月
+2,◎,2986,"LA Holdings Co., Ltd.",0.952,2508.0,20,12月・6月
+3,◎,5038,"eWeLL Co.,Ltd.",0.945,2099.0,24,12月
+4,◎,1904,"Taisei Oncho Co., Ltd.",0.941,1179.0,42,3月・9月
+5,◎,9381,AIT Corporation,0.928,2353.0,21,2月・8月
+6,,8596,"Kyushu Leasing Service Co., Ltd.",0.92,1473.0,34,3月・9月
+7,,2681,"2nd RETAILING Co., Ltd.",0.919,1720.0,29,3月・9月
+8,,4362,"Nippon Fine Chemical Co., Ltd.",0.916,2552.0,19,3月・9月
+9,,3612,"World Co., Ltd.",0.912,1472.0,34,2月・8月
+10,,5011,"Nichireki Group Co., Ltd.",0.912,2019.0,25,3月・9月
+11,,8929,"Aoyama Zaisan Networks Company,Lim",0.91,1178.0,42,12月・6月
+12,,7811,"Nakamoto Packs Co., Ltd.",0.91,2469.0,20,2月・8月
+13,,9739,NSW Inc.,0.905,2617.0,19,3月・9月
+14,,4274,"Hosoya Pyro-Engineering Co., Ltd.",0.903,1079.0,46,3月
+15,,4783,"NCD Co., Ltd.",0.902,2489.0,20,3月・9月
+16,,7313,"TS TECH Co., Ltd.",0.898,1696.0,29,3月・9月
+17,,1719,Hazama Ando Corporation,0.896,1871.5,27,3月・9月
+18,,6741,"Nippon Signal Co., Ltd.",0.893,1748.0,28,3月・9月
+19,,6208,"Ishikawa Seisakusho, Ltd.",0.893,1545.0,32,3月
+20,,1860,Toda Corporation,0.891,1572.0,32,3月・9月
