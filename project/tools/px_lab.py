@@ -122,6 +122,24 @@ def listing():
     print("1時間足が要る銘柄", len(u))
 
 
+def first(c, s, dn):
+    """その日の前場に売買があったか・15時より後に売買があったか（1・0。1時間足が無ければ欠け）"""
+    am, pm = np.full(len(s), np.nan), np.full(len(s), np.nan)
+    for a in np.unique(c):
+        f = os.path.join(ARG[4], f"{K.CODE[a]}.npz")
+        if not os.path.exists(f):
+            continue
+        h = np.load(f)
+        k = (h["o"] > 0) & (h["v"] > 0)
+        d, sec = h["t"][k] // 86400, h["t"][k] % 86400
+        A, B, U = set(d[sec < 11.6 * 3600].tolist()), set(d[sec >= 15 * 3600].tolist()), set((h["t"] // 86400).tolist())
+        for q in np.flatnonzero(c == a):
+            x = int(dn[s[q]])
+            if x in U:
+                am[q], pm[q] = x in A, x in B
+    return am, pm
+
+
 def fill():
     dn, rows, Z = None, [], []
     for n in (10, 5):
@@ -137,6 +155,12 @@ def fill():
         av = lambda a, b, k: 100 * ((b / a - 1)[k] * y[k]).sum() / y[k].sum()      # noqa: E731, B023
         h2 = np.isfinite(h) & np.isfinite(O[s, c]) & np.isfinite(C[s, c])
         r = dict(銘柄=n, 売買の数=len(s), 値段のそろった割合=100 * ok.mean(), 公式の値段=av(O[s, c], C[s, c], ok), 数分ずれて買う=av(O5[s, c], C[s, c], ok), 売るのも数分前=av(O5[s, c], C5[s, c], ok), 十二時半で売る=av(O[s, c], h, h2))
+        am, pm = first(c, s, dn)
+        x, nx = C[s, c] / O[s, c] - 1, np.nan_to_num(M.N[np.minimum(s + 1, len(M.DAY) - 1), c])
+        have = np.isfinite(am) & np.isfinite(x)                          # 1時間足が取れた日だけで比べる
+        true, real = (x * y)[have].sum(), (np.where(am, np.where(pm, x, (1 + x) * (1 + nx) - 1), 0) * y)[have].sum()
+        r.update(前場に売買なし=100 * (am[have] == 0).mean(), 十五時より後に売買なし=100 * (pm[have] == 0).mean(), 引けで売れた銘柄だけの昼=av(O[s, c], C[s, c], have & (pm == 1)), 売れなかった銘柄の昼=av(O[s, c], C[s, c], have & (pm == 0)), 本当に売れる分だけ=100 * real / y[have].sum())
+        Z.append(dict(銘柄=n, 線="8. 引けで売れない銘柄を翌朝に売っても70%以上が残る", 通ったか=bool(real >= .7 * true), 数字=f"{100 * real / true:.0f}%"))
         rows.append(r)
         Z.append(dict(銘柄=n, 線="5. 寄りの数分後に買っても60%以上が残る", 通ったか=bool(r["数分ずれて買う"] >= .6 * r["公式の値段"]), 数字=f"{100 * r['数分ずれて買う'] / r['公式の値段']:.0f}%"))
     X = pd.DataFrame(rows)
