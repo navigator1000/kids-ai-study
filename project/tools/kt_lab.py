@@ -55,6 +55,7 @@ def load():
     K.S["Z"] = K.cum(X)
     # R：配当込みの終値の指数
     f = ff(C)
+    D = np.where(D > .1 * down1(f), 0.0, D)                              # 前の日の終値が欠けている日の、けた違いの配当（4722 の2015-12-28 の1件）も消す（第150部で見つけた直し）
     r = np.nan_to_num((f + D) / down1(f) - 1)
     TR = np.cumprod(1 + r, 0)
     CANBUY, CANSELL = np.isfinite(C) & ~up, np.isfinite(C) & ~dn

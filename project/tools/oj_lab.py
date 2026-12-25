@@ -62,8 +62,21 @@ def ret(a, b):
     return TR[min(b, len(TR) - 1)] / TR[a] - 1
 
 
+RANK = {}
+
+
+def order(k):
+    """k 日目の引けの前に分かる、直前60日の売買代金の順位（不動産投信は除く）"""
+    if k not in RANK:
+        v = np.nan_to_num(K.back(k, "V", 60, 50))
+        v[np.isin(K.CODE.astype(int), list(K.REIT))] = 0
+        i = np.argsort(-v, kind="stable")
+        RANK[k] = i[v[i] > 0]
+    return RANK[k]
+
+
 def avg(a, b, top=(0, 2000)):
-    P = W.ORD[a][top[0]:top[1]] if len(W.ORD[a]) > top[0] else W.ORD[a][:0]
+    P = order(a)[top[0]:top[1]]
     return float(np.nanmean(ret(a, b)[P])) if len(P) else 0.0
 
 
@@ -82,7 +95,7 @@ def cand(m, L, one, top):
     b = EV[m - L]
     if m - 12 not in MEM or b >= len(W.DAY):
         return np.zeros(0, int), b
-    P = np.asarray(W.ORD[b][top[0]:top[1]], int)
+    P = np.asarray(order(b)[top[0]:top[1]], int)
     P = P[MEM[m - 12][P] & T.CANBUY[b, P] & np.isfinite(TR[b, P])]
     if one:
         P = P[np.nan_to_num(T.Y[b, P], nan=1e9) <= one]
@@ -110,7 +123,7 @@ def play(L, kind, U, m0, m1, one=None, times=0.0, top=(0, 2000), rng=None, book=
         if m not in EV or m - L not in EV:
             continue
         P, b = cand(m, L, one, top)
-        s = score(m, L, P, U, "h" if rng is not None else kind) if len(P) else P
+        s = score(m, L, P, U, kind) if len(P) else P
         P = P[np.isfinite(s)] if len(P) else P
         if len(P) < n:
             continue
@@ -163,5 +176,64 @@ def look():
     print("選んだ形：", f"{int(q.L)}か月先・点数 {q.点数}" if ok else "なし（差の t が1.0に届かない）")
 
 
+def run():
+    os.makedirs(OUT, exist_ok=True)
+    load()
+    J = json.load(open(os.path.join(OUT, "pick.json")))
+    L, kind = J["L"], J["kind"]
+    U = runup(L)
+    a, b, last = 120, 214, max(m for m in EV if m - L in EV and EV[m - L] < len(W.DAY))
+    bk = []
+    r0, x = play(L, kind, U, 48, last, book=bk)
+    r2, _ = play(L, kind, U, 48, last, times=2.0)
+    m0, m2 = Q.month(r0), Q.month(r2)
+    x = x[(x.月 >= a) & (x.月 <= b)]
+    five = lambda v: dict(二〇一九年から=stab(v[120:215]), 二一から二三年=stab(v[144:180]), 二四から二六年=stab(v[180:215]), 一位の窓=stab(v[173:215]), 二〇一三から一八年=stab(v[48:120]))      # noqa: E731
+    F0, F2 = five(m0), five(m2)
+    print(pd.DataFrame({"費用なし": F0, "往復2ティックの後": F2}).round(2).T.to_string())
+    print("組ごとの、平均との差", r4(100 * x.差.mean(), 3), "%　t", r4(tval(x.差)), "　候補の数", x.候補の数.min(), "〜", x.候補の数.max(), "　1年の成績（費用の後）", r4(100 * m2[120:215].mean() * 12, 1), "%")
+    yr = pd.DataFrame(dict(年=range(2013, 2027), 成績=[100 * m2[12 * (y - 2009):12 * (y - 2009) + 12].sum() for y in range(2013, 2027)]))
+    yr.round(1).to_csv(os.path.join(OUT, "years.csv"), index=False)
+    print("年ごと（%）", dict(zip(yr.年, yr.成績.round(1))))
+    rng = np.random.default_rng(150)
+    fake = [stab(Q.month(play(L, kind, U, a - 0, b, rng=rng)[0])[120:215]) for _ in range(300)]
+    p95 = float(np.quantile(fake, .95))
+    sm = {}
+    for q, (c, d) in {"2013〜18年": (48, 119), "2019年から": (a, b), "全部": (48, b)}.items():
+        _, y = play(L, kind, U, c, d, top=(2000, 3000))
+        sm[q] = dict(組の数=len(y), 平均との差=100 * y.差.mean(), t=tval(y.差))
+    print("見ていない小さい銘柄（2001〜3000位）\n", pd.DataFrame(sm).T.round(2).to_string())
+    pd.DataFrame(sm).T.round(3).to_csv(os.path.join(OUT, "small.csv"), index_label="期間")
+    H, dr = np.load(ARG[1]), F.draws()
+    n = NUM[L] * L
+    cut = min(float(np.clip(m2[48:120].mean() / m2[120:215].mean(), 0, 1)) if m2[120:215].mean() > 0 else 0.0, CAP)
+
+    def yen(pot, times=2.0):
+        r, _ = play(L, kind, U, 48, last, one=pot / n, times=times)
+        return np.tile(Q.month(r), (HOLD, 1)), cut
+    night = lambda pot: np.array([Q.month(R.series(o, lots=pot)[0]) for o in range(HOLD)])      # noqa: E731
+    w4, w5 = dict(s=.75, g=.75, t=.75), dict(s=.6, g=.6, t=.6)
+    N4, N5 = night(R.PUT), night(135_000)
+    T4 = [("いまの1位（国内だけの形）", None, []), ("いまの1位＋権利日の前（4等分）", w4, [yen(R.PUT)]), ("第118部の候補（夜だけの日本株、4等分）", w4, [(N4, .748)]), ("第118部の候補＋権利日の前（5等分）", w5, [(N5, .748), yen(135_000)]),
+          ("参考：夜だけの日本株の代わりに、S&P500 を外して足す", dict(s=0, g=.75, t=.75), [(N4, .748), yen(R.PUT)])]
+    res = {nm: (Q.total(H, w, q, dr) if q else F.home(H, dr=dr)) for nm, w, q in T4}
+    O = pd.DataFrame(res).T
+    O.round(3).to_csv(os.path.join(OUT, "with_home.csv"), index_label="形")
+    print("割り引き", r4(cut), "\n" + O.round(2).to_string())
+    y = yen(R.PUT)[0][0]
+    print("16.9万円の時の1年の円（2019年から）", r4(y[120:215].mean() * 12, 0), "　いちばん悪い月", r4(y[120:215].min(), 0), "　12月（23日まで）", r4(y[215], 0), "　夜だけの日本株との月の相関", r4(np.corrcoef(y[120:215], N4.mean(0)[120:215])[0, 1]), "　S&P500 との相関", r4(np.corrcoef(y[120:215], H["s"][0][108:])[0, 1]))
+    pd.DataFrame([dict(権利の月=str(np.datetime64("2009-01") + m), 買う日=str(W.DAY[c]), 銘柄="・".join(f"{K.CODE[i]} {K.NAME[i]}（{T.Y[c, i]:,.0f}円、1年前の配当の利回り{100 * DIV[m - 12][i] / T.C[c, i]:.1f}%）" for i in j)) for m, c, j in bk[-6:]]).to_csv(os.path.join(OUT, "picks.csv"), index=False)
+    p, q, t = res["いまの1位＋権利日の前（4等分）"], res["第118部の候補＋権利日の前（5等分）"], tval(x.差)
+    G = [("1. 平均との差の t が2以上", t >= 2, f"{r4(100 * x.差.mean())}%・t {r4(t)}"),
+         ("2. それだけで1.0以上、21〜23年・24〜26年が0.5以上（往復2ティックの後）", F2["二〇一九年から"] >= 1 and min(F2["二一から二三年"], F2["二四から二六年"]) >= .5, "・".join(r4(F2[k]) for k in ("二〇一九年から", "二一から二三年", "二四から二六年"))),
+         ("3. くじ300通りの95%点より高い", F0["二〇一九年から"] > p95, f"{r4(F0['二〇一九年から'])}（95%点 {r4(p95)}、真ん中 {r4(np.median(fake))}）"),
+         ("4. いまの1位に足して、1.887以上・窓2.88以上・2019年から3.02以上", p["割り引き十二月"] >= 1.887 and p["一位の窓"] >= 2.88 and p["二〇一九年から"] >= 3.02, "・".join(r4(p[k]) for k in ("割り引き十二月", "一位の窓", "二〇一九年から"))),
+         ("5. 第118部の候補に足して、2.32以上・窓3.38以上", q["割り引き十二月"] >= 2.32 and round(q["一位の窓"], 2) >= 3.38, "・".join(r4(q[k]) for k in ("割り引き十二月", "一位の窓"))),
+         ("6. 見ていない小さい銘柄でも、平均との差の t が2以上（2013〜2026年）", sm["全部"]["t"] >= 2, f"{r4(sm['全部']['平均との差'])}%・t {r4(sm['全部']['t'])}")]
+    pd.DataFrame(G, columns=["線", "通ったか", "数字"]).to_csv(os.path.join(OUT, "lines.csv"), index=False)
+    for g in G:
+        print("○" if g[1] else "×", g[0], "：", g[2])
+
+
 if __name__ == "__main__":
-    dict(look=look)[CMD]()
+    dict(look=look, run=run)[CMD]()
