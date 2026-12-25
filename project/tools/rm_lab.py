@@ -48,9 +48,13 @@ def cut():
     np.load = load
     sys.argv = ["x", "table", src, weights, "none"]
     import recount_learn as N_
+    sys.argv = ["x", "table", src, weights, "none"]                      # recount_learn が書きかえるので、もう一度入れる
     import recount_day as D_
     np.load = real
     C, i = N_.C, int(np.flatnonzero(N_.C.date == np.datetime64(day))[0])
+    if os.environ.get("RM_ROUND"):                                       # 後から足した確かめ：同点の並びが端数で入れ替わるのを、9桁で丸めて消す
+        plain = C.order
+        C.order = lambda v: plain(np.round(v, 9))
     w = pd.Timestamp(after).weekday()                                    # 次の営業日と同じ曜日の、直前12回の昼の平均（form_j_list.last_same と同じ。どちらの場合も同じ式で入れる）
     x = C.noon[[q for q in range(i, max(i - 90, 0), -1) if D_.week[q] == w][:12]]
     c = np.isfinite(x).sum(0)
@@ -94,7 +98,7 @@ def match():
             r[nm + "：上位10が本体と同じ数"] = len(set(top(p[k][on], p[x][on])) & set(top(B, U)))
         rows.append(r)
     T = pd.DataFrame(rows)
-    T.round(9).to_csv(os.path.join(OUT, "cut.csv"), index=False)
+    T.round(9).to_csv(os.path.join(OUT, "cut_round.csv" if os.environ.get("RM_ROUND") else "cut.csv"), index=False)
     print(T.round(6).T.to_string())
     ok = all(T[n + "の範囲が同じ"].all() and T[n + "のいちばん大きい違い"].max() <= 1e-6 for n in "夜昼")
     s = {n: 10 * T[n + "：上位10が本体と同じ数"].mean() for n in "夜昼"}
@@ -107,6 +111,18 @@ if CMD in ("late", "lag"):
     import sj_lab as J
     V, M, W, S, L, C, D, Z, E, R = J.V, J.M, J.W, J.S, J.L, J.C, J.D, J.Z, J.E, J.R
     V.DAYS[4], V.WIDE[4], V.FORM["形 D4"] = 2, 1.5, (4, False)
+
+
+    def night(k, A):
+        """rd_lab.night と同じ。銘柄の数を名前（n4・n5・n10）から読む（元は10でなければ5と決めているので、4銘柄の形で使えない）"""
+        a, u, n = np.zeros(len(M.DAY)), np.zeros(len(M.DAY)), int(k[1:])
+        for d, e, p in A:
+            if len(p):
+                y = R.LAST[d, p] * np.minimum(np.floor(V.WIDE[n] * R.PUT / n / W.YEN[d - 1, p]), 99)
+                g = np.nan_to_num(W.N[e, M.pool(d, *M.POOLS[next(iter(L.KEY))])]).mean()
+                a[e], u[e] = (np.nan_to_num(W.N[e, p]) * y).sum(), g * y.sum()
+        return J.Q.month(a), J.Q.month(u)
+    V.N.night = night
 
 
 def honest(hard=False):
