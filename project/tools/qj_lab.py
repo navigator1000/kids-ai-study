@@ -87,9 +87,9 @@ def run():
     soon = lambda k: red(L[k][0], np.minimum(L[k][2] * L[k][0].mean(1, keepdims=True), L[k][0][:, -23:].mean(1, keepdims=True)))   # noqa: E731
     cutd = lambda k: red(L[k][0], L[k][2] * L[k][0].mean(1, keepdims=True))   # noqa: E731
     rows, lines = [], []
-    legs = [dict(柱=JA[k] + ("（RAW ECN）" if k in "BE" else ""), 二〇一九年から=12 * v[0].mean(), 割り引き=12 * v[2] * v[0].mean(), 直近2年=12 * v[0][:, -23:].mean(), 十二月=float(np.mean(v[1])), 安定度=np.median([stab(q) for q in v[0]])) for k, v in L.items()]
-    print(pd.DataFrame(legs).round(2).to_string(index=False))
-    pd.DataFrame(legs).round(2).to_csv(os.path.join(OUT, "legs.csv"), index=False)
+    table = [dict(柱=JA[k] + ("（RAW ECN）" if k in "BE" else ""), 二〇一九年から=12 * v[0].mean(), 割り引き=12 * v[2] * v[0].mean(), 直近2年=12 * v[0][:, -23:].mean(), 十二月=float(np.mean(v[1])), 安定度=np.median([stab(q) for q in v[0]])) for k, v in L.items()]
+    print(pd.DataFrame(table).round(2).to_string(index=False))
+    pd.DataFrame(table).round(2).to_csv(os.path.join(OUT, "legs.csv"), index=False)
     r2 = lambda v: round(float(v), 2)                                    # noqa: E731
     for nm, w in FORM.items():
         x = sum(q * L[k][0] for k, q in w.items())
