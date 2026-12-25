@@ -4,6 +4,7 @@
 使い方
   python3 -I -W ignore project/tools/og_lab.py run <kn の npz> <sv の npz> <kw の npz> <S&P500 の日足の json> <指数の日足の json の置き場> <1分足の json の置き場> <銘柄ごとの npz の置き場>
     4つ目と5つ目は nx_lab を、6つ目と7つ目は nr_lab を読み込むためだけに使う
+  few（同じ引数）：後から足した確かめ。単元未満株の銘柄の数を5つ・3つに減らし、週末の晩だけ持つ（判定には使わない）
 """
 import os
 import sys
@@ -112,5 +113,26 @@ def run():
         print("○" if g[2] else "×", g[0], g[1], "：", g[3])
 
 
+def few():
+    A.load()
+    W.DEEP = 3000
+    R.group = A.BASE
+    m = wide()
+    H, dr = np.load(ARG[1]), F.draws()
+    on, old = (W.M >= 120) & (W.M < 215), (W.M >= 19) & (W.M < 120)
+    O = [dict(形="いまの1位（国内だけの形）", **F.home(H, dr=dr))]
+    for n in (10, 5, 3):
+        Z = [R.series(o, n=n, lots=R.PUT) for o in range(HOLD)]
+        for c in (0, 1):
+            Y = [(r - c * t) * m for r, t, _ in Z]
+            u = np.mean(Y, 0)
+            cut = min(float(np.clip(u[old].mean() / u[on].mean(), 0, 1)), X.CAP[c])
+            p = pd.DataFrame([K.five(month(z)) for z in Y]).median()
+            O.append(dict(形=f"週末だけ、{n}銘柄" + ("" if c == 0 else "、1ティック不利"), 割り引き=cut, **F.home(H, np.array([month(z) for z in Y]), cut, .75, dr), 夜だけの二〇一九年から=p.二〇一九年から, 夜だけの二〇一〇から一八年=p.二〇一〇から一八年, 一年の円=u[on].sum() / 95 * 12, いちばん悪い晩=np.median([z[old | on].min() for z in Y])))
+    O = pd.DataFrame(O).set_index("形")
+    O.round(3).to_csv(os.path.join(OUT, "few.csv"))
+    print(O.round(2).T.to_string())
+
+
 if __name__ == "__main__":
-    dict(run=run)[CMD]()
+    dict(run=run, few=few)[CMD]()
