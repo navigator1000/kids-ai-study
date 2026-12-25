@@ -3,6 +3,7 @@
 
 使い方（引数は rd_lab.py と同じ8つ）
   python3 -I -W ignore project/tools/si_lab.py run <8つ>
+  python3 -I -W ignore project/tools/si_lab.py every <8つ>   （後から足した確かめ：何営業日かに1回だけ計算した時）
 """
 import contextlib
 import io
@@ -25,13 +26,13 @@ AGE, DAGE, Y25 = (0, 1, 2, 3, 5, 10), (0, 1, 2, 5), np.datetime64("2025-01-01")
 
 
 def nights(score, key, n, age):
-    """夕方版の一覧が age 営業日だけ古い時の、買う銘柄（けさ寄らなかった銘柄は休む）"""
+    """夕方版の一覧が age 営業日だけ古い時の、買う銘柄（けさ寄らなかった銘柄は休む）。age は数か、行の番号から古さを出す関数"""
     sl, o = pd.DataFrame(score).rolling(V.DAYS[n], min_periods=1).mean().to_numpy(), []
     for i in range(int(np.searchsorted(M.DAY, np.datetime64("2019-01-01"))), len(M.DAY)):
         if len(M.pool(i, *M.POOLS[key])) < 50 or M.NEXT[i] >= len(M.DAY):
             continue
         C = V.pool0(i, *M.POOLS[key])
-        v = sl[i - 1 - age, C]
+        v = sl[i - 1 - (age(i - 1) if callable(age) else age), C]
         if np.isfinite(v).sum() >= n:
             p = C[np.argsort(-np.nan_to_num(v, nan=-9), kind="stable")[:n]]
             o.append((i, int(M.NEXT[i]), p[np.isfinite(M.N[i, p])]))
@@ -53,8 +54,9 @@ def older(X, age):
     T = D.T
     day, v = [int(T["i"][a]) for a in T["st"]], np.full(len(T["i"]), -9., np.float32)
     for q, (a, b) in enumerate(zip(T["st"], T["en"])):
-        if q >= age:
-            v[a:b] = np.nan_to_num(X[day[q - age], T["j"][a:b]], nan=-9.)
+        g = age(day[q]) if callable(age) else age
+        if q >= g:
+            v[a:b] = np.nan_to_num(X[day[q - g], T["j"][a:b]], nan=-9.)
     T["lin"], T["tree"] = v, v
 
 
@@ -146,6 +148,26 @@ def run():
     pd.DataFrame(U, columns=["線", "通ったか", "数字"]).to_csv(os.path.join(OUT, "lines.csv"), index=False)
     for v in U:
         print("○" if v[1] else "×", v[0], "：", v[2])
+
+
+def every():
+    """k 営業日に1回だけ計算し、次に計算するまで同じ一覧を使う。始める日をずらした k 通りすべて"""
+    M.ready()
+    with contextlib.redirect_stdout(io.StringIO()):
+        D.load(range(2019, 2027))
+    H, H1, dr, LN = np.load(ARG[1]), E.G.bars(ARG[4])[0], Z.F.draws(), next(iter(L.KEY))
+    score, X0, out = L.ranks("main"), daytable(), []
+    for k in (2, 3, 5):
+        for off in range(k):
+            age = lambda e: (e - off) % k                                # noqa: E731, B023
+            older(X0, age)
+            A = {n: nights(score, LN, n, age) for n in (5, 10)}
+            for nm, (n, _) in V.FORM.items():
+                out.append(dict(何営業日に1回=k, 始まり=off, **form(nm, A[n], H, H1, dr)))
+    F = pd.DataFrame(out)
+    F.round(3).to_csv(os.path.join(OUT, "every.csv"), index=False)
+    g = F.groupby(["形", "何営業日に1回"])
+    print(pd.concat([g[["厳しい", "窓", "二〇一九年から", "約定が不利", "一年", "悪い5", "夜が止まったマイナス", "追い風なし", "追い風なしのマイナス"]].mean().round(2), g.厳しい.min().round(2).rename("厳しいのいちばん低い"), g.使ってよい.sum().rename("使ってよい数")], axis=1).to_string())
 
 
 if __name__ == "__main__":
