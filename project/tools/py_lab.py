@@ -93,6 +93,9 @@ def crash():
                 X1[r, W.M[s2[x]]] += y2[x] * (-.5 - g2[x])
         tot = lambda u, v: Q.total(H, dict(s=0, g=.75 * b, t=.75 * b), [(u, .748), (v, .75), (tile(S.yields(b, 2.0)), .75)], dr)      # noqa: E731, B023
         o, z = tot(tile(N0), tile(X0)), tot(N1, X1)
+        bd = (4 - a) / 3                                                 # 参考：昼の株を足さない形 D・D5 に、同じ夜の試験
+        w = Q.total(H, dict(s=0, g=.75 * bd, t=.75 * bd), [(N1, .748), (tile(S.yields(bd, 2.0)), .75)], dr)
+        print("参考　形", {5: "D5", 10: "D"}[n], "に同じ夜の試験（年2回、1銘柄が一晩で半分）", s3(w), flush=True)
         out.append(dict(形=NAME[n], 足す前=s3(o), 足した後=s3(z), 通ったか=bool(z["割り引き十二月"] >= 2.78), 一年=z["割り引き一年"], 悪い5=z["悪い5パーセント"], マイナス=z["マイナスの見込み"]))
         d = np.zeros(len(M.DAY))
         for p, u, v in ((e, y, g), (s2, y2, g2)):

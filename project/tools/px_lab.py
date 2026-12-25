@@ -200,5 +200,34 @@ def close():
     print(X.round(3).to_string(index=False))
 
 
+def again():
+    """線8の測り直し：1時間足に引けの板寄せが入っていないので、日足の終値が最後の足と違えば「引けで約定があった」と数える"""
+    dn, a, rows = np.load(ARG[0])["days"].astype(int), np.load(ARG[0]), []
+    C = a["C"]
+    for n in (10, 5):
+        s, c, y, x = small(n)
+        am, pm = first(c, s, dn)
+        last = np.full(len(s), np.nan)
+        for q in np.unique(c):
+            f = os.path.join(ARG[4], f"{K.CODE[q]}.npz")
+            if os.path.exists(f):
+                h = np.load(f)
+                k = (h["o"] > 0) & (h["v"] > 0)
+                d, w = h["t"][k] // 86400, h["c"][k]
+                for i in np.flatnonzero(c == q):
+                    b = np.searchsorted(d, dn[s[i]], side="right") - 1
+                    if b >= 0 and d[b] == dn[s[i]]:
+                        last[i] = w[b]
+        g = np.abs(C[s, c] / last - 1)
+        am, sold = am == 1, (pm == 1) | ((g > 2e-4) & (g < .3))
+        nx, have = np.nan_to_num(M.N[np.minimum(s + 1, len(M.DAY) - 1), c]), np.isfinite(pm)
+        real = np.where(am, np.where(sold, x, (1 + x) * (1 + nx) - 1), 0)
+        q = 100 * (real * y)[have].sum() / (x * y)[have].sum()
+        rows.append(dict(銘柄=n, 件数=int(have.sum()), 十五時より後の足なし=100 * (pm[have] == 0).mean(), 引けの約定が確かめられない=100 * (~sold[have]).mean(), 前場に売買なし=100 * (~am[have]).mean(), 公式の値段=100 * (x * y)[have].sum() / y[have].sum(), 本当に売れる分だけ=100 * (real * y)[have].sum() / y[have].sum(), 残る割合=q, 通ったか=bool(q >= 70)))
+    X = pd.DataFrame(rows)
+    X.round(3).to_csv(os.path.join(OUT, "fill_again.csv"), index=False)
+    print(X.round(3).to_string(index=False))
+
+
 if __name__ == "__main__":
-    dict(run=run, list=listing, fill=fill, close=close)[CMD]()
+    dict(run=run, list=listing, fill=fill, close=close, again=again)[CMD]()
