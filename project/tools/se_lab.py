@@ -21,6 +21,21 @@ import sd_lab as V                                                       # noqa:
 import op_lab as G                                                       # noqa: E402
 T4, N, Z, M, W, R, E, S, Q, I, L = V.T4, V.N, V.Z, V.M, V.W, V.R, V.E, V.S, V.Q, V.I, V.L
 stab, LATE, DAY = V.stab, V.LATE, T4.DAY
+
+
+def once(f):
+    """同じ日の範囲を何度も作り直さないための覚え書き（答えは同じ）"""
+    kept = {}
+
+    def g(i, rank, tick):
+        k = (i, tuple(rank), tuple(tick))
+        if k not in kept:
+            kept[k] = f(i, rank, tick)
+        return kept[k]
+    return g
+
+
+M.pool, V.pool0 = once(M.pool), once(V.pool0)
 JA = dict(n="夜の株", d="昼の株", y="高配当株", b="ドル円", e="ユーロドル", g="金", t="暗号資産のトレンド")
 
 
@@ -43,7 +58,7 @@ def raw(n):
     z = np.load(os.path.join(ARG[10], "re_tab.npz"))
     i, s, j, yen, held, g, tk, date, code = (z[k] for k in ("i", "s", "j", "yen", "held", "g", "tick", "date", "code"))
     mo = pd.to_datetime(date).to_numpy().astype("datetime64[M]").astype(int) - (2009 - 1970) * 12
-    sc = pd.DataFrame(np.full((len(date), len(code)), np.nan, np.float32)).to_numpy()
+    sc = np.full((len(date), len(code)), np.nan, np.float32)
     cut_all = {}
     for Y in range(2019, 2027):
         q = np.load(os.path.join(ARG[10], f"re_{Y}.npz"))
@@ -205,6 +220,42 @@ def guard():
     pd.DataFrame(V_, columns=["形", "線", "通ったか", "数字"]).to_csv(os.path.join(OUT, "lines.csv"), index=False)
     for v in V_:
         print("○" if v[2] else "×", v[0], v[1], "：", v[3])
+
+
+def rebuy():
+    """後から足した確かめ：朝に売った銘柄を、同じ日の引けで買い直せない会社なら、次の順位の銘柄で埋める"""
+    M.ready()
+    with contextlib.redirect_stdout(io.StringIO()):
+        E.D.load(range(2019, 2027))
+    H, H1, dr, LN = np.load(ARG[1]), E.G.bars(ARG[4])[0], Z.F.draws(), next(iter(L.KEY))
+    tile, score, rows, X = (lambda v: np.tile(v, (S.HOLD, 1))), L.ranks("main"), [], {}      # noqa: E731
+    noon = {n: T4.legs(n, V.WIDE[n], H1)["d"] for n in (5, 10)}
+    for n in (5, 10):
+        sl, held, out = pd.DataFrame(score).rolling(V.DAYS[n], min_periods=1).mean().to_numpy(), np.array([], int), []
+        for i in range(int(np.searchsorted(M.DAY, np.datetime64("2019-01-01"))), len(M.DAY)):
+            if M.NEXT[i] >= len(M.DAY) or len(M.pool(i, *M.POOLS[LN])) < 50:
+                continue
+            C = V.pool0(i, *M.POOLS[LN])
+            C = C[~np.isin(C, held)]
+            p = C[np.argsort(-np.nan_to_num(sl[i - 1, C], nan=-9), kind="stable")[:n]]
+            p = p[np.isfinite(M.N[i, p])]
+            out.append((i, int(M.NEXT[i]), p))
+            held = p
+        X[n] = out
+    for nm, (n, day) in V.FORM.items():
+        b = (4 - V.WIDE[n] - (DAY if day else 0)) / 3
+        for lab, P in (("夕方版", V.lists(LN, score, n)[1]), ("朝に売った銘柄は買わない", X[n])):
+            a, t = L.yen(P, n, V.WIDE[n] * R.PUT)
+            r = {}
+            for low in (0, 1):
+                q = [(tile(a - low * t), .597 if low else .748), (tile(np.ravel(S.yields(b, 4. if low else 2.))), .75)]
+                if day:
+                    q.append((tile(noon[n][low]), .75))
+                r[low] = I.total(H, {"s": 0, **Z.same(b)}, q, dr)
+            rows.append(dict(形=nm + " 夕方版", 数え方=lab, **r[0], 約定が不利=r[1]["厳しい"], 夜の一年=12 * a[LATE].mean(), 夜の安定度=stab(a[LATE])))
+    T = pd.DataFrame(rows)
+    T.round(3).to_csv(os.path.join(OUT, "rebuy.csv"), index=False)
+    print(T.round(2).to_string(index=False))
 
 
 if __name__ == "__main__":
