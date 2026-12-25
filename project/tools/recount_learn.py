@@ -118,6 +118,8 @@ def match():
 if CMD == "table":
     sys.argv = ["x", ARG[0], ARG[1], "none"]
     import recount_mix as C                                              # noqa: E402
+    C.night[np.abs(C.night) < 1e-9] = 0.0                                # 配当の足し引きの丸めで、成績ちょうど0の晩がごく小さなプラス・マイナスになるのを戻す
+    C.both = (1 + C.night) * (1 + C.noon) - 1
     LEVEL = np.cumsum(np.log1p(np.nan_to_num(C.both)), 0)
 if __name__ == "__main__":
     dict(table=table, learn=learn, match=match)[CMD]()
