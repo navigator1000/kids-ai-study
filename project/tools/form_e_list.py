@@ -8,6 +8,9 @@
 決まり（research/evening_list.md）
   夜の株：点数 L の直前2営業日の平均（5銘柄の形）・3営業日の平均（10銘柄の形）が高い順。引けで買い、翌朝の寄りで売る。朝に寄らなかった銘柄は買わない
   昼の株：点数 H が高い順。12時30分（後場の始値）で買い、その日の引けで売る。形 N・N5 だけ
+週末版（research/weekly_calc.md、第226部）：週の最後の営業日の引けの後に1回だけ動かし、次の週のあいだ同じ銘柄・同じ株数で使う
+  「配当の月」は、直前の1年に配当の権利が落ちた月。週末版の10銘柄の形は、その月の権利付き最終日だけ、その銘柄を休む
+  「控え」は、朝に売った銘柄を同じ日に買い直せない会社の時に、きのう買った銘柄の代わりに上から使う
 """
 import os
 import sys
@@ -53,6 +56,12 @@ def scores(days, model):
     return s
 
 
+def months(code, day):
+    """直前の1年（370日）に、配当の権利が落ちた月"""
+    d, n = np.load(os.path.join(ARG[0], code + ".npz"))["d"], int(np.datetime64(str(day)).astype("datetime64[D]").astype(int))
+    return "・".join(f"{np.datetime64(v, 'D').astype(object).month}月" for v in sorted(int(v) for v, y in d if n - 370 < v <= n and y > 0)) if len(d) else ""
+
+
 def row(kind, form, day, r, c, last, put, n, g, pay):
     q = int(min(put / n // C.yen[last, c], 99))
     made = float(g) * float(pay) * q                                     # 値段の行が欠けた日は欠けのままにする
@@ -73,10 +82,10 @@ def main():
             v = s[max(0, k + 1 - DAYS[n]):k + 1][:, P]
             c = np.isfinite(v).sum(0)
             v = np.where(c > 0, np.nansum(v, 0) / np.maximum(c, 1), np.nan)
-            for r, j in enumerate(P[np.argsort(-np.nan_to_num(v, nan=-9), kind="stable")[:n]]):
+            for r, j in enumerate(P[np.argsort(-np.nan_to_num(v, nan=-9), kind="stable")[:2 * n if new is None else n]]):
                 sell = C.later.get(new) if new is not None else None
                 g = C.night[sell, j] if sell is not None and np.isfinite(C.night[new, j]) else np.nan
-                out.append(row("夜の株", form, name, r, j, last, put, n, g, C.held[new, j] if new is not None else np.nan))
+                out.append(row("夜の株" if r < n else "控え", form, name, r, j, last, put, n, g, C.held[new, j] if new is not None else np.nan))
     sys.argv = ["x", ARG[0], ARG[2], ARG[3]]
     import form_j_list as J                                              # 昼の株（36の数字と範囲は recount_day.py）
     D = J.L
@@ -91,8 +100,9 @@ def main():
                 out.append(row("昼の株", form, str(C.date[new]) if new is not None else ARG[3], r, c, last, put, n, g, C.yen[last, c] * D.OP[new, c] / D.CL[last, c] if new is not None else np.nan))
     T = pd.DataFrame(out)
     for (kind, form), g in T[T.買う日 == ARG[3]].groupby(["種類", "形"], sort=False):
-        how = "引けで買い、翌朝の寄りで売る" if kind == "夜の株" else "12時30分に買い、その日の引けで売る"
-        print(f"\n{ARG[3]} の{kind}（形 {form} 夕方版、{how}）　使うお金 約{(g.株数 * g.前の日の終値).sum():,.0f}円\n" + g[["順位", "銘柄", "会社", "株数", "前の日の終値"]].to_string(index=False))
+        how = {"夜の株": "引けで買い、翌朝の寄りで売る", "控え": "夜の株のうち、買えない銘柄がある時だけ上から使う", "昼の株": "12時30分に買い、その日の引けで売る"}[kind]
+        g = g.assign(配当の月=[months(c, C.date[day[-1]]) for c in g.銘柄]) if kind != "昼の株" else g
+        print(f"\n{ARG[3]} の{kind}（形 {form} 夕方版、{how}）　使うお金 約{(g.株数 * g.前の日の終値).sum():,.0f}円\n" + g[["順位", "銘柄", "会社", "株数", "前の日の終値"] + ["配当の月"] * (kind != "昼の株")].to_string(index=False))
     if back:
         print("\n前の日まで（円。夜の株は買った日ごと。昼の株は寄りで買った時の数字で、12時30分とは少しちがう）\n" + T[T.円.notna()].groupby(["買う日", "種類", "形"]).円.sum().unstack([1, 2]).to_string())
     if len(ARG) > 5:

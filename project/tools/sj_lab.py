@@ -2,7 +2,7 @@
 """夕方版の一覧を、週末に1回だけ作る形（第226部、2026-12-25）。計画書 research/weekly_calc.md。
 
 使い方（引数は se_lab.py の guard と同じ11個。10個目は、2026年ぶんを form_e_list.py でやり直した一覧）
-  python3 -I -W ignore project/tools/sj_lab.py run <8つ> <lgb の置き場> <一覧 csv> <数え直しの表の置き場>
+  python3 -I -W ignore project/tools/sj_lab.py run|stops <8つ> <lgb の置き場> <一覧 csv> <数え直しの表の置き場>
 """
 import contextlib
 import io
@@ -166,6 +166,55 @@ def run():
     pd.DataFrame(V_, columns=["形", "線", "通ったか", "数字"]).to_csv(os.path.join(OUT, "lines.csv"), index=False)
     for v in V_:
         print("○" if v[2] else "×", v[0], v[1], "：", v[3])
+
+
+def stops():
+    """後から足した確かめ：権利落ちの晩を休む決まりを入れた時の強さと、やめる線・日ごとの落ち込み（数え方は se_lab.guard の7と同じ）"""
+    M.ready()
+    with contextlib.redirect_stdout(io.StringIO()):
+        D.load(range(2019, 2027))
+    H, H1, dr, LN, G = np.load(ARG[1]), E.G.bars(ARG[4])[0], Z.F.draws(), next(iter(L.KEY)), B.G
+    score, r0, K_, X0, rows, out = L.ranks("main"), lastrow(0), X_.resting(), C.daytable(), [], []
+    C.older(X0, lambda e: e - r0[min(e + 1, len(r0) - 1)])
+    A = {n: lists(LN, score, n, r0) for n in (5, 10)}
+    rest = {n: [(d, e, p[~K_[e, p]]) for d, e, p in A[n]] for n in (5, 10)}
+    for nm, (n, day) in V.FORM.items():
+        for lab, X in (("そのまま", A[n]), ("権利落ちの晩は配当の出る銘柄を休む", rest[n])):
+            rows.append(dict(決まり=lab, **C.form(nm, X, H, H1, dr)))
+        X, b = rest[n] if n == 10 else A[n], (4 - V.WIDE[n] - (DAY if day else 0)) / 3
+        a, t = L.yen(X, n, V.WIDE[n] * R.PUT)
+        U = {"n": (a, a - t, .748, .597, t, None)}
+        if day:
+            U["d"] = T4.legs(n, V.WIDE[n], H1)["d"]
+        i, c5 = np.arange(120) % 24, dict(zip(Q.FIVE, H["cut"]))
+        P_, cut, off = {q: v * H[q][i][:, 108:] for q, v in Z.same(b).items()}, {q: float(c5[q]) for q in "begt"}, dict(b=-G.FEE["b"], e=-G.FEE["e"], g=0., t=0.)
+        for q, v in U.items():
+            P_[q], cut[q], off[q] = np.tile(v[0][LATE], (120, 1)), v[2], -v[4][LATE].mean()
+        P_["y"], cut["y"], off["y"] = np.tile(np.ravel(S.yields(b, 2.))[LATE], (120, 1)), .75, -np.ravel(S.yields(b, 0.) - S.yields(b, 2.))[LATE].mean()
+        rng = np.random.default_rng(131)
+        p, s = rng.integers(0, 120, 40000), rng.integers(0, 93, (40000, 12))
+        tt = (s[:, :, None] + np.arange(3)).reshape(40000, 36)
+        good = {q: (v - (1 - cut[q]) * v.mean(1, keepdims=True))[p[:, None], tt] for q, v in P_.items()}
+        bad = {q: (v - v.mean(1, keepdims=True) + off[q])[p[:, None], tt] for q, v in P_.items()}
+        real = G.fall(sum(P_.values())).max(1)
+        for lab, g, d, st in (("全体", sum(good.values()), sum(bad.values()), 1000), *((B.JA[q], good[q], bad[q], 500) for q in P_ if q in "ndybe")):
+            v = G.line(g, st)
+            out.append(dict(形=nm + " 週末版", 線=lab, 円=v, 間違ってやめる3年=G.hit(g, v, 36), 気づける1年=G.hit(d, v, 12), 気づける2年=G.hit(d, v, 24), 本当の並びで線に触れる組=100 * (real >= v).mean() if lab == "全体" else np.nan))
+        put, dd = V.WIDE[n] * R.PUT / n, np.zeros(len(M.DAY))
+        for d, ex, pk in X:
+            y0 = np.nan_to_num(W.YEN[d - 1, pk], nan=np.inf)
+            dd[ex] += (np.minimum(np.floor(put / y0), 99) * np.nan_to_num(W.YEN[d, pk]) * np.nan_to_num(W.N[ex, pk])).sum()
+        if day:
+            T_ = D.play(0, n, DAY * R.PUT)[4]
+            dd += np.bincount(T_[:, 0].astype(int), T_[:, 3] * T_[:, 4] * np.nan_to_num(T_[:, 5]), len(M.DAY))
+        q = dd[(W.M >= 120) & (W.M < 215)]
+        eq = np.cumsum(q)
+        print(nm, f"日本株のいちばん悪い1日 {q.min():,.0f}円、日ごとに見た一番深い落ち込み {(np.maximum.accumulate(np.maximum(eq, 0)) - eq).max():,.0f}円")
+    F, O = pd.DataFrame(rows), pd.DataFrame(out)
+    F.round(3).to_csv(os.path.join(OUT, "rest.csv"), index=False)
+    O.round(1).to_csv(os.path.join(OUT, "stops.csv"), index=False)
+    print(F.round(2).to_string(index=False))
+    print(O.round(1).to_string(index=False))
 
 
 if __name__ == "__main__":
