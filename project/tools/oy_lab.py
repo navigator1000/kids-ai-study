@@ -225,11 +225,34 @@ def codes():
     print("M1", " ".join(u(b)))
 
 
+def hourly(d1h, names=None):
+    """kz_lab.prices と同じ決まり（最初の値段＝9時5分ごろ、最後の値段＝15時24分ごろ）を、日ごとの繰り返しなしで読む"""
+    z = np.load(ARG[0])
+    none = ~(K.V > 0)
+    O, C, D = (z[k].astype(float) for k in "OCD")
+    O[~(O > 0) | none | np.load(ARG[2])["err"]], C[~(C > 0) | none] = np.nan, np.nan
+    O5, C5 = np.full(C.shape, np.nan), np.full(C.shape, np.nan)
+    dn, col = z["days"].astype(int), {str(c): j for j, c in enumerate(K.CODE)}
+    for f in names or os.listdir(d1h):
+        h, j = np.load(os.path.join(d1h, f)), col[f[:4]]
+        t, o, c = h["t"], h["o"], h["c"]
+        k = (o > 0) & (t % 86400 < 15.45 * 3600)
+        t, o, c = t[k], o[k], c[k]
+        d, a = np.unique(t // 86400, return_index=True)
+        b = np.r_[a[1:], len(t)] - 1
+        i = np.minimum(np.searchsorted(dn, d), len(dn) - 1)
+        g = dn[i] == d
+        u, v = g & (t[a] % 86400 < 10 * 3600), g & (t[b] % 86400 >= 15 * 3600)
+        O5[i[u], j], C5[i[v], j] = o[a[u]], c[b[v]]
+    O5[np.abs(O5 / O - 1) > .15], C5[np.abs(C5 / C - 1) > .15] = np.nan, np.nan
+    return O, C, D, O5, C5
+
+
 def gap():
-    import kz_lab as G
-    O, C, D, O5, C5 = G.prices(ARG[3])
+    rc = recent("2024-12-30", N10)
+    O, C, D, O5, C5 = hourly(ARG[3])
     rows = []
-    for k, bk in recent("2024-12-30", N10).items():
+    for k, bk in rc.items():
         i, s, j, w = (np.concatenate(v) for v in zip(*[(np.full(len(x[2]), x[0]), np.full(len(x[2]), x[1]), x[2], x[4]) for x in bk]))
         g = np.concatenate([x[5] for x in bk])
         have = np.isfinite(g) & np.isfinite(O5[s, j]) & np.isfinite(C5[i, j]) & np.isfinite(C[i, j]) & (W.M[s] < 215)
