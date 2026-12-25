@@ -77,7 +77,7 @@ def play(sig, n=3, pmax=1500, yen=100_000, fee=FEE, imp=1.0, sides=(1, -1), clea
     r = np.zeros(len(DAY))
     for i, (P, s) in sig.items():
         px = YEN[i - 1, P]
-        ok = np.isfinite(X[i, P]) & np.isfinite(px) & (px <= pmax)
+        ok = np.isfinite(X[i, P]) & (px > 0) & (px <= pmax)                   # 株価0円：分割の記録が壊れている銘柄（結果を見た後に気付いて外した）
         if clean:
             ok &= ~SAME[i, P]
         P1, s1, p1 = P[ok], s[ok], px[ok]
