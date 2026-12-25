@@ -1,6 +1,6 @@
 # 夕方版の始め方（形 N5・N・D・D5 の夕方版、2026-12-25）
 
-一覧づくりを、前の日の夕方に1回だけにした形。選び方は [evening_list.md](evening_list.md)（第219部）、守りの試験は [evening_guard.md](evening_guard.md)（第220部）。
+はじめの4か月に何をいくらでやるかは [start_plan.md](start_plan.md) の表にある。一覧づくりを、前の日の夕方に1回だけにした形。選び方は [evening_list.md](evening_list.md)（第219部）、守りの試験は [evening_guard.md](evening_guard.md)（第220部）。
 
 ## どれを選ぶか（97.5万円）
 
