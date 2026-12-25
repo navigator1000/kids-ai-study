@@ -4,6 +4,7 @@
 使い方（引数の並びは pv_lab.py と同じ）
   python3 -I -W ignore project/tools/px_lab.py run  <kn の npz> <sv の npz> <kw の npz> <置き場>
   python3 -I -W ignore project/tools/px_lab.py list <kn の npz> <sv の npz> <kw の npz> <置き場>
+  python3 -I -W ignore project/tools/px_lab.py close <kn の npz> <sv の npz> <kw の npz> <置き場> <1時間足の場所>
   python3 -I -W ignore project/tools/px_lab.py fill <kn の npz> <sv の npz> <kw の npz> <置き場> <1時間足の場所>
 """
 import os
@@ -169,5 +170,35 @@ def fill():
     print(X.round(3).to_string(index=False), "\n", Z)
 
 
+def close():
+    """引け（15時より後）と前場に、本当に売買があったか：昼の株（501〜2000位）と、形 D・D5 の夜の株"""
+    D.load(range(2024, 2027))
+    dn, lo, hi, rows = np.load(ARG[0])["days"].astype(int), np.datetime64("2024-12-26"), np.datetime64("2026-12-01"), []
+
+    def show(nm, c, s, y, r):
+        am, pm = first(c, s, dn)
+        h = np.isfinite(am)
+        av = lambda k: 100 * (r[k] * y[k]).sum() / max(y[k].sum(), 1)    # noqa: E731
+        rows.append(dict(何を=nm, 件数=int(h.sum()), 前場に売買なし=100 * (am[h] == 0).mean(), 十五時より後に売買なし=100 * (pm[h] == 0).mean(), 成績=av(h), 十五時より後に売買ありの成績=av(h & (pm == 1)), なしの成績=av(h & (pm == 0)), なしを数えないと残る割合=100 * (r * y)[h & (pm == 1)].sum() / (r * y)[h].sum()))
+
+    for n in (10, 5):
+        B = D.play(0, n, R.PUT * S.NIGHT[n])[4]
+        s, j = B[:, 0].astype(int), B[:, 2].astype(int)
+        k = (M.DAY[s] >= lo) & (M.DAY[s] < hi)
+        show(f"昼の株 {n}銘柄（売る日）", j[k], s[k], (B[:, 3] * B[:, 4])[k], B[:, 5][k])
+    old = R.PUT
+    for n in (10, 5):
+        R.PUT = S.NIGHT[n] * old
+        bk = P.play("main", n)[0]["L 半分ずつ"][2]
+        R.PUT = old
+        d, e, c, y, g = (np.concatenate(v) for v in zip(*[(np.full(len(b[2]), b[0]), np.full(len(b[2]), b[1]), b[2], b[4], np.nan_to_num(b[5])) for b in bk]))
+        k = (M.DAY[d] >= lo) & (M.DAY[e] < hi)
+        show(f"夜の株 {n}銘柄（買う日）", c[k], d[k], y[k], g[k])
+        show(f"夜の株 {n}銘柄（売る日）", c[k], e[k], y[k], g[k])
+    X = pd.DataFrame(rows)
+    X.round(3).to_csv(os.path.join(OUT, "real_close.csv"), index=False)
+    print(X.round(3).to_string(index=False))
+
+
 if __name__ == "__main__":
-    dict(run=run, list=listing, fill=fill)[CMD]()
+    dict(run=run, list=listing, fill=fill, close=close)[CMD]()
