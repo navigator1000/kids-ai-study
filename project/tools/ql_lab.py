@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""月1回つくる20銘柄の表を、毎朝「今朝の窓」で並べて5銘柄を選ぶ（第198部、2026-12-25）。計画書 research/watch_list.md。
+"""月1回つくる20銘柄の表を、毎朝「今朝の窓」で並べて5銘柄を選ぶ（第198部）。ひと月ずっと同じ5銘柄（第199部、2026-12-25）。計画書 research/watch_list.md。
 
 使い方（<置き場> は pz_lab.py と同じ）
-  python3 -I -W ignore project/tools/ql_lab.py run <kn の npz> <sv の npz> <kw の npz> <置き場> <1時間足（501〜2000位）> <朝の1時間の npz>
+  python3 -I -W ignore project/tools/ql_lab.py run|fixed <kn の npz> <sv の npz> <kw の npz> <置き場> <1時間足（501〜2000位）> <朝の1時間の npz>
 """
 import os
 import sys
@@ -140,5 +140,67 @@ def run():
         print("○" if v[1] else "×", v[0], "：", v[2])
 
 
+def fixed():
+    """ひと月ずっと同じ5銘柄（第199部）"""
+    M.ready()
+    H, dr = np.load(ARG[1]), F.draws()
+    q = {k: FORM[k] for k in "begt"}
+    tile = lambda v: np.tile(v, (S.HOLD, 1))                             # noqa: E731
+    y2, y4 = tile(S.yields(2.5 / 3, 2.)), tile(S.yields(2.5 / 3, 4.))
+    mean = lambda L: pd.DataFrame(L).rolling(20, min_periods=10).mean().to_numpy()       # noqa: E731
+    put, LN, sl = 1.5 * R.PUT, next(iter(KEY)), mean(ranks("main"))
+    rows = []
+
+    def form(nm, A):
+        a, t = yen(A, 5, put)
+        o, b = I.total(H, q, [(tile(a), .748), (y2, .75)], dr), I.total(H, q, [(tile(a - t), .597), (y4, .75)], dr)
+        rows.append(dict(選び方=nm, **o, 約定が不利=b["厳しい"], 夜だけの安定度=stab(a[120:215]), 夜だけ一ティック不利=stab((a - t)[120:215]), 直近2年の安定度=stab(a[192:215]), 夜の一年=12 * a[120:215].mean(), 十二月=a[215]))
+        return rows[-1]
+
+    def give(A):
+        """銘柄ごとの、2019年からのもうけの合計"""
+        g = {}
+        for d, e, p in A:
+            for c, y in zip(p, np.nan_to_num(W.N[e, p]) * R.LAST[d, p] * np.minimum(np.floor(put / 5 / W.YEN[d - 1, p]), 99)):
+                g[int(c)] = g.get(int(c), 0) + float(y)
+        return g
+    G = {k: pick(LN, sl, 20, 10, k, how="順") for k in (6, 11, 16)}
+    top = lambda A, a, b: [(d, e, p[a:b]) for d, e, p in A]              # noqa: E731
+    C = {k: form(f"選び直すのが{k}番目の営業日", top(A, 0, 5)) for k, A in G.items()}
+    keep = []
+    for k, A in G.items():
+        g = give(top(A, 0, 5))
+        best = sorted(g, key=lambda c: -g[c])[:3]
+        a = yen(top(A, 0, 5), 5, put)[0]
+        b = yen([(d, e, p[~np.isin(p, best)]) for d, e, p in top(A, 0, 5)], 5, put)[0]
+        keep.append(stab(b[120:215]) / stab(a[120:215]))
+        print(f"{k}番目：使った銘柄 {len(g)}、いちばんもうけた3銘柄 {[str(K.CODE[c]) for c in best]}、もうけに占める割合 {sum(g[c] for c in best) / sum(g.values()):.0%}、外した後の安定度 {stab(b[120:215]):.2f}（外す前 {stab(a[120:215]):.2f}）")
+    B1 = pick(LN, sl, 20, 10, 1, how="順")
+    six = form("6〜10番目の5銘柄（最初の営業日に選び直す）", top(B1, 5, 10))
+    turn = form("1〜5番目と6〜10番目を1日おきに交代", [(d, e, p[:5] if n % 2 == 0 else p[5:10]) for n, (d, e, p) in enumerate(B1)])
+    T = pd.DataFrame(rows)
+    T.round(4).to_csv(os.path.join(OUT, "fixed.csv"), index=False)
+    print(T.drop(columns=["月末の落ち込み"]).round(2).to_string(index=False))
+    U = []
+    for nm, key in list(KEY.items())[1:]:
+        s2 = mean(ranks(key))
+        a, b = (yen(pick(nm, z, 5, 5, how="順", first="2019-02-01"), 5, put)[0][121:215] for z in (s2, M.FE[3]))
+        U.append(dict(範囲=nm, 月1回版=stab(a), 夜の平均240日=stab(b), 月1回版の一年=12 * a.mean(), 夜の平均240日の一年=12 * b.mean()))
+    U = pd.DataFrame(U)
+    U.round(3).to_csv(os.path.join(OUT, "fixed_ranges.csv"), index=False)
+    print(U.round(2).to_string(index=False))
+    r2 = lambda v: round(float(v), 2)                                    # noqa: E731
+    x = [r2(v["厳しい"]) for v in C.values()]
+    V = [("1. 選び直す日の3通りで、真ん中2.7以上・いちばん低い組2.43以上", np.median(x) >= 2.7 and min(x) >= 2.43, "・".join(f"{v:.2f}" for v in x)),
+         ("2. 6〜10番目の5銘柄でも2.43以上", r2(six["厳しい"]) >= 2.43, f"{six['厳しい']:.2f}・{six['窓']:.2f}・{six['二〇一九年から']:.2f}"),
+         ("3. 見ていない3つの範囲で、夜の平均240日を上回る", bool((U.月1回版 > U.夜の平均240日).all()), "、".join(f"{v.月1回版:.2f}対{v.夜の平均240日:.2f}" for v in U.itertuples())),
+         ("4. 約定が不利でも、3通りとも2.07以上", all(r2(v["約定が不利"]) >= 2.07 for v in C.values()), "・".join(f"{v['約定が不利']:.2f}" for v in C.values())),
+         ("5. もうけた3銘柄を外しても、夜の株の安定度が70%以上残る", min(keep) >= .7, "・".join(f"{100 * v:.0f}%" for v in keep)),
+         ("6. 1日おきに5銘柄ずつ交代する形で2.43以上", r2(turn["厳しい"]) >= 2.43, f"{turn['厳しい']:.2f}・{turn['窓']:.2f}・{turn['二〇一九年から']:.2f}")]
+    pd.DataFrame(V, columns=["線", "通ったか", "数字"]).to_csv(os.path.join(OUT, "fixed_lines.csv"), index=False)
+    for v in V:
+        print("○" if v[1] else "×", v[0], "：", v[2])
+
+
 if __name__ == "__main__":
-    dict(run=run)[CMD]()
+    dict(run=run, fixed=fixed)[CMD]()
