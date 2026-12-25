@@ -6,7 +6,7 @@
 
 使い方
   python3 -I -W ignore project/tools/ru_lab.py prep <書き出す npz> <te_lab.py と同じ引数>        オススメの形を、本当の枚数（0.01きざみ）で数えた月の円
-  python3 -I -W ignore project/tools/ru_lab.py run|guard|one|less|early|stops <sj_lab.py と同じ11個> <prep の npz>      第235部の線1〜8／やめる線と Vantage に置くお金／第236部／V6 から Vantage の柱を外した時／第238部／第239部
+  python3 -I -W ignore project/tools/ru_lab.py run|guard|one|less|early|stops|early2 <sj_lab.py と同じ11個> <prep の npz>      第235部の線1〜8／やめる線と Vantage に置くお金／第236部／V6 から Vantage の柱を外した時／第238部／第239部／第238部を新しい線で
 """
 import contextlib
 import io
@@ -259,7 +259,8 @@ def early():
     rng = np.random.default_rng(238)
     p, s = rng.integers(0, 144, 40000), rng.integers(0, 93, (40000, 12))
     tt = (s[:, :, None] + np.arange(3)).reshape(40000, 36)
-    WORLD, STOP, MON = ("見込みどおり", "半分", "追い風なし", "全部止まった"), {"形 N5 夕方版": 53_000, "形 V6 夕方版": 69_000, "形 N5 週末版": 69_000}, (1, 2, 3, 6, 12)
+    new2 = CMD == "early2"                                               # early2：第239部で作り直した線で数え直す
+    WORLD, STOP, MON = ("見込みどおり", "半分", "追い風なし", "全部止まった"), {"形 N5 夕方版": 60_000, "形 V6 夕方版": 75_000, "形 N5 週末版": 75_000} if new2 else {"形 N5 夕方版": 53_000, "形 V6 夕方版": 69_000, "形 N5 週末版": 69_000}, (1, 2, 3, 6, 12)
     look, plan, know = [], [], []
 
     for nm, stop in STOP.items():
@@ -300,7 +301,7 @@ def early():
             know.append(dict(形=nm, 月=n, プラスになる割合=100 * up, プラスの後で全部止まった割合=100 * pri[WORLD[3]] * win[WORLD[3]] / up, マイナスの後で全部止まった割合=100 * pri[WORLD[3]] * (1 - win[WORLD[3]]) / dn, マイナスの後で見込みどおりの割合=100 * pri[WORLD[0]] * (1 - win[WORLD[0]]) / dn))
     look, plan, know = pd.DataFrame(look), pd.DataFrame(plan), pd.DataFrame(know)
     for T, f in ((look, "look"), (plan, "plan"), (know, "know")):
-        T.round(1).to_csv(os.path.join(OUT, f + ".csv"), index=False)
+        T.round(1).to_csv(os.path.join(OUT, f + "2" * new2 + ".csv"), index=False)
     print(look.round(1).to_string(index=False))
     for nm in STOP:
         print(nm)
@@ -310,6 +311,9 @@ def early():
         ok = [q for q in a.index if a[q] >= .88 * a["A"]]
         print("88%以上残る案", {q: round(100 * a[q] / a["A"], 1) for q in a.index}, "→ 選ばれた案", max(ok, key=lambda q: d[q]))
     print(know.round(1).to_string(index=False))
+
+
+early2 = early
 
 
 def less():
