@@ -13,7 +13,7 @@ import pandas as pd
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 CMD, ARG = sys.argv[1], sys.argv[2:]
-sys.argv = ["x", "none", *ARG[:4]]
+sys.argv = ["x", *ARG[:4]]
 import pj_lab as E                                                       # noqa: E402
 P, M, F, R, W, K, Q, A, HOLD, stab, s3 = E.P, E.M, E.F, E.R, E.W, E.K, E.Q, E.A, E.HOLD, E.stab, E.s3
 OUT = os.path.join(HERE, "..", "research", "weekend_learn")
