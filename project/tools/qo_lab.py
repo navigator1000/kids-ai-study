@@ -3,6 +3,7 @@
 
 使い方（<置き場> は pz_lab.py と同じ）
   python3 -I -W ignore project/tools/qo_lab.py <kn の npz> <sv の npz> <kw の npz> <置き場> <1時間足（501〜2000位）> <朝の1時間の npz> <qj_lab.py prep の npz>
+  python3 -I -W ignore project/tools/qo_lab.py evening <ru_lab.py run と同じ12個>      第243部：夕方版・週末版と形 V6 の手取り
 """
 import contextlib
 import io
@@ -16,9 +17,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 ARG = sys.argv[1:]
 OUT = os.path.join(HERE, "..", "research", "take_home")
-sys.argv = ["x", "none", *ARG[:6]]
-import ql_lab as L                                                       # noqa: E402
-M, F, R, E = L.M, L.F, L.R, L.I.E
+if ARG[0] != "evening":
+    sys.argv = ["x", "none", *ARG[:6]]
+    import ql_lab as L                                                   # noqa: E402
+    M, F, R, E = L.M, L.F, L.R, L.I.E
 FX, STOCK, HOLD_, COMP = ("b", "e"), ("n5", "n10", "d5", "d10", "h", "k", "m"), ("y", "g", "s"), ("t", "a", "c")
 FORM = {"ページの1位（国内だけの形）": dict(b=1, e=1, s=1, g=1, t=1),
         "★（仮）形 T（1日4回）": dict(b=1, e=1, h=2, g=.75, t=.75),
@@ -78,5 +80,33 @@ def main():
     print(U.round(1).to_string(index=False))
 
 
+def evening():
+    """第243部：いまの本命の形の手取り。くじは第195部・ru_lab.table と同じ"""
+    sys.argv = ["x", "none", *ARG[1:]]
+    import ru_lab as U                                                   # noqa: E402
+    T, *rest = U.legs()
+    red, Y5, Y0 = rest[5], (4 - 1.5 - 1.25) / 3, (4 - 1.5) / 3
+    three = lambda h, **k: dict(b=1, e=1, y=h, g=h, t=h, **k)            # noqa: E731
+    W = {"いまのまま（オススメの形だけ）": dict(a=1), "形 V7S 夕方版（証券口座を足した段）": U.ONE["形 V7S 夕方版"], "★（仮）形 V6 夕方版": U.FORM["形 V6 夕方版"], "★（仮）形 V6 夕方版（S&P500 の押し目買いなし）": {k: q for k, q in U.FORM["形 V6 夕方版"].items() if k != "c"},
+         "★（仮）形 N5 夕方版": three(Y5, v=1.5, d=1), "★（仮）形 N5 週末版": three(Y5, w=1.5, h=1), "形 N30 夕方版（夜10・昼5）": three(1 / 3, m=1.75, d=1), "★（仮）形 D 夕方版": three(.75, m=1.75), "形 D5 夕方版": three(Y0, v=1.5)}
+    kind = dict(fx="beBE", st="vwmdhsn", hold="yg", comp="act")
+    rng = np.random.default_rng(195)
+    ri, st = rng.integers(0, 144, 40000), rng.integers(0, 93, (40000, 4))
+    mi, rows = (st[:, :, None] + np.arange(3)).reshape(40000, 12), []
+    mean = lambda k: T[k][0].mean(1, keepdims=True)                      # noqa: E731
+    for case in ("割り引いた1年", "これからの1年"):
+        X = {k: red(T[k][0], T[k][2] * mean(k) if case[0] == "割" else np.minimum(T[k][2] * mean(k), T[k][0][:, -23:].mean(1, keepdims=True))) for k in T}
+        for nm, w in W.items():
+            G = {g: sum((q * X[k][ri[:, None], mi].sum(1) for k, q in w.items() if k in ks), np.zeros(40000)) for g, ks in kind.items()}
+            y, own = sum(G.values()), np.maximum(G["fx"], 0) + np.maximum(G["comp"], 0)
+            rows.append({"数え方": case, "形": nm, "税の前": np.median(y), **{f"手取り（{k}）": np.median(take(G, r)) for k, r in RATE.items()}, "手取りの悪い5%（20%の人）": np.quantile(take(G, .20), .05), "NISA も使う（20%の人）": np.median(take(G, .20, True)),
+                         "国内FX": np.median(G["fx"]), "売り買いする株": np.median(G["st"]), "持つ株と投信": np.median(G["hold"]), "総合課税": np.median(G["comp"]), "申告が要る年": 100 * (own > 200_000).mean()})
+    Z = pd.DataFrame(rows)
+    Z.round(1).to_csv(os.path.join(OUT, "evening.csv"), index=False)
+    c = [k for k in Z.columns if k not in ("数え方", "形", "申告が要る年")]
+    Z[c] = (Z[c] / 1e4).round(1)
+    print(Z.round(1).to_string(index=False))
+
+
 if __name__ == "__main__":
-    main()
+    evening() if ARG[0] == "evening" else main()
