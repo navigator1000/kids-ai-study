@@ -89,5 +89,63 @@ def look():
     print("選んだ合図：", b.合図 if ok else f"なし（いまの点数 a の{A0}を超えない。いちばん高いのは {b.合図} の {b.一ティック不利:.2f}）")
 
 
+def run():
+    os.makedirs(OUT, exist_ok=True)
+    A.load()
+    key = json.load(open(os.path.join(OUT, "pick.json")))["sign"]
+    s = signals()[key]
+    on, old, both = (W.M >= 120) & (W.M < 215), (W.M >= 19) & (W.M < 120), (W.M >= 19) & (W.M < 215)
+    r, t, u = play(s, pools())
+    five = lambda v: dict(二〇一九年から=stab(v[120:215]), 二一から二三年=stab(v[144:180]), 二四から二六年=stab(v[180:215]), 一位の窓=stab(v[173:215]), 二〇一〇から一八年=stab(v[19:120]), 一年の成績=100 * v[120:215].mean() * 12)      # noqa: E731
+    F0, F1 = five(Q.month(r)), five(Q.month(r - t))
+    T = pd.DataFrame({"費用ゼロ": F0, "毎晩1ティック不利": F1}).T
+    T.round(3).to_csv(os.path.join(OUT, "alone.csv"), index_label="形")
+    print("合図", key, "\n" + T.round(2).to_string())
+    print("一晩の平均（2019年から）", r4(100 * r[on].mean(), 3), "%　範囲の平均", r4(100 * u[on].mean(), 3), "%　差の t", r4(tval((r - u)[on])), "　いちばん悪い晩", r4(100 * r[both].min(), 1), "%")
+    g = {}
+    for nm, f in G9.GROUPS.items():
+        if nm[0] not in "ABC":
+            continue
+        a, b, c = play(s, pools(f))
+        g[nm] = {q: dict(差=100 * (a - c)[w].mean(), t=tval((a - c)[w]), 安定度=stab(Q.month(a)[m0:m1])) for q, w, m0, m1 in (("2010〜18年", old, 19, 120), ("2019年から", on, 120, 215), ("全部", both, 19, 215))}
+    X = pd.DataFrame({(k, q): v for k, d in g.items() for q, v in d.items()}).T
+    X.round(3).to_csv(os.path.join(OUT, "groups.csv"), index_label=["範囲", "期間"])
+    print(X.round(2).to_string())
+    good = sum(d["全部"]["t"] >= 3 for d in g.values())
+    H, dr = np.load(ARG[1]), F.draws()
+    Z = [R.series(o, lots=R.PUT) for o in range(HOLD)]
+    N = {0: (np.array([Q.month(x) for x, *_ in Z]), .748), 1: (np.array([Q.month(x - y) for x, y, *_ in Z]), .597)}
+    m2 = Q.month(A.leg(3, 0, times=2.0)[0])
+    cy = min(float(np.clip(m2[A.OLD[0]:A.OLD[1]].mean() / m2[120:215].mean(), 0, 1)), J.CAP)
+    pool = pools()
+
+    def new(pot, c):
+        a, b, _ = play(s, pool, lots=pot)
+        v = a - c * b
+        return np.tile(Q.month(v), (HOLD, 1)), min(float(np.clip(v[old].mean() / v[on].mean(), 0, 1)), (.748, .597)[c])
+
+    def yd(pot, tt):
+        return np.tile(Q.month(A.leg(3, 0, one=pot / 9, times=tt)[0]), (HOLD, 1)), cy
+    w4, w5 = dict(s=0, g=.75, t=.75), dict(s=0, g=.6, t=.6)
+    O = []
+    for c, tt, lab in ((0, 2.0, ""), (1, 4.0, "（約定が不利）")):
+        n5 = np.array([Q.month(x - c * y) for x, y, *_ in (R.series(o, lots=135_000) for o in range(HOLD))]), (.748, .597)[c]
+        O += [dict(形="形 A（いまの1位の候補）" + lab, **Q.total(H, w4, [N[c], yd(R.PUT, tt)], dr)), dict(形="形 A の夜の株を取り替え" + lab, **Q.total(H, w4, [new(R.PUT, c), yd(R.PUT, tt)], dr)), dict(形="形 A に5つ目として足す" + lab, **Q.total(H, w5, [n5, new(135_000, c), yd(135_000, tt)], dr))]
+    O = pd.DataFrame(O).set_index("形")
+    O.round(3).to_csv(os.path.join(OUT, "with_home.csv"))
+    y = new(R.PUT, 0)
+    print("16.9万円の時の1年の円", r4(y[0][0][120:215].mean() * 12, 0), "　割り引き", r4(y[1]), "　いまの夜の株との月の相関", r4(np.corrcoef(y[0][0][120:215], N[0][0].mean(0)[120:215])[0, 1]), "\n" + O.round(2).to_string())
+    s3 = lambda v: "・".join(r4(v[k]) for k in ("割り引き十二月", "一位の窓", "二〇一九年から"))      # noqa: E731
+    win = lambda v, x: v["割り引き十二月"] >= 2.53 and round(v["一位の窓"], 2) >= 3.38 and round(v["二〇一九年から"], 2) >= 3.65 and x["割り引き十二月"] >= 2.07      # noqa: E731
+    p, p1, q, q1 = (O.loc[k] for k in ("形 A の夜の株を取り替え", "形 A の夜の株を取り替え（約定が不利）", "形 A に5つ目として足す", "形 A に5つ目として足す（約定が不利）"))
+    G = [("1. 2019年から、費用ゼロでも1ティック不利でも a（2.22・1.44）より高い", F0["二〇一九年から"] > 2.22 and F1["二〇一九年から"] > 1.44, f"{r4(F0['二〇一九年から'])}・{r4(F1['二〇一九年から'])}"),
+         ("2. 見ていない3つの範囲のうち2つ以上で、差の t が3以上", good >= 2, "・".join(r4(d["全部"]["t"]) for d in g.values())),
+         ("3. 取り替えて2.53以上・窓3.38以上・2019年から3.65以上・不利でも2.07以上", win(p, p1), s3(p) + "、不利 " + r4(p1["割り引き十二月"])),
+         ("4. 5つ目として足して、同じ線", win(q, q1), s3(q) + "、不利 " + r4(q1["割り引き十二月"]))]
+    pd.DataFrame(G, columns=["線", "通ったか", "数字"]).to_csv(os.path.join(OUT, "lines.csv"), index=False)
+    for x in G:
+        print("○" if x[1] else "×", x[0], "：", x[2])
+
+
 if __name__ == "__main__":
-    dict(look=look)[CMD]()
+    dict(look=look, run=run)[CMD]()
