@@ -3,6 +3,7 @@
 
 使い方（<置き場> は pz_lab.py と同じ）
   python3 -I -W ignore project/tools/ql_lab.py run|fixed <kn の npz> <sv の npz> <kw の npz> <置き場> <1時間足（501〜2000位）> <朝の1時間の npz>
+  python3 -I -W ignore project/tools/ql_lab.py guard <同じ6つ> <recount_list.py の npz>                                        守りと数え直し（第200部）
 """
 import os
 import sys
@@ -202,5 +203,88 @@ def fixed():
         print("○" if v[1] else "×", v[0], "：", v[2])
 
 
+def guard():
+    """かんたん版・月1回版の守りと数え直し（第200部）。最後の引数は recount_list.py の npz"""
+    import op_lab as G                                                   # noqa: E402
+    M.ready()
+    H, dr, RE = np.load(ARG[1]), F.draws(), np.load(ARG[6])
+    q = {k: FORM[k] for k in "begt"}
+    tile = lambda v: np.tile(v, (S.HOLD, 1))                             # noqa: E731
+    b, put, LN = 2.5 / 3, 1.5 * R.PUT, next(iter(KEY))
+    y0, y2 = S.yields(b, 0.), S.yields(b, 2.)
+    sl = pd.DataFrame(ranks("main")).rolling(20, min_periods=10).mean().to_numpy()
+    c5 = dict(zip("besgt", H["cut"]))
+    cut = dict(b=c5["b"], e=c5["e"], n=.748, y=.75, g=c5["g"], t=c5["t"])
+    JA = {**G.JA, "n": "夜の株"}
+    for nm, how in (("かんたん版", "窓"), ("月1回版", "順")):
+        A = pick(LN, sl, 20, 5, how=how)
+        n0, nt = yen(A, 5, put)
+        tot = lambda v: I.total(H, q, [(v, .748), (tile(y2), .75)], dr)  # noqa: E731, B023
+        o = tot(tile(n0))
+        # 1. 数え直し（2019年1月だけは、表が作れないので元の数字）
+        r = n0.copy()
+        r[121:216] = RE[nm + "_円"][1:96]
+        z, d1 = tot(tile(r)), np.abs(RE[nm + "_円"][1:95] - n0[121:215])
+        print(f"\n■ {nm}　元の数字 {s3(o)}　数え直し {s3(z)}　夜の株だけの安定度 {stab(n0[121:215]):.2f} → {stab(r[121:215]):.2f}　月ごとの円の相関 {np.corrcoef(r[121:215], n0[121:215])[0, 1]:.3f}　差の真ん中 {np.median(d1):,.0f}円")
+        # 2・3・5. 守り
+        i, j = np.arange(120) % 24, np.arange(120)
+        V = {k: v * H[k][i][:, 108:] for k, v in q.items()}
+        V["n"], V["y"] = np.tile(n0[120:215], (120, 1)), np.tile(y2[120:215], (120, 1))
+        mean = {k: v.mean(1, keepdims=True) for k, v in V.items()}
+        dead = dict(b=-G.FEE["b"], e=-G.FEE["e"], g=0., t=0., n=-nt[120:215].mean(), y=-(y0 - y2)[120:215].mean())
+        good, bad = {k: v - (1 - cut[k]) * mean[k] for k, v in V.items()}, {k: v - mean[k] + dead[k] for k, v in V.items()}
+        rng = np.random.default_rng(131)
+        p, s = rng.integers(0, 120, 40000), rng.integers(0, 93, (40000, 12))
+        tt = (s[:, :, None] + np.arange(3)).reshape(40000, 36)
+        U = {(k, d): (bad if d else good)[k][p[:, None], tt] for k in V for d in (0, 1)}
+        su = lambda x: sum(U[k, int(k in x)] for k in V)                 # noqa: E731, B023
+        W_ = []
+        for w, x in (("6つとも効いている（割り引き）", ""), *((f"{JA[k]}だけ効かない", k) for k in V), ("日本株の2つが同時に効かない", "ny"), ("国内FX の2つが同時に効かない", "be"), ("全部効かない", "benygt")):
+            y = su(x)[:, :12].sum(1)
+            W_.append(dict(世界=w, 記号=x, 一年の真ん中=np.median(y), 一年の悪い5パーセント=np.quantile(y, .05), 一年のマイナス=100 * (y < 0).mean()))
+        W_ = pd.DataFrame(W_)
+        W_.round(1).to_csv(os.path.join(OUT, f"worlds_{nm}.csv"), index=False)
+        print(W_.round(1).to_string(index=False))
+        T = []
+        for w, g, d, st in (("全体（6つの合計）", su(""), su("benygt"), 1000), *((JA[k], U[k, 0], U[k, 1], 500) for k in "beny")):
+            x = G.line(g, st)
+            T.append(dict(線=w, 円=x, 間違ってやめる3年=G.hit(g, x, 36), 気づける1年=G.hit(d, x, 12), 気づける2年=G.hit(d, x, 24), 気づける3年=G.hit(d, x, 36)))
+        T = pd.DataFrame(T)
+        T.round(1).to_csv(os.path.join(OUT, f"stops_{nm}.csv"), index=False)
+        print(T.round(1).to_string(index=False))
+        X = sum(V.values())
+        deep, x = G.fall(X).max(1), T.円[0]
+        f1 = lambda k: 12 * float(np.median(mean[k])) * cut[k]           # noqa: E731, B023
+        b8 = dict(夜の株=float(np.convolve(n0[120:215], np.ones(12), "valid").min()), 高配当株=-.5 * b * R.PUT, 金=-.15 * b * R.PUT, 暗号資産のトレンド=0., ドル円=f1("b"), ユーロドル=f1("e"))
+        t8 = sum(b8.values())
+        yy = {Y: float(np.median(X[:, 12 * (Y - 2019):12 * (Y - 2018)].sum(1))) for Y in range(2019, 2027)}
+        print("2008年のような年", {k: round(v) for k, v in b8.items()}, "合計", round(t8), "　年ごとの円（割り引きなし）", {k: round(v, -2) for k, v in yy.items()})
+        # 4. 大きな事故：毎年2回、1銘柄が一晩で半分
+        e, y, g = (np.concatenate(v) for v in zip(*[(np.full(len(c), u), R.LAST[d, c] * np.minimum(np.floor(put / 5 / W.YEN[d - 1, c]), 99), np.nan_to_num(W.N[u, c])) for d, u, c in A]))
+        N1, rg = tile(n0), np.random.default_rng(181)
+        for h in range(S.HOLD):
+            for Y in range(2019, 2027):
+                for c in rg.choice(np.flatnonzero(W.M[e] // 12 + 2009 == Y), 2, replace=False):
+                    N1[h, W.M[e[c]]] += y[c] * (-.5 - g[c])
+        a = tot(N1)
+        dd = np.bincount(e, y * g, len(M.DAY))
+        k = (W.M >= 120) & (W.M < 215)
+        eq, o5 = np.cumsum(dd[k]), np.argsort(dd[k])[:3]
+        print("夜の株の悪い晩", {str(M.DAY[k][c]): round(dd[k][c]) for c in o5}, "日ごとに見た一番深い落ち込み", round((np.maximum.accumulate(np.maximum(eq, 0)) - eq).max()), "続けて5晩の一番悪い合計", round(np.convolve(dd[k], np.ones(5), "valid").min()))
+        one, two = W_[W_.記号.str.len() == 1], W_[W_.記号.isin(["ny", "be"])]
+        r2 = lambda v: round(float(v), 2)                                # noqa: E731
+        E = [("1. 数え直しでも2.43以上", r2(z["厳しい"]) >= 2.43, s3(z)),
+             ("2. どれか1つが止まっても真ん中がプラス・マイナス20%以下、2つ同時でも真ん中がプラス", bool((one.一年の真ん中 > 0).all() and one.一年のマイナス.max() <= 20 and (two.一年の真ん中 > 0).all()), f"いちばん低い真ん中{one.一年の真ん中.min():,.0f}円、いちばん多いマイナス{one.一年のマイナス.max():.1f}%、2つ同時{two.一年の真ん中.min():,.0f}円"),
+             ("3. 全部止まった時に2年で気づける70%以上・線に触れる組10%以下", bool(T.気づける2年[0] >= 70 and (deep >= x).mean() <= .1), f"線{x:,.0f}円、{T.気づける2年[0]:.0f}%、{100 * (deep >= x).mean():.1f}%（いちばん深い月末の落ち込みの真ん中{np.median(deep):,.0f}円）"),
+             ("4. 毎年2回、1銘柄が一晩で半分になっても2.0以上", r2(a["厳しい"]) >= 2.0, s3(a)),
+             ("5. 2008年のような年でも−5万円より悪くならない", t8 >= -50_000, f"{t8:,.0f}円")]
+        pd.DataFrame(E, columns=["線", "通ったか", "数字"]).to_csv(os.path.join(OUT, f"guard_{nm}.csv"), index=False)
+        for v in E:
+            print("○" if v[1] else "×", v[0], "：", v[2])
+
+
+s3 = lambda v: "・".join(f"{v[k]:.2f}" for k in ("厳しい", "窓", "二〇一九年から"))      # noqa: E731
+
+
 if __name__ == "__main__":
-    dict(run=run, fixed=fixed)[CMD]()
+    dict(run=run, fixed=fixed, guard=guard)[CMD]()
