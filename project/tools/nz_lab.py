@@ -164,7 +164,7 @@ def run():
     new, one = U[(U.out >= S19) & (U.out < E)], lambda q: q.groupby("t").net.mean()   # noqa: E731
     s = {f: (stab(m[120:215]), stab(m[144:180]), stab(m[180:215]), stab(m[173:215]), stab(m[12:120])) for f, m in ((0, m0), (1, m1), (2, m2))}
     print(pd.DataFrame(s, index=["2019年から", "2021〜23年", "2024〜26年", "1位と同じ窓", "2010〜18年"]).rename(columns={0: "費用なし", 1: "1ティック", 2: "2ティック"}).round(2).T.to_string())
-    Y = pd.DataFrame(dict(年=range(2010, 2027), 一ティックの後の円=[m1[12 * y:12 * y + 12].sum() for y in range(1, 18)], 売買の数=[int(((U.out >= D0(f"{y}-01-01")) & (U.out < D0(f"{y + 1}-01-01"))).sum()) for y in range(2010, 2027)])).round(-1)
+    Y = pd.DataFrame(dict(年=range(2010, 2027), 一ティックの後の円=[m1[12 * y:12 * y + 12].sum() for y in range(1, 18)], 売買の数=[int(((U.out >= D0(f"{y}-01-01")) & (U.out < D0(f"{y + 1}-01-01"))).sum()) for y in range(2010, 2027)])).round({"一ティックの後の円": -1})
     Y.to_csv(os.path.join(OUT, "years.csv"), index=False)
     print(Y.T.to_string(header=False))
     al = new[new.code.str.contains("[A-Z]")]
