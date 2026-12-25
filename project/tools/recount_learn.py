@@ -28,17 +28,23 @@ def part(a, i, n, j, least, what):
     return np.where(c >= least, v, np.nan)
 
 
+def numbers(i, j):
+    """31の数字（i の朝の寄りまでの値段だけで作る）と、60日のばらつき"""
+    sd60 = C.spread(C.night, i, 60, j, 42)
+    v60 = C.money[i - 60:i][:, j].mean(0)
+    new = [C.night[i - 1, j], part(C.night, i, 20, j, 14, "プラス"), part(C.night, i, 60, j, 42, "プラス"), part(C.noon, i, 20, j, 14, "マイナス"), part(C.noon, i, 60, j, 42, "マイナス"), part(C.night, i, 60, j, 42, "真ん中"),
+           C.night[i, j] / sd60, C.spread(C.noon, i, 20, j, 14) / C.spread(C.noon, i, 240, j, 168), LEVEL[i - 1, j] - LEVEL[i - 240:i][:, j].max(0), np.log(np.maximum(C.money[i - 1, j], 1) / np.maximum(v60, 1)),
+           1 - (C.money[i - 60:i][:, j] > 0).mean(0), C.tick[i - 1, j], C.both[i - 1, j], C.mean(C.night, i, 120, j, 84)]
+    return np.column_stack([C.sheet(i, j)] + [C.order(c) for c in new]), sd60
+
+
 def one_day(i):
     """1日ぶんの、31の数字と答え（次の寄りまでの成績を、範囲の平均から引いて、60日のばらつきで割ったもの）"""
     j = C.group(i)
     if len(j) < 50 or i not in C.later:
         return None
-    s, sd60 = C.later[i], C.spread(C.night, i, 60, j, 42)
-    v60 = C.money[i - 60:i][:, j].mean(0)
-    new = [C.night[i - 1, j], part(C.night, i, 20, j, 14, "プラス"), part(C.night, i, 60, j, 42, "プラス"), part(C.noon, i, 20, j, 14, "マイナス"), part(C.noon, i, 60, j, 42, "マイナス"), part(C.night, i, 60, j, 42, "真ん中"),
-           C.night[i, j] / sd60, C.spread(C.noon, i, 20, j, 14) / C.spread(C.noon, i, 240, j, 168), LEVEL[i - 1, j] - LEVEL[i - 240:i][:, j].max(0), np.log(np.maximum(C.money[i - 1, j], 1) / np.maximum(v60, 1)),
-           1 - (C.money[i - 60:i][:, j] > 0).mean(0), C.tick[i - 1, j], C.both[i - 1, j], C.mean(C.night, i, 120, j, 84)]
-    X = np.column_stack([C.sheet(i, j)] + [C.order(c) for c in new])
+    s = C.later[i]
+    X, sd60 = numbers(i, j)
     g = C.night[s, j]
     q = np.where(sd60 > 0, sd60, np.nan)
     mid = np.nanmedian(q)
