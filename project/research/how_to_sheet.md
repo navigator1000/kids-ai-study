@@ -1,0 +1,38 @@
+# 注文表の出し方（新しいチャットで頼む時のための手順書、2026-12-26）
+
+このチャットが使えなくなっても、リポジトリだけで注文表を出せる。2026-12-26に、まっさらな複製と部品3つだけの環境で試し、同じ紙が出ることを確かめた（株の値段を取り直して55秒、紙は4秒）。
+
+## 頼む言葉（そのまま貼る）
+
+> kids-ai-study の枝 `claude/bitcoin-gold-technical-analysis-k0eyta` にある `project/research/how_to_sheet.md` を読んで、あすの注文表（形 N5、元手97.5万円の4分の1）を出してください。
+
+- 週に1回だけの形なら「今週の注文表（形 N5 週末版）」、Vantage を続ける形なら「形 V6」と書き換える。
+- 月に1回は「健康診断もしてください」と足す。
+- 頼む時間は、引けの後（15時50分ごろ）から翌朝7時まで。週末版は、週の最後の営業日の引けの後から月曜の朝7時まで。
+
+## 手順（作業する人へ。リポジトリのいちばん上のフォルダで動かす）
+
+```
+git fetch origin claude/bitcoin-gold-technical-analysis-k0eyta && git checkout claude/bitcoin-gold-technical-analysis-k0eyta
+pip install numpy pandas holidays
+mkdir -p /tmp/px
+python3 -I -W ignore project/tools/form_d_list.py get /tmp/px
+python3 -I -W ignore project/tools/form_sheet.py coin /tmp/coin.npz
+python3 -I -W ignore project/tools/form_sheet.py day /tmp/px project/research/form_d_start/model_2026.npz project/research/form_j_start/model_day_2026.npz /tmp/coin.npz <次の営業日 2026-12-29> <N5・N・D・V6> /tmp/sheet.md <大きさ。4分の1なら 0.25、全量なら 1>
+```
+
+- 週末版は、最後の行の `day` を `week` に替える。日付は次の週の最初の営業日。
+- 健康診断は `python3 -I -W ignore project/tools/form_check.py /tmp/px project/research/form_d_start/model_2026.npz project/research/form_j_start/model_day_2026.npz`。最後に出る8行の○△×をそのまま伝える。`project/research/shelf_life/daily.csv` に新しい日が足されるので、保存する。
+- つなぐ先は `query1.finance.yahoo.com`（株の値段とドル円）と `data-api.binance.vision`（BTC と ETH）の2つだけ。
+- 「×× 値段がそろっていないので止めた」と出たら、少し待ってから1行目の `get` をやり直す。引けの直後は、その日の終値がまだ届いていないことがある。
+- できた紙は、中身を変えずにそのまま渡す。
+
+## 出てきた紙で確かめる3つ
+
+1. 題名の日付が、次の営業日になっているか。
+2. 「株の値段は◯◯の終値まで」が、いちばん新しい営業日になっているか。
+3. 夜の株が5銘柄（形 N・D は10銘柄）、昼の株が5銘柄（形 N は10銘柄）あるか。
+
+## 選ぶ紙・やめる線
+
+形の選び方は [which_form.md](which_form.md)、はじめの4か月の進め方は [start_plan.md](start_plan.md)、やめる線は [stop_cliff.md](stop_cliff.md) にある。
