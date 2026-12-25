@@ -22,6 +22,8 @@ sys.argv = ["x", "none", *ARG]
 import sj_lab as J                                                       # noqa: E402
 V, M, W, S, L, C, D, Z, E, R, T4, Q = J.V, J.M, J.W, J.S, J.L, J.C, J.D, J.Z, J.E, J.R, J.T4, J.Q
 LATE, NOW, LN, G = J.LATE, J.NOW, next(iter(L.KEY)), J.E.G
+LAST = [0.]
+RAW = {}                                                                 # 昼の追い風（月の円）。第215部の数え方との差を出すため
 YEARS, MAIN = range(2027, 2032), ("形 N5 夕方版", "形 N 夕方版", "形 D 夕方版")
 V.DAYS[4], V.WIDE[4], V.FORM["形 D4"] = 2, 1.5, (4, False)
 quiet = lambda: contextlib.redirect_stdout(io.StringIO())                # noqa: E731
@@ -94,9 +96,10 @@ def form(nm, X, H, H1, dr):
         for s, j, k, h, gap, am, pm in G.days(H1, D.T["g"] == 0, G.FIRST):
             o = G.pick(h, n)
             y = np.minimum(np.floor(R.PUT / n / D.T["yen"][k[o]]), 99) * D.T["px"][k[o]] * (1 + np.nan_to_num(am[o])) * np.isfinite(pm[o])
-            t[s] = np.nanmean(pm) * y.sum()
-        tail = min(C.DAY * Q.month(t)[NOW].mean(), 0.)
-    return A[dr[0][:, None], dr[1]].sum(1), skill(x, u, 0 * x, .748), mu - tail if day else 0., tail
+            t[s] = np.nanmean(pm) * y.sum() if np.isfinite(pm).any() else 0.
+        tail = C.DAY * Q.month(t)[NOW].mean()                             # 範囲ぜんぶの平均。プラスの分は追い風なので、選ぶ力からも抜いてゼロと置く
+    LAST[0] = tail
+    return A[dr[0][:, None], dr[1]].sum(1), skill(x, u, 0 * x, .748), mu - tail, min(tail, 0.)
 
 
 def judge(m, p):
@@ -136,10 +139,12 @@ def run():
     X0, keep, B = C.daytable(), (D.T["lin"].copy(), D.T["tree"].copy()), {}
     for nm in ("形 N5", "形 N", "形 D", "形 D5", "形 D4"):
         B[nm + " 夕方版"] = form(nm, V.lists(LN, score, V.FORM[nm][0])[1], H, H1, dr)
+        RAW[nm + " 夕方版"] = LAST[0]
     C.older(X0, lambda e: e - r0[min(e + 1, len(r0) - 1)])
     for nm in ("形 N5", "形 N", "形 D"):
         A = J.lists(LN, score, V.FORM[nm][0], r0)
         B[nm + " 週末版"] = form(nm, [(d, e, p[~rest[e, p]]) for d, e, p in A] if nm != "形 N5" else A, H, H1, dr)
+        RAW[nm + " 週末版"] = LAST[0]
     D.T["lin"], D.T["tree"] = keep
     rows = []
     for nm, f in B.items():
@@ -159,7 +164,7 @@ def run():
     for nm, f in B.items():
         j = np.array([str(judge(*year(f, x, x))) for x in s])
         ok, go = s[np.flatnonzero(j != "○").max() + 1] if (j != "○").any() else 0., s[np.flatnonzero(j == "×").max() + 1] if (j == "×").any() else 0.
-        edge.append(dict(形=nm, 円_夜の選ぶ力=12 * f[1], 円_昼の選ぶ力=12 * f[2], 円_昼の範囲=12 * f[3], 円_ほか=np.median(f[0]), まるの境目=ok, ばつの境目=go, 夜のまるの境目=ok * rec.夜, 夜のばつの境目=go * rec.夜))
+        edge.append(dict(形=nm, 元の数字=year((f[0], f[1], f[2] + RAW.get(nm, 0.), 0.), 1., 1.)[0], 円_夜の選ぶ力=12 * f[1], 円_昼の選ぶ力=12 * f[2], 円_昼の範囲=12 * f[3], 円_ほか=np.median(f[0]), まるの境目=ok, ばつの境目=go, 夜のまるの境目=ok * rec.夜, 夜のばつの境目=go * rec.夜))
     K = pd.DataFrame(edge)
     K.round(4).to_csv(os.path.join(OUT, "edges.csv"), index=False)
     print(K.round(3).to_string(index=False))
