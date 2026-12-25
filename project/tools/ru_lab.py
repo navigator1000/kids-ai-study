@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Vantage を半分の大きさで残し、形 N5 と組み合わせる（形 V6・V6D、第235部、2026-12-26）。計画書 research/half_vantage.md。
 証券口座を1つ足すだけの形 V7・V7S と、始める順番の表（第236部）。計画書 research/one_account.md。
+始めてからの数か月：想定内の範囲と、量の増やし方（第238部）。計画書 research/first_months.md。
 
 使い方
   python3 -I -W ignore project/tools/ru_lab.py prep <書き出す npz> <te_lab.py と同じ引数>        オススメの形を、本当の枚数（0.01きざみ）で数えた月の円
-  python3 -I -W ignore project/tools/ru_lab.py run|guard|one|less <sj_lab.py と同じ11個> <prep の npz>      第235部の線1〜8／やめる線と Vantage に置くお金／第236部／V6 から Vantage の柱を外した時
+  python3 -I -W ignore project/tools/ru_lab.py run|guard|one|less|early <sj_lab.py と同じ11個> <prep の npz>      第235部の線1〜8／やめる線と Vantage に置くお金／第236部／V6 から Vantage の柱を外した時／第238部
 """
 import contextlib
 import io
@@ -197,6 +198,82 @@ def one():
     pd.DataFrame(done, columns=["形", "線", "通ったか", "数字"]).to_csv(os.path.join(OUT, "lines.csv"), index=False)
     for y in done:
         print("○" if y[2] else "×", y[0], y[1], "：", y[3])
+
+
+def quiet(w, L, MU, day):
+    """市場の追い風が消えて、選ぶ力だけが残った時の、柱ごとの月の平均（table() の none と同じ決まり）"""
+    out = {}
+    for k in w:
+        m = L[k][0].mean(1, keepdims=True)
+        if k in "acbgtB":
+            out[k] = 0 * m
+        elif k in MU:
+            out[k] = 0 * m + MU[k]
+        else:
+            out[k] = np.minimum(L[k][2] * m, L[k][0][:, -23:].mean(1, keepdims=True)) - (POOL * day[k][3] * R.PUT if k in day else 0.)
+    return out
+
+
+def early():
+    """第238部：始めてからの数か月の想定内の範囲、量の増やし方6つ、結果から分かること"""
+    global OUT
+    L, BAD, MU, day, v, R, red, stab = legs()
+    OUT = os.path.join(HERE, "..", "research", "first_months")
+    os.makedirs(OUT, exist_ok=True)
+    rng = np.random.default_rng(238)
+    p, s = rng.integers(0, 144, 40000), rng.integers(0, 93, (40000, 12))
+    tt = (s[:, :, None] + np.arange(3)).reshape(40000, 36)
+    WORLD, STOP, MON = ("見込みどおり", "半分", "追い風なし", "全部止まった"), {"形 N5 夕方版": 53_000, "形 V6 夕方版": 69_000, "形 N5 週末版": 69_000}, (1, 2, 3, 6, 12)
+    look, plan, know = [], [], []
+
+    for nm, stop in STOP.items():
+        w, new, old = FORM[nm], {}, {}
+        cut = {k: L[k][2] * L[k][0].mean(1, keepdims=True) for k in w}
+        mean = dict(zip(WORLD, (cut, {k: .5 * m for k, m in cut.items()}, quiet(w, L, MU, day), {k: L[k][3] for k in w})))
+        for g in WORLD:
+            m = mean[g]
+            x = {k: q * red(L[k][0], m[k])[p[:, None], tt] for k, q in w.items()}
+            old[g] = sum((x[k] for k in w if k in "ac"), np.zeros((40000, 36)))       # Vantage は、はじめから同じ量
+            new[g] = sum(x[k] for k in w if k not in "ac")
+            c = np.cumsum(old[g] + new[g], 1)
+            look += [dict(形=nm, 世界=g, 月=n, 真ん中=np.median(c[:, n - 1]), 悪い5パーセント=np.quantile(c[:, n - 1], .05), 悪い1パーセント=np.quantile(c[:, n - 1], .01), マイナスの割合=100 * (c[:, n - 1] < 0).mean()) for n in MON]
+        for lab in "ABCDEF":
+            for g in WORLD:
+                a, b, k = new[g], old[g], np.full(40000, 1. if lab == "A" else .25)
+                tot, top, on, base = np.zeros(40000), np.zeros(40000), np.ones(40000, bool), np.zeros(40000)
+                for n in range(36):
+                    if n == 1 and lab == "B" or n == 3 and lab == "C":
+                        k[:] = 1
+                    if lab == "D" and n and n % 3 == 0:                  # 4分の1の人は、直前の3か月ごとに見直す（合計がプラスになったら全量）
+                        k[(k < 1) & (tot > 0)] = 1
+                    if lab == "E" and n in (3, 6):
+                        k[:] = .5 if n == 3 else 1
+                    if lab == "F" and n == 12:
+                        on &= tot > 0
+                        k[:] = 1
+                    tot += on * (k * a[:, n] + b[:, n])
+                    hit = tot - top < -stop * (1 if b.any() else k)      # やめる線は量に合わせて縮める。形 V6 は Vantage の量が変わらないので、線もそのまま
+                    on &= ~hit
+                    up = tot > top
+                    top[up] = tot[up]
+                plan.append(dict(形=nm, 案=lab, 世界=g, 三年の真ん中=np.median(tot), 三年の平均=tot.mean(), 悪い5パーセント=np.quantile(tot, .05), 途中で止めた割合=100 * (~on).mean()))
+        pri = dict(zip(WORLD, (.5, .2, .2, .1)))
+        for n in (3, 6, 12):
+            win = {g: ((old[g] + new[g])[:, :n].sum(1) > 0).mean() for g in WORLD}
+            up, dn = sum(pri[g] * win[g] for g in WORLD), sum(pri[g] * (1 - win[g]) for g in WORLD)
+            know.append(dict(形=nm, 月=n, プラスになる割合=100 * up, プラスの後で全部止まった割合=100 * pri[WORLD[3]] * win[WORLD[3]] / up, マイナスの後で全部止まった割合=100 * pri[WORLD[3]] * (1 - win[WORLD[3]]) / dn, マイナスの後で見込みどおりの割合=100 * pri[WORLD[0]] * (1 - win[WORLD[0]]) / dn))
+    look, plan, know = pd.DataFrame(look), pd.DataFrame(plan), pd.DataFrame(know)
+    for T, f in ((look, "look"), (plan, "plan"), (know, "know")):
+        T.round(1).to_csv(os.path.join(OUT, f + ".csv"), index=False)
+    print(look.round(1).to_string(index=False))
+    for nm in STOP:
+        print(nm)
+        print(plan[plan.形 == nm].pivot(index="案", columns="世界", values=["三年の真ん中", "悪い5パーセント", "途中で止めた割合"]).round(1).to_string())
+        a = plan[(plan.形 == nm) & (plan.世界 == WORLD[0])].set_index("案").三年の真ん中
+        d = plan[(plan.形 == nm) & (plan.世界 == WORLD[3])].set_index("案").悪い5パーセント
+        ok = [q for q in a.index if a[q] >= .88 * a["A"]]
+        print("88%以上残る案", {q: round(100 * a[q] / a["A"], 1) for q in a.index}, "→ 選ばれた案", max(ok, key=lambda q: d[q]))
+    print(know.round(1).to_string(index=False))
 
 
 def less():
