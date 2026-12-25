@@ -86,7 +86,7 @@ def evening():
     import ru_lab as U                                                   # noqa: E402
     T, *rest = U.legs()
     red, Y5, Y0 = rest[5], (4 - 1.5 - 1.25) / 3, (4 - 1.5) / 3
-    three = lambda h, **k: dict(b=1, e=1, y=h, g=h, t=h, **k)            # noqa: E731
+    three = lambda q, **k: dict(b=1, e=1, y=q, g=q, t=q, **k)            # noqa: E731
     W = {"いまのまま（オススメの形だけ）": dict(a=1), "形 V7S 夕方版（証券口座を足した段）": U.ONE["形 V7S 夕方版"], "★（仮）形 V6 夕方版": U.FORM["形 V6 夕方版"], "★（仮）形 V6 夕方版（S&P500 の押し目買いなし）": {k: q for k, q in U.FORM["形 V6 夕方版"].items() if k != "c"},
          "★（仮）形 N5 夕方版": three(Y5, v=1.5, d=1), "★（仮）形 N5 週末版": three(Y5, w=1.5, h=1), "形 N30 夕方版（夜10・昼5）": three(1 / 3, m=1.75, d=1), "★（仮）形 D 夕方版": three(.75, m=1.75), "形 D5 夕方版": three(Y0, v=1.5)}
     kind = dict(fx="beBE", st="vwmdhsn", hold="yg", comp="act")
