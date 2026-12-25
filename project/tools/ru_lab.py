@@ -2,10 +2,11 @@
 """Vantage を半分の大きさで残し、形 N5 と組み合わせる（形 V6・V6D、第235部、2026-12-26）。計画書 research/half_vantage.md。
 証券口座を1つ足すだけの形 V7・V7S と、始める順番の表（第236部）。計画書 research/one_account.md。
 始めてからの数か月：想定内の範囲と、量の増やし方（第238部）。計画書 research/first_months.md。
+やめる線の作り直し（第239部）。計画書 research/stop_cliff.md。
 
 使い方
   python3 -I -W ignore project/tools/ru_lab.py prep <書き出す npz> <te_lab.py と同じ引数>        オススメの形を、本当の枚数（0.01きざみ）で数えた月の円
-  python3 -I -W ignore project/tools/ru_lab.py run|guard|one|less|early <sj_lab.py と同じ11個> <prep の npz>      第235部の線1〜8／やめる線と Vantage に置くお金／第236部／V6 から Vantage の柱を外した時／第238部
+  python3 -I -W ignore project/tools/ru_lab.py run|guard|one|less|early|stops <sj_lab.py と同じ11個> <prep の npz>      第235部の線1〜8／やめる線と Vantage に置くお金／第236部／V6 から Vantage の柱を外した時／第238部／第239部
 """
 import contextlib
 import io
@@ -200,7 +201,7 @@ def one():
         print("○" if y[2] else "×", y[0], y[1], "：", y[3])
 
 
-def quiet(w, L, MU, day):
+def quiet(w, L, MU, day, R):
     """市場の追い風が消えて、選ぶ力だけが残った時の、柱ごとの月の平均（table() の none と同じ決まり）"""
     out = {}
     for k in w:
@@ -212,6 +213,41 @@ def quiet(w, L, MU, day):
         else:
             out[k] = np.minimum(L[k][2] * m, L[k][0][:, -23:].mean(1, keepdims=True)) - (POOL * day[k][3] * R.PUT if k in day else 0.)
     return out
+
+
+def stops():
+    """第239部：10%の人だけが触れる深さ × 1.05 を切り上げて、やめる線を作り直す"""
+    L, BAD, MU, day, v, R, red, stab = legs()
+    import op_lab as G                                                   # noqa: E402
+    out, rows, Y5, Y0 = os.path.join(HERE, "..", "research", "stop_cliff"), [], (4 - 1.5 - 1.25) / 3, (4 - 1.5) / 3
+    os.makedirs(out, exist_ok=True)
+    F3 = lambda h, *k: dict(b=1, e=1, **dict.fromkeys("ygt", h), **dict(k))                                      # noqa: E731
+    W = {"形 N5 夕方版": F3(Y5, ("v", 1.5), ("d", 1)), "形 D5 夕方版": F3(Y0, ("v", 1.5)), "形 D 夕方版": F3(.75, ("m", 1.75)), "形 V6 夕方版": FORM["形 V6 夕方版"],
+         "形 V6 夕方版（押し目買いなし）": {k: q for k, q in FORM["形 V6 夕方版"].items() if k != "c"},
+         "形 N5 週末版": F3(Y5, ("w", 1.5), ("h", 1)), "形 D5 週末版": F3(Y0, ("w", 1.5)), "形 V6 週末版": FORM["形 V6 週末版"]}
+    draw = []
+    for seed in (131, 238, 7):
+        g = np.random.default_rng(seed)
+        draw.append((g.integers(0, 144, 40000), (g.integers(0, 93, (40000, 12))[:, :, None] + np.arange(3)).reshape(40000, 36)))
+    cut, off = {k: red(q[0], q[2] * q[0].mean(1, keepdims=True)) for k, q in L.items()}, {k: red(q[0], q[3]) for k, q in L.items()}
+    seen = {}
+    for nm, w in W.items():
+        for lab, u, st in (("全体", w, 5000), *((JA[k], {k: q}, 2500) for k, q in w.items())):
+            if lab != "全体" and (lab, round(u[next(iter(u))], 3)) in seen:
+                continue
+            seen[(lab, round(u[next(iter(u))], 3))] = 1
+            top = [G.fall(sum(q * cut[k] for k, q in u.items())[p[:, None], t]).max(1) for p, t in draw]
+            x = np.ceil(1.05 * max(np.quantile(q, .9) for q in top) / st - 1e-9) * st
+            bad = [G.fall(sum(q * off[k] for k, q in u.items())[p[:, None], t]) for p, t in draw]
+            real = G.fall(sum(q * L[k][0] for k, q in u.items())).max(1)
+            rows.append(dict(形=nm if lab == "全体" else "柱", 線=lab, 口=np.nan if lab == "全体" else next(iter(u.values())), 一割の深さ=max(np.quantile(q, .9) for q in top), 新しい線=x, 間違ってやめる3年=100 * max((q >= x - 1e-9).mean() for q in top),
+                             量が5パーセント大きい時=100 * max((1.05 * q >= x - 1e-9).mean() for q in top), 気づける1年=100 * min((b[:, :12].max(1) >= x).mean() for b in bad), 気づける2年=100 * min((b[:, :24].max(1) >= x).mean() for b in bad), 本当の並びで触れる組=100 * (real >= x).mean()))
+    T = pd.DataFrame(rows)
+    T.round(1).to_csv(os.path.join(out, "stops.csv"), index=False)
+    print(T.round(1).to_string(index=False))
+    A = T[T.線 == "全体"]
+    for lab, ok, x in (("a. 3年に間違ってやめる割合が8%以下", (A.間違ってやめる3年 <= 8).all(), A.間違ってやめる3年.max()), ("b. 全部が効かない時、2年で95%以上気づける", (A.気づける2年 >= 95).all(), A.気づける2年.min()), ("c. 本当の並びで触れる組が10%以下", (A.本当の並びで触れる組 <= 10).all(), A.本当の並びで触れる組.max())):
+        print("○" if ok else "×", lab, "：いちばん悪い形で", round(x, 1), "%")
 
 
 def early():
@@ -229,7 +265,7 @@ def early():
     for nm, stop in STOP.items():
         w, new, old = FORM[nm], {}, {}
         cut = {k: L[k][2] * L[k][0].mean(1, keepdims=True) for k in w}
-        mean = dict(zip(WORLD, (cut, {k: .5 * m for k, m in cut.items()}, quiet(w, L, MU, day), {k: L[k][3] for k in w})))
+        mean = dict(zip(WORLD, (cut, {k: .5 * m for k, m in cut.items()}, quiet(w, L, MU, day, R), {k: L[k][3] for k in w})))
         for g in WORLD:
             m = mean[g]
             x = {k: q * red(L[k][0], m[k])[p[:, None], tt] for k, q in w.items()}
