@@ -2,8 +2,9 @@
 """夜だけの日本株の選び方を、17の数字をまとめた点数にする（第159部、2026-12-25）。計画書 research/night_mix.md。
 
 使い方
-  python3 -I -W ignore project/tools/oy_lab.py fit|run <kn の npz> <sv の npz> <kw の npz>
-    fit：2018年12月までだけで重みを決めて保存する、run：確かめ
+  python3 -I -W ignore project/tools/oy_lab.py fit|run <kn の npz> <sv の npz> <kw の npz> [<取引の一覧を書く場所>]
+  python3 -I -W ignore project/tools/oy_lab.py list|gap|real <kn の npz> <sv の npz> <kw の npz> <1時間足 または 1分足の場所>
+    fit：2018年12月までだけで重みを決めて保存する、run：確かめ、list：足りない銘柄の一覧、gap：約定が数分ずれた時（1時間足）、real：始値が本物か（1分足）
 """
 import json
 import multiprocessing as mp
@@ -206,5 +207,72 @@ def run():
         print("○" if v[1] else "×", v[0], "：", v[2])
 
 
+def recent(day, n):
+    """day から後の、M といまの点数の上位 n 銘柄（買った日・売った日・銘柄）"""
+    ready()
+    ws = {k: v for k, v in weights().items() if k[0] in "Mい" and "抜く" not in k}
+    lo = int(np.searchsorted(DAY, np.datetime64(day)))
+    with mp.get_context("fork").Pool(4) as p:
+        o, _ = merge(p.map(play, [(c, "（本番）501〜2000位", ws, n, 0) for c in parts(lo, len(DAY) - 1)], chunksize=1))
+    return {k: v[2] for k, v in o.items()}
+
+
+def codes():
+    """1時間足（2025年から）と1分足（直近4週間、上位30）で、まだ手元にない銘柄"""
+    a, b = recent("2024-12-30", N10), recent("2026-11-25", 30)
+    u = lambda o: sorted({str(K.CODE[c]) for v in o.values() for x in v for c in x[2]})     # noqa: E731
+    print("H1", " ".join(u(a)))
+    print("M1", " ".join(u(b)))
+
+
+def gap():
+    import kz_lab as G
+    O, C, D, O5, C5 = G.prices(ARG[3])
+    rows = []
+    for k, bk in recent("2024-12-30", N10).items():
+        i, s, j, w = (np.concatenate(v) for v in zip(*[(np.full(len(x[2]), x[0]), np.full(len(x[2]), x[1]), x[2], x[4]) for x in bk]))
+        g = np.concatenate([x[5] for x in bk])
+        have = np.isfinite(g) & np.isfinite(O5[s, j]) & np.isfinite(C5[i, j]) & np.isfinite(C[i, j]) & (W.M[s] < 215)
+        for nb, B in (("公式の引け", C), ("15時24分ごろ", C5)):
+            for ns, P in (("公式の寄り", O), ("9時5分ごろ", O5)):
+                r = np.where(have, (P[s, j] + D[s, j]) / B[i, j] - 1, 0) * w
+                y = np.bincount(s, r, len(DAY))
+                rows.append(dict(点数=k, 買い=nb, 売り=ns, 一晩の平均=100 * r[have].sum() / w[have].sum(), 安定度=stab(Q.month(y)[192:215]), 値段のそろった割合=100 * have.sum() / np.isfinite(g).sum()))
+    T = pd.DataFrame(rows)
+    T["残る割合"] = 100 * T.一晩の平均 / T.groupby("点数").一晩の平均.transform("first")
+    T.round(3).to_csv(os.path.join(OUT, "gap.csv"), index=False)
+    print(T.round(3).to_string(index=False))
+    h = T[T.点数.str.startswith("M")].残る割合.iloc[3]
+    print("○" if h >= 50 else "×", "6. 約定が数分ずれても50%以上が残る ：", f"{h:.0f}%")
+
+
+def real():
+    z = np.load(ARG[0])
+    O, C, D = (z[k].astype(float) for k in "OCD")
+    first = {}
+    rc = recent("2026-11-25", 30)
+    at = {int(d.astype("datetime64[D]").astype(int)): i for i, d in enumerate(DAY)}
+    col = {str(c): j for j, c in enumerate(K.CODE)}
+    for d in ARG[3:]:
+        for f in os.listdir(d):
+            r = json.load(open(os.path.join(d, f)))["chart"]["result"][0]
+            q = r["indicators"]["quote"][0]
+            for t, o in zip(r["timestamp"], q["open"]):
+                if o and (t + 32400) % 86400 == 9 * 3600 and (t + 32400) // 86400 in at:
+                    first.setdefault((at[(t + 32400) // 86400], col[f[:4]]), o)
+    rows = []
+    for k, bk in rc.items():
+        x = [(s, c, O[s, c], first[s, c], C[i, c], D[s, c], a < 10) for i, s, j, *_ in bk for a, c in enumerate(j) if (s, c) in first and O[s, c] > 0 and C[i, c] > 0]
+        for nm, y in (("上位10", [v for v in x if v[6]]), ("上位30", x)):
+            y = np.array([v[:6] for v in y], float)
+            n0, n1 = (y[:, 2] + y[:, 5]) / y[:, 4] - 1, (y[:, 3] + y[:, 5]) / y[:, 4] - 1
+            rows.append(dict(点数=k, 銘柄=nm, 銘柄と日の数=len(y), 同じ割合=100 * np.mean(np.abs(y[:, 2] / y[:, 3] - 1) < 1e-6), 差の平均=100 * np.mean(y[:, 2] / y[:, 3] - 1), 日足の始値で=100 * n0.mean(), 一分足の始値で=100 * n1.mean(), 残る割合=100 * n1.mean() / n0.mean()))
+    T = pd.DataFrame(rows)
+    T.round(3).to_csv(os.path.join(OUT, "real.csv"), index=False)
+    print(T.round(3).to_string(index=False))
+    h = T[T.点数.str.startswith("M")].残る割合.iloc[1]
+    print("○" if h >= 80 else "×", "5. 1分足の始値で数え直しても80%以上が残る（上位30） ：", f"{h:.0f}%")
+
+
 if __name__ == "__main__":
-    dict(fit=fit, run=run)[CMD]()
+    dict(fit=fit, run=run, list=codes, gap=gap, real=real)[CMD]()
