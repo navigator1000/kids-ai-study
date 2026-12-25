@@ -46,7 +46,7 @@ def load():
         d[1:][d[1:] > .1 * c[:-1]] = 0
         n = np.r_[np.nan, (o[1:] + d[1:]) / c[:-1] - 1]
         n[np.r_[True, np.diff(i) > 10]] = np.nan                         # 10営業日より長くあいたら数えない
-        n[n > .2] = np.nan
+        n[(n > .2) | (n < -.4)] = np.nan                                 # 40%を超える下げは、分割の直し忘れ（値幅制限ではありえない。1回目の計算の後に足した直し）
         Z[i, j], B[i, j], PX[i, j] = n, c * vol, c
     Z[W.DAY < np.datetime64(K.GOOD)] = np.nan
     Z[K.OFF] = np.nan
