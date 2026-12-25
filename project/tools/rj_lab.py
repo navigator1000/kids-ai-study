@@ -126,6 +126,11 @@ def check():
         for key, tab in L.KEY.items():
             v = 100 * V.power(key, K.lists(key, main if key == LN else L.ranks(tab), n, r, first="2019-02-01"))
             U.append(dict(版=ed, 範囲=key, 選ぶ力=v.mean(), t=K.tv(v)))
+    X0 = C.daytable()
+    for w, lab in enumerate(("週末", "月曜の夕方", "火曜の夕方", "水曜の夕方", "木曜の夕方")):      # 後から足した確かめ：一覧を作る曜日（第226部の線2）
+        r = J.lastrow(w)
+        C.older(X0, lambda e: e - r[min(e + 1, len(r) - 1)])
+        rows.append(dict(版="週1回・" + lab, **whole(K.lists(LN, main, n, r, rest=K_ if n == 10 else None), n, m, H, dr, {m: noon(m, H1)} if m else {})))
     D.DIR = os.path.join(ARG[3], "day_lgb")
     with quiet():
         D.load(range(2019, 2027))
