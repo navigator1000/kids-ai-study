@@ -198,6 +198,7 @@ def swap(H, n):
 
 def ways():
     """線1・2・4"""
+    sys.argv = ["x", "run", *ARG[:4]]
     import pv_lab as V                                                   # 学び直した点数の置き場の名前だけを使う
     os.makedirs(NOTE, exist_ok=True)
     M.ready()
