@@ -55,7 +55,8 @@ def scores(days, model):
 
 def row(kind, form, day, r, c, last, put, n, g, pay):
     q = int(min(put / n // C.yen[last, c], 99))
-    return dict(種類=kind, 形=form, 買う日=day, 順位=r + 1, 銘柄=C.code[c], 会社=C.stock[C.code[c]][0][:30], 株数=q, 前の日の終値=round(float(C.yen[last, c]), 1), 成績=round(100 * float(g), 3) if np.isfinite(g) else np.nan, 円=round(float(g * pay * q)) if np.isfinite(g) else np.nan)
+    made = float(g) * float(pay) * q                                     # 値段の行が欠けた日は欠けのままにする
+    return dict(種類=kind, 形=form, 買う日=day, 順位=r + 1, 銘柄=C.code[c], 会社=C.stock[C.code[c]][0][:30], 株数=q, 前の日の終値=round(float(C.yen[last, c]), 1), 成績=round(100 * float(g), 3) if np.isfinite(g) else np.nan, 円=round(made) if np.isfinite(made) else np.nan)
 
 
 def main():

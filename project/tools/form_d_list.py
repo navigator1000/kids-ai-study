@@ -98,7 +98,7 @@ def today():
                 g = C.night[C.later[i], c] if i in C.later else np.nan
                 q = int(min(put / n // C.yen[i - 1, c], 99))
                 out.append(dict(形=f, 買う日=str(C.date[i]), 順位=r + 1, 銘柄=C.code[c], 会社=C.stock[C.code[c]][0][:30], 株数=q, 前の日の終値=round(float(C.yen[i - 1, c]), 1), 今朝の窓=round(100 * float(C.night[i, c]), 2), 夜の成績=round(100 * float(g), 3) if np.isfinite(g) else np.nan,
-                                円=round(float(g * C.held[i, c] * q)) if np.isfinite(g) else np.nan, 範囲の銘柄=len(j)))
+                                円=round(float(g * C.held[i, c] * q)) if np.isfinite(g * C.held[i, c]) else np.nan, 範囲の銘柄=len(j)))
     T = pd.DataFrame(out)
     last = T[T.買う日 == T.買う日.max()]
     for f, g in last.groupby("形"):

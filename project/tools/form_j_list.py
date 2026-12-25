@@ -46,7 +46,7 @@ def main():
             for r, c in enumerate(j[o[:n]]):
                 q, g = int(min(put / n // C.yen[i, c], 99)), C.noon[s, c] if s is not None else np.nan
                 pay = C.yen[i, c] * L.OP[s, c] / L.CL[i, c] if s is not None else np.nan
-                out.append(dict(形=f, 選んだ日=str(C.date[i]), 売り買いする日=str(C.date[s]) if s is not None else ARG[2], 順位=r + 1, 銘柄=C.code[c], 会社=C.stock[C.code[c]][0][:30], 株数=q, 前の日の終値=round(float(C.yen[i, c]), 1), 昼の成績=round(100 * float(g), 3) if np.isfinite(g) else np.nan, 円=round(float(g * pay * q)) if np.isfinite(g) else np.nan, 範囲の銘柄=len(k)))
+                out.append(dict(形=f, 選んだ日=str(C.date[i]), 売り買いする日=str(C.date[s]) if s is not None else ARG[2], 順位=r + 1, 銘柄=C.code[c], 会社=C.stock[C.code[c]][0][:30], 株数=q, 前の日の終値=round(float(C.yen[i, c]), 1), 昼の成績=round(100 * float(g), 3) if np.isfinite(g) else np.nan, 円=round(float(g * pay * q)) if np.isfinite(g * pay) else np.nan, 範囲の銘柄=len(k)))
     T = pd.DataFrame(out)
     last = T[T.選んだ日 == str(C.date[end])]
     for f, g in last.groupby("形", sort=False):
