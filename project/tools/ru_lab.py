@@ -3,7 +3,7 @@
 
 使い方
   python3 -I -W ignore project/tools/ru_lab.py prep <書き出す npz> <te_lab.py と同じ引数>        オススメの形を、本当の枚数（0.01きざみ）で数えた月の円
-  python3 -I -W ignore project/tools/ru_lab.py run  <sj_lab.py と同じ11個> <prep の npz>
+  python3 -I -W ignore project/tools/ru_lab.py run|guard <sj_lab.py と同じ11個> <prep の npz>      線1〜8／やめる線と Vantage に置くお金
 """
 import contextlib
 import io
@@ -53,7 +53,8 @@ def prep():
     np.savez(out, **{f"v{i}": x for i, x in enumerate(v.values())})
 
 
-def run():
+def legs():
+    """柱（144通り×95か月の円、12月の円、割り引き、効かない時の平均）、約定が不利の柱、選ぶ力の円、昼の株、本当の枚数のオススメの形"""
     os.makedirs(OUT, exist_ok=True)
     sys.argv = ["x", "none", *ARG[:11]]
     import sj_lab as K                                                   # noqa: E402
@@ -95,6 +96,11 @@ def run():
     P = np.load(ARG[11])
     v = [P[f"v{q}"][:, 24:] * 2 for q in range(3)]                       # 半分の大きさの円なので、1口（a＝1）あたりに直す
     print("prep の「半分」は、もとのオススメの形のちょうど半分か：いちばん大きい違い", round(float(np.abs(v[0] - L["a"][0]).max()), 6), "円")
+    return L, BAD, MU, day, v, R, red, stab
+
+
+def run():
+    L, BAD, MU, day, v, R, red, stab = legs()
     rng = np.random.default_rng(195)
     ri, st = rng.integers(0, 144, 40000), rng.integers(0, 93, (40000, 4))
     mi = (st[:, :, None] + np.arange(3)).reshape(40000, 12)
@@ -162,6 +168,42 @@ def run():
     pd.DataFrame(done, columns=["形", "線", "通ったか", "数字"]).to_csv(os.path.join(OUT, "lines.csv"), index=False)
     for y in done:
         print("○" if y[2] else "×", y[0], y[1], "：", y[3])
+
+
+def guard():
+    """やめる線（qj_lab.guard と同じ決まり）、Vantage に置くお金、年ごとの円、申告が要る年の割合"""
+    L, BAD, MU, day, v, R, red, stab = legs()
+    import op_lab as G                                                   # noqa: E402
+    rng = np.random.default_rng(131)
+    p, s = rng.integers(0, 144, 40000), rng.integers(0, 93, (40000, 12))
+    tt, O, Y = (s[:, :, None] + np.arange(3)).reshape(40000, 36), [], []
+    for nm in ("形 V6 夕方版", "形 V6 週末版"):
+        w = FORM[nm]
+        U = {k: q * (v[1] if k == "a" else L[k][0]) for k, q in w.items()}              # オススメの形は、いまの値段の本当の枚数
+        good = {k: red(x, L[k][2] * x.mean(1, keepdims=True))[p[:, None], tt] for k, x in U.items()}
+        bad = {k: red(x, w[k] * L[k][3])[p[:, None], tt] for k, x in U.items()}
+        real = G.fall(sum(U.values())).max(1)
+        for lab, g, d, st in (("全体", sum(good.values()), sum(bad.values()), 1000), *((JA[k], good[k], bad[k], 500) for k in w)):
+            x = G.line(g, st)
+            O.append(dict(形=nm, 線=lab, 円=x, 間違ってやめる3年=G.hit(g, x, 36), 気づける1年=G.hit(d, x, 12), 気づける2年=G.hit(d, x, 24), 本当の並びで線に触れる組=100 * (real >= x).mean() if lab == "全体" else np.nan))
+        t = sum(U.values())
+        Y += [dict(形=nm, 年=y, 真ん中=np.median(t[:, 12 * (y - 2019):12 * (y - 2018)].sum(1)), 本番の時刻=t[0, 12 * (y - 2019):12 * (y - 2018)].sum()) for y in range(2019, 2027)]
+        m = sum(good[k][:, :12].sum(1) for k in "abce")
+        print(nm, f"為替と Vantage のもうけが1年で20万円を超える割合 {100 * (m > 200_000).mean():.1f}%（真ん中 {np.median(m):,.0f}円）")
+    O, Y = pd.DataFrame(O), pd.DataFrame(Y).round(dict(真ん中=-2, 本番の時刻=-2))
+    O.round(1).to_csv(os.path.join(OUT, "stops.csv"), index=False)
+    Y.to_csv(os.path.join(OUT, "years.csv"), index=False)
+    print(O.round(1).to_string(index=False))
+    print(Y.pivot(index="年", columns="形").to_string())
+    box = []
+    for lab, a in (("ちょうど半分", v[0]), ("いまの値段の本当の枚数", v[1]), ("BTC 10万ドルの本当の枚数", v[2])):
+        x = .5 * a + L["c"][0] / 3
+        low = np.array([[np.cumsum(y[s:s + 12]).min() for s in range(84)] for y in x])
+        q = np.cumsum((.5 * red(a, L["a"][2] * a.mean(1, keepdims=True)) + red(L["c"][0], L["c"][2] * L["c"][0].mean(1, keepdims=True)) / 3)[p[:, None], tt[:, :12]], 1).min(1)
+        box.append(dict(枚数=lab, 本番の時刻で一番減った時=low[0].min(), 百四十四通りで一番減った時=low.min(), 下から1パーセント=np.quantile(low, .01), 割り引いた時の悪い1パーセント=np.quantile(q, .01), 十三万七千五百円を超えた組=100 * (low.min(1) <= -137_500).mean()))
+    box = pd.DataFrame(box)
+    box.round(0).to_csv(os.path.join(OUT, "deposit.csv"), index=False)
+    print(box.round(0).T.to_string())
 
 
 if __name__ == "__main__":
