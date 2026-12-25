@@ -164,7 +164,7 @@ def play(score):
             fee[d] += cost * tick[d - 1, j]
             fee[e] += cost * last / CL[d, j] * tick[d - 1, j]
             own.append((e, j))
-            out.append((DATE[d], DATE[e], C.code[j], cost, last / CL[d, j]))
+            out.append((DATE[d], DATE[e], C.code[j], cost, last / CL[d, j] - 1))
     return pd.DataFrame(out, columns=["買う日", "売る日", "銘柄", "円", "成績"]), pay, fee
 
 
@@ -196,7 +196,7 @@ def match():
     sd = lambda v: v.mean() / v.std(ddof=1) * 12 ** .5                   # noqa: E731
     j2 = A.assign(買う日=A.買う日.astype(str).str[:10]).merge(B.assign(買う日=B.買う日.str[:10]), on=["買う日", "銘柄"], suffixes=("", "_元"))
     print("取引", len(A), "元", len(B), "　両方にある取引", len(j2), "　成績の差の大きさの真ん中と上位1%", (100 * (j2.成績 - j2.成績_元).abs()).quantile([.5, .99]).round(4).tolist(), "　円の差の真ん中", round(float((j2.円 - j2.円_元).abs().median()), 2))
-    R = pd.DataFrame([dict(同じ銘柄の割合=same, 月の円の相関=np.corrcoef(o, p)[0, 1], この計算の安定度=sd(p), 元の安定度=sd(o), この計算の1年の円=12 * p.mean(), 元の1年の円=12 * o.mean(), 一回の平均=100 * (A.成績 - 1).mean(), 元の一回の平均=100 * (B.成績 - 1).mean())])
+    R = pd.DataFrame([dict(同じ銘柄の割合=same, 月の円の相関=np.corrcoef(o, p)[0, 1], この計算の安定度=sd(p), 元の安定度=sd(o), この計算の1年の円=12 * p.mean(), 元の1年の円=12 * o.mean(), 一回の平均=100 * A.成績.mean(), 元の一回の平均=100 * B.成績.mean())])
     R.round(4).to_csv(os.path.join(HERE, "..", "research", "form_t_start", "recount.csv"), index=False)
     print(R.round(3).to_string(index=False))
     far = j2[(j2.成績 - j2.成績_元).abs() > .005]

@@ -137,7 +137,7 @@ def guard():
              ("4. 全部が効かなくなった時に2年で気づける70%以上・本当の並びで線に触れる組10%以下", bool(S.気づける2年[0] >= 70 and (deep >= q0).mean() <= .1), f"線{q0:,.0f}円、{S.気づける2年[0]:.0f}%、{100 * (deep >= q0).mean():.1f}%（いちばん深い月末の落ち込みの真ん中{np.median(deep):,.0f}円）")]
     b = pd.DataFrame(book, columns=["買う日", "売る日", "銘柄", "円", "成績", "ティック"])
     b = b[(b.売る日 < Z.T) & (Z.W.M[b.売る日.clip(upper=Z.T - 1)] < 215)]
-    mo, y, g = Z.W.M[b.売る日.to_numpy()], b.円.to_numpy(), b.成績.to_numpy() - 1
+    mo, y, g = Z.W.M[b.売る日.to_numpy()], b.円.to_numpy(), b.成績.to_numpy()
     rg, V = np.random.default_rng(185), np.tile(x, (Z.HOLD, 1))
     for h in range(Z.HOLD):                                              # 毎年2回、持っている1銘柄が売るまでに半分になる
         for Y in range(2019, 2027):
@@ -160,26 +160,25 @@ def guard():
 
 
 def crisis():
-    """2008〜2009年：いまと同じ決まりの範囲（501〜2000位・1ティック0.1%以下・16,875円以下）を、同じ円ずつ持ち続けた時の、いちばん悪い12か月（終値から終値）"""
+    """2008〜2009年：いまと同じ決まりの範囲（501〜2000位・1ティック0.1%以下・16,875円以下）の全部を、毎日の引けで同じ円ずつ買い、8営業日後の引けまで持った時の、いちばん悪い12か月"""
     a = np.load(ARG[0])
     n = int(np.searchsorted(a["days"], int(np.datetime64("2010-04-01").astype(int))))
     C, V, D = (a[q][:n].astype(float) for q in "CVD")
-    d = a["days"][:n].astype("datetime64[D]")
     C = np.where((C > 0) & (V > 0), C, np.nan)
-    L = pd.DataFrame(C).ffill(limit=10).to_numpy()
-    g = (L[1:] + np.nan_to_num(D[1:])) / L[:-1] - 1
-    g[np.abs(g) > .5] = np.nan
-    y = np.zeros(n)
-    for t in range(60, n - 1):
-        o = np.argsort(-np.nan_to_num(V[t - 60:t]).mean(0), kind="stable")
-        tk, yn = Z.W.TICK[t - 1, o], Z.W.YEN[t - 1, o]
+    on = np.flatnonzero(np.isfinite(C).sum(1) >= 300)                    # 売買のあった営業日だけ
+    d, C, V, D = a["days"][:n][on].astype("datetime64[D]"), C[on], np.nan_to_num(V[on]), np.nan_to_num(D[on])
+    L, paid, y = pd.DataFrame(C).ffill(limit=10).to_numpy(), np.cumsum(D, 0), np.zeros(len(on))
+    for t in range(60, len(on) - Z.HOLD8):
+        o = np.argsort(-V[t - 60:t].mean(0), kind="stable")
+        tk = Z.W.TICK[on[t - 1], o]
         o = o[(tk > 0) & (tk <= .01)][500:2000]
-        tk, yn = Z.W.TICK[t - 1, o], Z.W.YEN[t - 1, o]
-        o = o[(tk <= .001 * (1 + 1e-6)) & (yn <= Z.CAP)]
-        y[t + 1] = np.nanmean(g[t, o])
+        o = o[(Z.W.TICK[on[t - 1], o] <= .001 * (1 + 1e-6)) & (Z.W.YEN[on[t - 1], o] <= Z.CAP) & np.isfinite(C[t, o])]
+        e = t + Z.HOLD8
+        g = (L[e, o] + paid[e, o] - paid[t, o]) / C[t, o] - 1
+        y[t] = np.nanmean(np.where(np.abs(g) < .7, g, np.nan)) / Z.HOLD8
     mo = pd.Series(y, index=d).groupby(d.astype("datetime64[M]")).sum()
     s = mo.rolling(12).sum()
-    return float(s.min()), f"{str(s.idxmin() - np.timedelta64(11, 'M'))[:7]}〜{str(s.idxmin())[:7]}"
+    return float(s.min()), f"{str(s.idxmin() - pd.DateOffset(months=11))[:7]}〜{str(s.idxmin())[:7]}"
 
 
 if __name__ == "__main__":
