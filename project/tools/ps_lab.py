@@ -4,8 +4,9 @@
 使い方（引数の並びは pq_lab.py と同じ）
   python3 -I -W ignore project/tools/ps_lab.py choose <kn の npz> <sv の npz> <kw の npz> <置き場>
   python3 -I -W ignore project/tools/ps_lab.py run    <kn の npz> <sv の npz> <kw の npz> <置き場>
+  python3 -I -W ignore project/tools/ps_lab.py years  <kn の npz> <sv の npz> <kw の npz> <置き場>
   python3 -I -W ignore project/tools/ps_lab.py list   <kn の npz> <sv の npz> <kw の npz> <置き場>
-  python3 -I -W ignore project/tools/ps_lab.py fill   <kn の npz> <sv の npz> <kw の npz> <置き場> <1時間足の場所> <1分足の場所…>
+  python3 -I -W ignore project/tools/ps_lab.py fill   <kn の npz> <sv の npz> <kw の npz> <置き場> <1時間足の場所>
 """
 import json
 import os
@@ -118,6 +119,22 @@ def run():
     print(T.drop(columns=["二一から二三年", "二四から二六年"]).round(2).to_string(index=False))
 
 
+def years():
+    """割り引き前の、年ごとの全体の円（形 J・J5 と、形 D・D5）"""
+    M.ready()
+    H, pick, rows = np.load(ARG[1]), json.load(open(os.path.join(OUT, "pick.json"))), []
+    for n, a in NIGHT.items():
+        z, s, n0 = np.load(os.path.join(DAYDIR, f"month_{n}.npz")), R.PUT * a, D.CC_.nights(["L 半分ずつ"], n, a * R.PUT)["L 半分ずつ"][0]
+        for nm, d in ((NAME[n], pick[str(n)]), ({10: "形 D", 5: "形 D5"}[n], 0.)):
+            b = (4 - a - d) / 3
+            v = np.median([(H["b"][i] + H["e"][i] + .75 * b * (H["g"][i] + H["t"][i]))[108:203] for i in range(24)], 0) + (n0 + z["yen"] * d * R.PUT / s + yields(b, 2.0))[120:215]
+            rows.append(dict(形=nm, **{str(Y): v[12 * (Y - 2019):12 * (Y - 2018)].sum() for Y in range(2019, 2027)}, 負けた月=int((v < 0).sum()), 一番悪い月=v.min()))
+        rows.append(dict(形=f"昼の株だけ（{NAME[n]} の中）", **{str(Y): (z["yen"] * pick[str(n)] * R.PUT / s)[120 + 12 * (Y - 2019):min(120 + 12 * (Y - 2018), 215)].sum() for Y in range(2019, 2027)}))
+    T = pd.DataFrame(rows)
+    T.round(0).to_csv(os.path.join(OUT, "years.csv"), index=False)
+    print(T.round(0).to_string(index=False))
+
+
 def trades(n):
     t = pd.read_csv(os.path.join(DAYDIR, f"trades_{n}.csv"), dtype={"銘柄": str}, parse_dates=["売買の日"])
     return t[(t.売買の日 >= "2024-12-26") & (t.売買の日 < "2026-12-01")]
@@ -130,9 +147,20 @@ def listing():
     print("1時間足が要る銘柄", len(u))
 
 
+def noon(code):
+    """12時30分の始まりの値段（1時間足の、12時から15時24分までの最初の値段）。日ごと"""
+    f = os.path.join(ARG[4], code + ".npz")
+    if not os.path.exists(f):
+        return {}
+    h = np.load(f)
+    s = h["t"] % 86400
+    k = (h["o"] > 0) & (s >= 12 * 3600) & (s < 15.4 * 3600)
+    dd, a = np.unique(h["t"][k] // 86400, return_index=True)
+    return dict(zip(dd.tolist(), h["o"][k][a].tolist()))
+
+
 def fill():
     """1時間足で：数分ずれた値段で買って売った時、12時30分に売った時"""
-    import pm_lab as N0
     M.ready()
     dn, code = np.load(ARG[0])["days"].astype(int), {str(c): k for k, c in enumerate(K.CODE)}
     O, C, _, O5, C5 = M.hourly(ARG[4])
@@ -140,7 +168,7 @@ def fill():
     for n in NIGHT:
         t = trades(n)
         s, c, y = np.searchsorted(dn, t.売買の日.to_numpy().astype("datetime64[D]").astype(int)), t.銘柄.map(code).to_numpy(), (t.株数 * t.寄りの値段).to_numpy()
-        half = {a: N0.noon(ARG[4], str(K.CODE[a])) for a in np.unique(c)}
+        half = {a: noon(str(K.CODE[a])) for a in np.unique(c)}
         h = np.array([half[a].get(int(dn[b]), np.nan) for a, b in zip(c, s)])
         h[np.abs(h / O[s, c] - 1) > .3] = np.nan
         ok = np.isfinite(O5[s, c]) & np.isfinite(C5[s, c]) & np.isfinite(O[s, c]) & np.isfinite(C[s, c])
@@ -153,4 +181,4 @@ def fill():
 
 
 if __name__ == "__main__":
-    dict(choose=choose, run=run, list=listing, fill=fill)[CMD]()
+    dict(choose=choose, run=run, years=years, list=listing, fill=fill)[CMD]()
