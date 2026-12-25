@@ -96,7 +96,7 @@ def run():
     day = np.tile(month((r - t) * SLOT * EACH), (HOLD, 1))
     c = cut(r - t)
     half = dict(s=.5, g=.5, t=0.0)
-    night = np.array([month(R.series(o, lots=45_000)[0]) for o in range(HOLD)]) if e.安定度_1ティック > 0 else None
+    night = np.array([month(R.series(o, lots=450_000)[0]) for o in range(HOLD)]) if e.安定度_1ティック > 0 else None
     G2 = [dict(形="いまの1位（国内だけの形）", **F.home(H, dr=dr))]
     d1 = total(H, half, [(day, c)], dr)
     G2 += [dict(形="FX の2つ＋S&P500・金＋朝の下げ買い45万円", **d1)]
