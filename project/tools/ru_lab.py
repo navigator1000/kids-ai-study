@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Vantage を半分の大きさで残し、形 N5 と組み合わせる（形 V6・V6D、第235部、2026-12-26）。計画書 research/half_vantage.md。
+証券口座を1つ足すだけの形 V7・V7S と、始める順番の表（第236部）。計画書 research/one_account.md。
 
 使い方
   python3 -I -W ignore project/tools/ru_lab.py prep <書き出す npz> <te_lab.py と同じ引数>        オススメの形を、本当の枚数（0.01きざみ）で数えた月の円
-  python3 -I -W ignore project/tools/ru_lab.py run|guard <sj_lab.py と同じ11個> <prep の npz>      線1〜8／やめる線と Vantage に置くお金
+  python3 -I -W ignore project/tools/ru_lab.py run|guard|one <sj_lab.py と同じ11個> <prep の npz>      第235部の線1〜8／やめる線と Vantage に置くお金／第236部
 """
 import contextlib
 import io
@@ -27,7 +28,12 @@ FORM = {"形 V5 夕方版（確かめ）": dict(a=1, c=1, b=1, e=1, m=1.5, s=1),
         "形 N5 週末版": dict(b=1, e=1, w=1.5, h=1, y=1.25 / 3, g=1.25 / 3, t=1.25 / 3),
         "形 V6 夕方版": dict(**VAN, v=1.5, d=1, y=Y6), "形 V6 週末版": dict(**VAN, w=1.5, h=1, y=Y6),
         "形 V6D 夕方版": dict(**VAN, v=1.5, y=YD), "形 V6D 週末版": dict(**VAN, w=1.5, y=YD)}
-JA = dict(a="オススメの形", c="S&P500 の押し目買い", b="ドル円", e="ユーロドル", v="夜の株（夕方版）", w="夜の株（週末版）", m="夜の株10銘柄", d="昼の株（夕方版）", h="昼の株（週末版）", s="昼の株（14.7万円）", y="高配当株", g="金", t="暗号資産")
+Y7, YS = (73.75 - 25.3125 - 21.09375) / 2 / 16.875, (83.75 - 25.3125 - 21.09375) / 2 / 16.875
+ONE = {"形 V6 夕方版": FORM["形 V6 夕方版"], "第195部の V2（確かめ）": dict(a=1, c=1, B=1, E=1, n=1.5, y=(60 / 16.875 - 1.5) / 2, g=(60 / 16.875 - 1.5) / 2),
+       "形 V7 夕方版": dict(a=.5, c=1 / 3, B=1, E=1, v=1.5, d=1, y=Y7, g=Y7), "形 V7 週末版": dict(a=.5, c=1 / 3, B=1, E=1, w=1.5, h=1, y=Y7, g=Y7),
+       "形 V7S 夕方版": dict(a=.5, c=1 / 3, v=1.5, d=1, y=YS, g=YS), "形 V7S 週末版": dict(a=.5, c=1 / 3, w=1.5, h=1, y=YS, g=YS),
+       "いまのまま（オススメの形だけ）": dict(a=1), "形 N5 夕方版": FORM["形 N5 夕方版"]}
+JA = dict(B="ドル円（RAW ECN）", E="ユーロドル（RAW ECN）", n="夜の株（元の形）", a="オススメの形", c="S&P500 の押し目買い", b="ドル円", e="ユーロドル", v="夜の株（夕方版）", w="夜の株（週末版）", m="夜の株10銘柄", d="昼の株（夕方版）", h="昼の株（週末版）", s="昼の株（14.7万円）", y="高配当株", g="金", t="暗号資産")
 
 
 def prep():
@@ -99,8 +105,8 @@ def legs():
     return L, BAD, MU, day, v, R, red, stab
 
 
-def run():
-    L, BAD, MU, day, v, R, red, stab = legs()
+def table(FORM, L, BAD, MU, day, v, R, red, stab):
+    """形ごとに、手堅さ・守り・1年の円を数える"""
     rng = np.random.default_rng(195)
     ri, st = rng.integers(0, 144, 40000), rng.integers(0, 93, (40000, 4))
     mi = (st[:, :, None] + np.arange(3)).reshape(40000, 12)
@@ -116,7 +122,7 @@ def run():
     def crash(w):
         """夜の株は毎年2銘柄、昼の株は毎年1銘柄が、1日で半分になる"""
         T, rg = dict(L), np.random.default_rng(212)
-        for k, times, one in (*((k, 2, R.PUT / n) for k, n in (("v", 5), ("w", 5), ("m", 10))), *((k, 1, z[3] * R.PUT / 5) for k, z in day.items())):
+        for k, times, one in (*((k, 2, R.PUT / n) for k, n in (("n", 5), ("v", 5), ("w", 5), ("m", 10))), *((k, 1, z[3] * R.PUT / 5) for k, z in day.items())):
             if k in w:
                 y = L[k][0].copy()
                 for h in range(144):
@@ -132,7 +138,7 @@ def run():
 
     def none(k):
         """市場の追い風が消えて、選ぶ力だけが残った柱"""
-        if k in "acbgt":
+        if k in "acbgtB":
             return red(L[k][0], 0 * mean(k))
         if k in MU:
             return red(L[k][0], 0 * mean(k) + MU[k])
@@ -140,17 +146,61 @@ def run():
     rows = []
     for nm, w in FORM.items():
         t = sum(q * L[k][0] for k, q in w.items())
-        h, o2 = next(k for k in w if k in "vwm"), next((k for k in w if k in "dhs"), "y")
+        h, o2 = next((k for k in w if k in "vwmn"), "a"), next((k for k in w if k in "dhs"), "y" if "y" in w else "a")
         dead = {ks: year(sum(q * (red(L[k][0], L[k][3]) if k in ks else cutd(k)) for k, q in w.items())) for ks in (h, o2, h + o2, "a", "b", "e", "a" + h, "be") if all(z in w for z in ks)}
         r = dict(形=nm, 厳しい=strict(w, L), 窓=np.median([stab(y[53:]) for y in t]), 二〇一九年から=np.median([stab(y) for y in t]), 約定が不利=strict(w, {**L, **BAD}), 事故=crash(w),
                  月末の落ち込み=np.median((np.maximum.accumulate(np.maximum(np.cumsum(t, 1), 0), 1) - np.cumsum(t, 1)).max(1)))
         for q, lab in ((1, "本当の枚数：いま"), (2, "本当の枚数：十万ドル")):
             r[lab] = strict(w, {**L, "a": (v[q], *L["a"][1:])}) if "a" in w else np.nan
+        if "a" in w:                                                     # いまの値段の本当の枚数で数えた、1の3つの数字と追い風なし
+            u = {**{k: L[k][0] for k in w}, "a": v[1]}
+            z = sum(q * u[k] for k, q in w.items())
+            r["本当の枚数：窓"], r["本当の枚数：二〇一九年から"] = np.median([stab(y[53:]) for y in z]), np.median([stab(y) for y in z])
+            _, _, r["本当の枚数：追い風なしのマイナス"] = year(sum(q * (red(v[1], 0 * mean(k)) if k == "a" else none(k)) for k, q in w.items()))
         for tag, y in (("割り引き", year(sum(q * cutd(k) for k, q in w.items()))), ("これから", year(sum(q * soon(k) for k, q in w.items()))), ("追い風なし", year(sum(q * none(k) for k, q in w.items()))), *(("＋".join(JA[k] for k in ks) + "が止まる", y) for ks, y in dead.items())):
             r[tag + "：1年"], r[tag + "：悪い5%"], r[tag + "：マイナス"] = y
         r["夜が止まる：1年"], r["夜が止まる：マイナス"], r["2つが止まる：1年"] = dead[h][0], dead[h][2], dead[h + o2][0]
         rows.append(r)
-    T = pd.DataFrame(rows).set_index("形")
+    return pd.DataFrame(rows).set_index("形")
+
+
+def one():
+    """第236部：証券口座を1つ足すだけの形"""
+    global OUT
+    L, *rest = legs()
+    import rf_lab as F, sj_lab as K                                      # noqa: E401, E402
+    MU, R = rest[1], rest[4]
+    N, W, LATE, NOW = K.V.N, K.W, slice(120, 215), slice(192, 215)
+    N.SIZE["n5"] = 1.5
+    P = F.E.D.CC_.P if hasattr(F.E.D.CC_, "P") else __import__("pb_lab")
+    x, u = N.night("n5", [(d, e, p) for d, e, p, *_ in P.play("main", 5)[0]["L 半分ずつ"][2]])
+    MU["n"] = min(.748 * (x - u)[LATE].mean(), (x - u)[NOW].mean()) / 1.5
+    OUT = os.path.join(HERE, "..", "research", "one_account")
+    os.makedirs(OUT, exist_ok=True)
+    T = table(ONE, L, *rest)
+    T.round(3).to_csv(os.path.join(OUT, "forms.csv"))
+    show = ["厳しい", "窓", "二〇一九年から", "約定が不利", "事故", "月末の落ち込み", "本当の枚数：いま", "本当の枚数：窓", "本当の枚数：二〇一九年から", "本当の枚数：十万ドル", *(f"{a}：{b}" for a in ("割り引き", "これから", "追い風なし") for b in ("1年", "悪い5%", "マイナス")), "本当の枚数：追い風なしのマイナス", "夜が止まる：1年", "夜が止まる：マイナス", "2つが止まる：1年"]
+    print(T[show].T.round(2).to_string())
+    done = []
+    for nm in T.index[2:6]:
+        b = T.loc[nm]
+        s3 = lambda p, q, r: f"{p:.2f}・{q:.2f}・{r:.2f}"                # noqa: E731
+        real = (b["本当の枚数：いま"], b["本当の枚数：窓"], b["本当の枚数：二〇一九年から"])
+        done += [(nm, "1. 手堅さ 2.43・3.82・3.52以上", b.厳しい >= 2.43 and b.窓 >= 3.82 and b.二〇一九年から >= 3.52, s3(b.厳しい, b.窓, b.二〇一九年から)),
+                 (nm, "2. 約定がいつも不利で1.887以上", b.約定が不利 >= 1.887, f"{b.約定が不利:.2f}"),
+                 (nm, "3. 夜の株が止まった1年：真ん中プラス・マイナス20%以下", b["夜が止まる：1年"] > 0 and b["夜が止まる：マイナス"] <= 20, f"{b['夜が止まる：1年'] / 1e4:.1f}万円・{b['夜が止まる：マイナス']:.1f}%"),
+                 (nm, "4. 夜の株と昼の株が止まった1年：真ん中プラス", b["2つが止まる：1年"] > 0, f"{b['2つが止まる：1年'] / 1e4:.1f}万円"),
+                 (nm, "5. 追い風なしの1年：10万円以上・マイナス10%以下", b["追い風なし：1年"] >= 1e5 and b["追い風なし：マイナス"] <= 10, f"{b['追い風なし：1年'] / 1e4:.1f}万円・{b['追い風なし：マイナス']:.1f}%"),
+                 (nm, "6. 大きな事故でも1.887以上", b.事故 >= 1.887, f"{b.事故:.2f}"),
+                 (nm, "7. 割り引いた1年が21.4万円以上", b["割り引き：1年"] >= 214_000, f"{b['割り引き：1年'] / 1e4:.1f}万円（悪い5% {b['割り引き：悪い5%'] / 1e4:+.1f}万円）"),
+                 (nm, "8. 本当の枚数でも1と5を保つ", real[0] >= 2.43 and real[1] >= 3.82 and real[2] >= 3.52 and b["本当の枚数：追い風なしのマイナス"] <= 10, f"{s3(*real)}、追い風なしのマイナス{b['本当の枚数：追い風なしのマイナス']:.1f}%")]
+    pd.DataFrame(done, columns=["形", "線", "通ったか", "数字"]).to_csv(os.path.join(OUT, "lines.csv"), index=False)
+    for y in done:
+        print("○" if y[2] else "×", y[0], y[1], "：", y[3])
+
+
+def run():
+    T = table(FORM, *legs())
     T.round(3).to_csv(os.path.join(OUT, "forms.csv"))
     print(T.dropna(axis=1, how="all").T.dropna(how="all").round(2).to_string())
     done = []
