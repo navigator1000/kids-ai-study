@@ -4,7 +4,7 @@
 
 使い方
   python3 -I -W ignore project/tools/ru_lab.py prep <書き出す npz> <te_lab.py と同じ引数>        オススメの形を、本当の枚数（0.01きざみ）で数えた月の円
-  python3 -I -W ignore project/tools/ru_lab.py run|guard|one <sj_lab.py と同じ11個> <prep の npz>      第235部の線1〜8／やめる線と Vantage に置くお金／第236部
+  python3 -I -W ignore project/tools/ru_lab.py run|guard|one|less <sj_lab.py と同じ11個> <prep の npz>      第235部の線1〜8／やめる線と Vantage に置くお金／第236部／V6 から Vantage の柱を外した時
 """
 import contextlib
 import io
@@ -197,6 +197,19 @@ def one():
     pd.DataFrame(done, columns=["形", "線", "通ったか", "数字"]).to_csv(os.path.join(OUT, "lines.csv"), index=False)
     for y in done:
         print("○" if y[2] else "×", y[0], y[1], "：", y[3])
+
+
+def less():
+    """後から足した確かめ（判定は変えない）：形 V6 から、S&P500 の押し目買い・Vantage の柱を外した時"""
+    out = {}
+    for nm in ("形 V6 夕方版", "形 V6 週末版"):
+        out[nm] = FORM[nm]
+        for lab, off in (("押し目買いなし", "c"), ("Vantage の柱なし（83.75万円）", "ac")):
+            out[f"{nm}：{lab}"] = {k: q for k, q in FORM[nm].items() if k not in off}
+    T = table(out, *legs())
+    T.round(3).to_csv(os.path.join(OUT, "less.csv"))
+    show = ["厳しい", "窓", "二〇一九年から", "約定が不利", "事故", "月末の落ち込み", *(f"{a}：{b}" for a in ("割り引き", "これから", "追い風なし") for b in ("1年", "悪い5%", "マイナス")), "夜が止まる：1年", "夜が止まる：マイナス", "2つが止まる：1年"]
+    print(T[show].T.round(2).to_string())
 
 
 def run():

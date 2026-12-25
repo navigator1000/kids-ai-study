@@ -34,14 +34,23 @@
 - 昼の株は、12時30分ちょうど（後場の始値）で買える会社だけで使う。1か月目は1株ずつで、買った値段が公式の後場の始値より平均0.03%を超えて高ければやめる（第192部）。
 - 12時35分から13時30分に手が空かない日は、昼の株を買わない。夜の株の注文は10時30分から出せる。
 
-## 道具（夕方に2行）
+## 道具（夕方に3行で、1日ぶんの注文が全部のった紙が1枚できる）
+
+為替・高配当株・暗号資産まで、時刻の順に1枚になる（第237部、[day_sheet.md](day_sheet.md)。[見本](day_sheet/sheet_2026-12-28_N5.md)）。
 
 ```
 python3 -I -W ignore project/tools/form_d_list.py get <新しい値段の置き場>
+python3 -I -W ignore project/tools/form_sheet.py coin <暗号資産の値段.npz>
+python3 -I -W ignore project/tools/form_sheet.py day <値段の置き場> project/research/form_d_start/model_2026.npz project/research/form_j_start/model_day_2026.npz <暗号資産の値段.npz> <次の営業日> <N5・N・D・V6> <書き出す md> [<大きさ 0.25 など>]
+```
+
+株の一覧だけを見る時（前の日までの成績も出せる）：
+
+```
 python3 -I -W ignore project/tools/form_e_list.py <値段の置き場> project/research/form_d_start/model_2026.npz project/research/form_j_start/model_day_2026.npz <次の営業日 2026-12-28>
 ```
 
-1行目が約1分、2行目が約11秒。式は2026年のものを使い続けてよい（第197部）。
+値段の取り直しが約1分、紙が約5秒、一覧が約11秒。式は2026年のものを使い続けてよい（第197部）。
 
 **月に1回の健康診断**（月末か月初めの引けの後。同じ値段の置き場でよい。7秒）
 
