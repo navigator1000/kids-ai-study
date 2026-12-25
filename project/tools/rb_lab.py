@@ -5,6 +5,7 @@
   python3 -I -W ignore project/tools/rb_lab.py series night|day|hold|reit early|all <仕事場> <qw_lab.py と同じ7つ>   日ごとの「上位 − 範囲の平均」。early は2018年まで
   python3 -I -W ignore project/tools/rb_lab.py look  <仕事場>                                                      2014〜18年の、ふつうの強さと線
   python3 -I -W ignore project/tools/rb_lab.py judge <仕事場> <qw_lab.py と同じ7つ>                                  2019年からと、通す線
+  python3 -I -W ignore project/tools/rb_lab.py split <仕事場> <同じ7つ>                                              もうけの内訳（追い風・選ぶ力・費用）
 """
 import os
 import sys
@@ -188,6 +189,56 @@ def judge(work, *arg):
     for q in L:
         print("○" if q[1] else "×", q[0], "：", q[2])
     print("止めていた月の数（2019年1月〜2026年11月）", {NAME[g][:8]: int((~ON[g][120:215]).sum()) for g in NAME})
+
+
+def split(work, *arg):
+    """後から足した確かめ：柱のもうけを「範囲ぜんぶの上がり（追い風）」と「選ぶ力」と「費用」に分ける"""
+    sys.argv = ["x", "none", *arg]
+    import qz_lab as Z
+    M, W, B = Z.M, Z.W, []
+    M.ready()
+    A = Z.lists()
+    for nm, k in (("月1回版の夜の株（5銘柄）", "m1"), ("かんたん版の夜の株（5銘柄）", "z")):
+        for d, e, p in A[k]:
+            if len(p):
+                u = np.nan_to_num(W.N[e, M.pool(d, *M.POOLS[Z.X.LN])]).mean()
+                B.append((nm, e, u, np.nan_to_num(W.N[e, p]).mean() - u, 0.))
+    for e, d in Z.V.nights()[1].items():
+        k = np.flatnonzero(d["u"] > 0)
+        if len(k) >= 12:
+            g, c = np.nan_to_num(d["g"]), d["c"][k] / np.maximum(d["y"][k], 1)
+            for n in (1, 2):
+                B.append((f"夜の不動産投信（{n}銘柄）", e, g.mean(), g[k[:n]].mean() - g.mean(), c[:n].mean()))
+    D = Z.E.D
+    D.load(range(2019, 2027))
+    T = D.T
+    for a, b in zip(T["st"], T["en"]):
+        k = a + np.flatnonzero(T["g"][a:b] == 0)
+        if len(k) >= 200:
+            o = k[np.argsort(-(D.P.pos(T["lin"][k]) + D.P.pos(T["tree"][k])), kind="stable")]
+            B.append(("昼の株（5銘柄、始値から終値）", T["s"][a], T["x"][k].mean(), T["x"][o[:5]].mean() - T["x"][k].mean(), 0.))
+    z = Z.E.Z
+    z.ready()
+    q, h = z.table(range(2019, 2027)), z.HOLD8
+    sx, sn = (np.vstack([np.zeros((1, v.shape[1])), np.cumsum(np.log1p(np.clip(v, -.9, 5)), 0, dtype=float)]) for v in (z.X, z.HN))
+    ds = sorted(q)
+    for r, d in enumerate(ds[:-h]):
+        e, j = ds[r + h], q[d][0]
+        g = np.expm1(sx[e, j] - sx[d + 1, j] + sn[e + 1, j] - sn[d + 1, j])
+        B.append(("8日持つ学ぶ株（2銘柄、8日で）", e, g.mean(), g[:2].mean() - g.mean(), q[d][2][:2].mean() * 2))
+    B = pd.DataFrame(B, columns=["柱", "日", "追い風", "選ぶ力", "費用"])
+    B["年"] = M.DAY[B.日].astype("datetime64[Y]").astype(int) + 1970
+    B = B[(B.日 < np.searchsorted(M.DAY, np.datetime64("2026-12-01"))) & (B.年 >= 2010)]
+    tv = lambda v: v.mean() / v.std(ddof=1) * len(v) ** .5               # noqa: E731
+    R = []
+    for nm, x in B.groupby("柱", sort=False):
+        for lab, k in (("2010〜18年", x.年 <= 2018), ("2019〜22年", (x.年 >= 2019) & (x.年 <= 2022)), ("2023〜24年", (x.年 >= 2023) & (x.年 <= 2024)), ("2025年1月〜26年11月", x.年 >= 2025)):
+            v = x[k]
+            if len(v):
+                R.append(dict(柱=nm, 時期=lab, 回数=len(v), 追い風=100 * v.追い風.mean(), 選ぶ力=100 * v.選ぶ力.mean(), 費用=100 * v.費用.mean(), 手取り=100 * (v.追い風 + v.選ぶ力 - v.費用).mean(), 追い風のt=tv(v.追い風), 選ぶ力のt=tv(v.選ぶ力), 選ぶ力の割合=v.選ぶ力.mean() / (v.追い風 + v.選ぶ力).mean()))
+    R = pd.DataFrame(R)
+    R.round(4).to_csv(os.path.join(OUT, "split.csv"), index=False)
+    print(R.round(3).to_string(index=False))
 
 
 if __name__ == "__main__":
