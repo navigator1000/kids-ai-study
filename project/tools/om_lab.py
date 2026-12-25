@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""前の日に注目が集まった株を、次の夜だけ持つ（第153部、2026-12-25）。計画書 research/attention_night.md。
+
+使い方
+  python3 -I -W ignore project/tools/om_lab.py look|run <kn の npz> <sv の npz> <kw の npz>
+    look：2018年12月までの数字だけ（探す段階）
+"""
+import json
+import os
+import sys
+
+import numpy as np
+import pandas as pd
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+CMD, ARG = sys.argv[1], sys.argv[2:]
+sys.argv = ["x", "run", *ARG]
+import ok_lab as A                                                       # noqa: E402
+import nd_lab as G9                                                      # noqa: E402
+J, F, R, W, K, Q, stab, r4, HOLD, tval = A.J, A.F, A.R, A.W, A.K, A.Q, A.stab, A.r4, A.HOLD, A.tval
+OUT = os.path.join(HERE, "..", "research", "attention_night")
+N10, ONE = 10, 16_875
+A0 = 1.17                                                                # いまの点数 a の、選ぶ数字（第129部）
+
+
+def signals():
+    """d 行目：d-1 日目の昼までに分かる数字（d-2 日目の終値までと、d-1 日目の始値）。d 行目の夜（d-1 の引け → d の寄り）に使う"""
+    C = pd.DataFrame(J.T.C).ffill(limit=5)
+    V = pd.DataFrame(np.where(K.V > 0, K.V, 0.0))
+    r = C / C.shift(1) - 1
+    base = V.rolling(60, min_periods=50).mean()
+    s = dict(up1=r, up5=C / C.shift(5) - 1, up20=C / C.shift(20) - 1, vol1=V / base.shift(1), vol5=V.rolling(5).mean() / base.shift(5), wild=r.rolling(20, min_periods=15).std(), daydn=-(C / pd.DataFrame(J.T.O) - 1))
+    s["dn1"], s["dn5"], s["dn20"], s["abs1"] = -s["up1"], -s["up5"], -s["up20"], s["up1"].abs()
+    s = {k: v.shift(2).to_numpy() for k, v in s.items()}
+    g = (pd.DataFrame(J.T.O) / C.shift(1) - 1).shift(1).to_numpy()
+    s["gapup"], s["gapdn"] = g, -g
+    return s
+
+
+def pools(f=None):
+    """夜 d に使う範囲の銘柄（20営業日ごと、始まりは0日目）"""
+    out = {}
+    for k in K.starts(0):
+        P = np.asarray((f or R.group)(k), int)
+        P = P[W.YEN[k - 1, P] <= ONE]
+        for d in range(k + 1, min(k + HOLD, len(W.DAY) - 1) + 1):
+            out[d] = P
+    return out
+
+
+def play(s, pool, lots=None):
+    """日ごとの成績（割合、lots があれば円）・1ティック・範囲の平均"""
+    D = len(W.DAY)
+    r, t, u = np.zeros(D), np.zeros(D), np.zeros(D)
+    for d, P in pool.items():
+        x = s[d, P]
+        ok = np.isfinite(x)
+        P, x = P[ok], x[ok]
+        if len(P) < 3 * N10:
+            continue
+        j = P[np.argpartition(-x, N10)[:N10]]
+        z = W.N[d, j]
+        if lots:
+            y = R.LAST[d - 1, j]
+            y = np.minimum(np.floor(lots / N10 / y), 99) * y
+            r[d], t[d] = np.nansum(z * y), np.nansum(np.where(np.isfinite(z), W.TK[d, j] * y, 0))
+        else:
+            r[d], t[d], u[d] = np.nan_to_num(z).mean(), np.where(np.isfinite(z), W.TK[d, j], 0).mean(), np.nan_to_num(W.N[d, P]).mean()
+    return r, t, u
+
+
+def look():
+    os.makedirs(OUT, exist_ok=True)
+    A.load()
+    P = pools()
+    P = {d: v for d, v in P.items() if W.DAY[d] < np.datetime64("2019-01-01")}
+    S, rows = signals(), []
+    w = (W.M >= 19) & (W.M < 120)
+    for k, s in S.items():
+        r, t, u = play(s, P)
+        rows.append(dict(合図=k, 費用ゼロ=stab(Q.month(r)[19:120]), 一ティック不利=stab(Q.month(r - t)[19:120]), 一晩の平均=100 * r[w].mean(), 範囲の平均=100 * u[w].mean(), 差のt=tval((r - u)[w]), ティック=100 * t[w].mean()))
+    T = pd.DataFrame(rows).sort_values("一ティック不利", ascending=False)
+    T.round(3).to_csv(os.path.join(OUT, "look_2010_2018.csv"), index=False)
+    print(T.round(3).to_string(index=False))
+    b = T.iloc[0]
+    ok = b.一ティック不利 > A0
+    json.dump(dict(sign=b.合図, go=bool(ok)), open(os.path.join(OUT, "pick.json"), "w"))
+    print("選んだ合図：", b.合図 if ok else f"なし（いまの点数 a の{A0}を超えない。いちばん高いのは {b.合図} の {b.一ティック不利:.2f}）")
+
+
+if __name__ == "__main__":
+    dict(look=look)[CMD]()
