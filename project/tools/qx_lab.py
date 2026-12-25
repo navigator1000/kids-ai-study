@@ -38,6 +38,7 @@ def cut(v):
 
 def start(night=True):
     H, dr = np.load(ARG[1]), F.draws()
+    M.ready()
     C, A = V.nights()
     if night:
         E.D.load(range(2019, 2027))
@@ -198,6 +199,7 @@ def weights():
 def late():
     """7. 約定が数分ずれた時（1時間足、2024年1月〜2026年11月）"""
     os.makedirs(OUT, exist_ok=True)
+    M.ready()
     C, A = V.nights()
     at = {int(d.astype(int)): i for i, d in enumerate(M.DAY)}
     T, J = len(M.DAY), len(C)
