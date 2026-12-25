@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""月1回つくる20銘柄の表を、毎朝「今朝の窓」で並べて5銘柄を選ぶ（第198部、2026-12-25）。計画書 research/watch_list.md。
+
+使い方（<置き場> は pz_lab.py と同じ）
+  python3 -I -W ignore project/tools/ql_lab.py run <kn の npz> <sv の npz> <kw の npz> <置き場> <1時間足（501〜2000位）> <朝の1時間の npz>
+"""
+import os
+import sys
+
+import numpy as np
+import pandas as pd
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+CMD, ARG = sys.argv[1], sys.argv[2:]
+sys.argv = ["x", "x", *ARG[:5]]
+import qi_lab as I                                                       # noqa: E402
+S, D, Q, F, R, stab = I.S, I.D, I.Q, I.F, I.R, I.stab
+P = D.P if hasattr(D, "P") else D.CC_.P                                  # pb_lab
+M, W, K = P.M, P.W, P.K
+OUT = os.path.join(HERE, "..", "research", "watch_list")
+KEY = {"（本番）501〜2000位": "main", "A 2001〜3000位": "A", "B 1〜500位": "B", "C 1ティック0.1〜0.2%": "C"}
+FORM = dict(b=1, e=1, g=.625, t=.625, s=0)
+
+
+def ranks(key):
+    """点数 L（足し算と木の、範囲の中の順位の平均）を、日×銘柄の表にする。main は2018年から、ほかは2019年から"""
+    z, L = np.load(os.path.join(ARG[3], f"tab_{key}.npz")), np.full(M.N.shape, np.nan, np.float32)
+    yr = np.load(os.path.join(ARG[3], "days.npz"))["year"]
+    for Y in range(2018 if key == "main" else 2019, 2027):
+        if Y == 2018:
+            q = np.load(os.path.join(ARG[3], "early_2018.npz"))
+            e, lin, tree = q["e"], q["lin"], q["tree"]
+        else:
+            q, e = np.load(os.path.join(ARG[3], f"score_{Y}.npz")), np.flatnonzero(yr[z["i"]] == Y)
+            lin, tree = q[key + "_lin"], q[key + "_tree"]
+        i, j = z["i"][e], z["j"][e]
+        st = np.r_[0, np.flatnonzero(np.diff(i)) + 1, len(i)]
+        for a, b in zip(st[:-1], st[1:]):
+            L[i[a], j[a:b]] = (P.pos(lin[a:b]) + P.pos(tree[a:b])) / 2
+    return L
+
+
+def pick(key, sl, size, n, kth=1, how="窓", first="2019-01-01", gap=None):
+    """売る日 e ごとの、選んだ銘柄。表は毎月 kth 番目の営業日に作り直す"""
+    gap = M.N if gap is None else gap
+    lo = int(np.searchsorted(M.DAY, np.datetime64(first)))
+    out, mem, month, c = [], None, None, 0
+    for i in range(lo, len(M.DAY)):
+        B = M.pool(i, *M.POOLS[key])
+        if len(B) < 50 or M.NEXT[i] >= len(M.DAY):
+            continue
+        m = M.DAY[i].astype("datetime64[M]")
+        month, c = (month, c + 1) if m == month else (m, 1)
+        if c == kth or mem is None:
+            v = sl[i - 1, B]
+            if np.isfinite(v).sum() < size:
+                continue
+            mem = B[np.argsort(-np.nan_to_num(v, nan=-9), kind="stable")[:size]]
+        q = mem[np.isin(mem, B)]
+        if how == "窓":
+            q = q[np.argsort(-np.nan_to_num(gap[i, q], nan=-9), kind="stable")]
+        out.append((i, int(M.NEXT[i]), q[:n]))
+    return out
+
+
+def yen(A, n, put):
+    """選んだ銘柄から、月の円と1ティックの円（pb_lab.play と同じ数え方）"""
+    y, t = np.zeros(len(M.DAY)), np.zeros(len(M.DAY))
+    for d, e, p in A:
+        g = W.N[e, p]
+        v = R.LAST[d, p] * np.minimum(np.floor(put / n / W.YEN[d - 1, p]), 99)
+        y[e], t[e] = (np.nan_to_num(g) * v).sum(), (np.where(np.isfinite(g), W.TICK[d, p], 0) * v).sum()
+    return Q.month(y), Q.month(t)
+
+
+def run():
+    os.makedirs(OUT, exist_ok=True)
+    M.ready()
+    H, dr = np.load(ARG[1]), F.draws()
+    q = {k: FORM[k] for k in "begt"}
+    tile = lambda v: np.tile(v, (S.HOLD, 1))                             # noqa: E731
+    y2, y4 = tile(S.yields(2.5 / 3, 2.)), tile(S.yields(2.5 / 3, 4.))
+    mean = lambda L: pd.DataFrame(L).rolling(20, min_periods=10).mean().to_numpy()       # noqa: E731
+    put = 1.5 * R.PUT
+    L = ranks("main")
+    sl = mean(L)
+    LN = next(iter(KEY))
+    rows = []
+
+    def form(nm, A, n=5):
+        a, t = yen(A, n, put)
+        o, b = I.total(H, q, [(tile(a), .748), (y2, .75)], dr), I.total(H, q, [(tile(a - t), .597), (y4, .75)], dr)
+        r = dict(選び方=nm, **o, 約定が不利=b["厳しい"], 夜だけの安定度=stab(a[120:215]), 夜だけ一ティック不利=stab((a - t)[120:215]), 直近2年の安定度=stab(a[192:215]), 夜の一年=12 * a[120:215].mean(), 直近2年の一年=12 * a[192:215].mean(), 十二月=a[215])
+        rows.append(r)
+        return r, a, t
+    n0, nt = D.CC_.nights(["L 半分ずつ"], 5, put)["L 半分ずつ"]
+    o = I.total(H, q, [(tile(n0), .748), (y2, .75)], dr)
+    rows.append(dict(選び方="形 D5（毎朝1,500銘柄を並べ直す）", **o, 約定が不利=I.total(H, q, [(tile(n0 - nt), .597), (y4, .75)], dr)["厳しい"], 夜だけの安定度=stab(n0[120:215]), 夜だけ一ティック不利=stab((n0 - nt)[120:215]), 直近2年の安定度=stab(n0[192:215]), 夜の一年=12 * n0[120:215].mean(), 直近2年の一年=12 * n0[192:215].mean(), 十二月=n0[215]))
+    main_ = pick(LN, sl, 20, 5)
+    A0, a0, t0 = form("本番：20銘柄の表 → 今朝の窓の5銘柄", main_)
+    SH = [form(f"表を作り直すのが{k}番目の営業日", pick(LN, sl, 20, 5, k))[0] for k in (6, 11, 16)]
+    form("参考：表の上から5銘柄をひと月そのまま", pick(LN, sl, 20, 5, how="順"))
+    form("参考：30銘柄の表", pick(LN, sl, 30, 5))
+    T = pd.DataFrame(rows)
+    T.round(4).to_csv(os.path.join(OUT, "forms.csv"), index=False)
+    print(T.drop(columns=["月末の落ち込み"]).round(2).to_string(index=False))
+    # 4. 見ていない3つの範囲
+    U = []
+    for nm, key in list(KEY.items())[1:]:
+        s2 = mean(ranks(key))
+        a, b = (yen(pick(nm, z, size, 5, how=h, first="2019-02-01"), 5, put)[0][121:215] for z, size, h in ((s2, 20, "窓"), (M.FE[3], 5, "順")))
+        U.append(dict(範囲=nm, かんたん版=stab(a), 夜の平均240日=stab(b), かんたん版の一年=12 * a.mean(), 夜の平均240日の一年=12 * b.mean()))
+    U = pd.DataFrame(U)
+    U.round(3).to_csv(os.path.join(OUT, "ranges.csv"), index=False)
+    print(U.round(2).to_string(index=False))
+    # 5. 10時の前日比で並べる（1時間足がある銘柄だけ、2025年から）
+    X, a = np.load(ARG[5]), np.load(ARG[0])
+    O = np.where((a["O"] > 0) & (K.V > 0), a["O"], np.nan).astype(float)
+    now = X["c"] / O * (1 + M.N) - 1                                     # 前の終値 → 9時の足の終わり（10時）
+    now = np.where(np.abs(now) < .3, now, np.nan)
+    both = np.where(np.isfinite(now), M.N, np.nan)
+    g1, g2 = (pick(LN, sl, 20, 5, first="2025-01-06", gap=v) for v in (both, now))
+    R1 = []
+    for (d, e, p), (_, _, u) in zip(g1, g2):
+        ok = np.isfinite(both[d, p]).all() and np.isfinite(now[d, u]).all()
+        if ok:
+            R1.append((np.nan_to_num(W.N[e, p]).mean(), np.nan_to_num(W.N[e, u]).mean(), np.isin(u, p).mean()))
+    R1 = np.array(R1)
+    print("10時の前日比：晩", len(R1), "始値で並べた1晩", round(100 * R1[:, 0].mean(), 3), "10時の前日比で並べた1晩", round(100 * R1[:, 1].mean(), 3), "同じ銘柄の割合", round(R1[:, 2].mean(), 3))
+    r2 = lambda v: round(float(v), 2)                                    # noqa: E731
+    ratio = R1[:, 1].mean() / R1[:, 0].mean()
+    V = [("1. 2.43以上・窓3.38以上・2019年から3.65以上", r2(A0["厳しい"]) >= 2.43 and r2(A0["窓"]) >= 3.38 and r2(A0["二〇一九年から"]) >= 3.65, f"{A0['厳しい']:.2f}・{A0['窓']:.2f}・{A0['二〇一九年から']:.2f}"),
+         ("2. 約定が不利でも2.07以上", r2(A0["約定が不利"]) >= 2.07, f"{A0['約定が不利']:.2f}"),
+         ("3. 作り直す日をずらしても3通りとも2.2以上", all(r2(v["厳しい"]) >= 2.2 for v in SH), "・".join(f"{v['厳しい']:.2f}" for v in SH)),
+         ("4. 見ていない3つの範囲で、夜の平均240日を上回る", bool((U.かんたん版 > U.夜の平均240日).all()), "、".join(f"{x.かんたん版:.2f}対{x.夜の平均240日:.2f}" for x in U.itertuples())),
+         ("5. 10時の前日比で並べても、1晩の平均が80%以上", ratio >= .8, f"{100 * ratio:.0f}%（{len(R1)}晩）")]
+    pd.DataFrame(V, columns=["線", "通ったか", "数字"]).to_csv(os.path.join(OUT, "lines.csv"), index=False)
+    for v in V:
+        print("○" if v[1] else "×", v[0], "：", v[2])
+
+
+if __name__ == "__main__":
+    dict(run=run)[CMD]()
