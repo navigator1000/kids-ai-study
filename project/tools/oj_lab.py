@@ -22,6 +22,7 @@ F, R, W, K, stab, r4, HOLD = Q.F, Q.R, Q.W, Q.K, Q.stab, Q.r4, Q.HOLD
 OUT = os.path.join(HERE, "..", "research", "before_record")
 NUM = {1: 10, 2: 5, 3: 3}                                                 # L か月先を買う時の、1組の銘柄の数
 YEARS, LEAST, CAP = 5, 4, .75
+LISTED = True
 HOLI = ["2026-12-31", "2027-01-01", "2027-01-11", "2027-02-11", "2027-02-23", "2027-03-22"]   # データの後の、東証の休み（年末年始・祝日）
 
 
@@ -97,6 +98,8 @@ def cand(m, L, one, top):
         return np.zeros(0, int), b
     P = np.asarray(order(b)[top[0]:top[1]], int)
     P = P[MEM[m - 12][P] & T.CANBUY[b, P] & np.isfinite(TR[b, P])]
+    if LISTED:                                                           # 1年前にはもう上場していた銘柄だけ（1回目の計算の後に足した直し。上場前の配当の記録が2件まじっていた）
+        P = P[np.isfinite(T.C[max(EV[m - 12] - 20, 0):EV[m - 12] + 1, P]).sum(0) >= 10]
     if one:
         P = P[np.nan_to_num(T.Y[b, P], nan=1e9) <= one]
     return P, b
@@ -115,9 +118,9 @@ def score(m, L, P, U, kind):
     return np.where(n >= LEAST, t, np.nan)
 
 
-def play(L, kind, U, m0, m1, one=None, times=0.0, top=(0, 2000), rng=None, book=None):
-    """月 m0〜m1 に権利日が来る組。日ごとの成績（one があれば円、なければ割合）と、組ごとの「平均との差」"""
-    D, n = len(W.DAY), NUM[L]
+def play(L, kind, U, m0, m1, one=None, times=0.0, top=(0, 2000), rng=None, book=None, n=None, late=0, early=0):
+    """月 m0〜m1 に権利日が来る組。日ごとの成績（one があれば円、なければ割合）と、組ごとの「平均との差」。late：買いが遅れる日数、early：売りを早める日数"""
+    D, n = len(W.DAY), n or NUM[L]
     r, ex = np.zeros(D), []
     for m in range(m0, m1 + 1):
         if m not in EV or m - L not in EV:
@@ -129,7 +132,9 @@ def play(L, kind, U, m0, m1, one=None, times=0.0, top=(0, 2000), rng=None, book=
             continue
         s = s[np.isfinite(s)]
         j = rng.choice(P, n, replace=False) if rng is not None else P[np.argsort(-s, kind="stable")[:n]]
-        e = min(EV[m], D - 1)
+        e, b = min(EV[m] - early, D - 1), b + late
+        if b >= D - 1 or e <= b:
+            continue
         d = np.arange(b + 1, e + 1)
         g = TR[d][:, j] / TR[b, j]
         g = np.nan_to_num(np.diff(np.vstack([np.ones(n), g]), axis=0))
@@ -235,5 +240,52 @@ def run():
         print("○" if g[1] else "×", g[0], "：", g[2])
 
 
+def more():
+    """後から足した確かめ（判定には使わない）"""
+    os.makedirs(OUT, exist_ok=True)
+    load()
+    J = json.load(open(os.path.join(OUT, "pick.json")))
+    L, kind = J["L"], J["kind"]
+    rows = []
+
+    def line(nm, LL, k, **kw):
+        U = runup(LL) if k == "h" else {}
+        r, x = play(LL, k, U, 48, 217, times=2.0, **kw)
+        v = Q.month(r)
+        o, w = x[(x.月 >= 48) & (x.月 < 120)], x[(x.月 >= 120) & (x.月 <= 214)]
+        rows.append(dict(形=nm, 差_一八年まで=100 * o.差.mean(), t_一八年まで=tval(o.差), 差_一九年から=100 * w.差.mean(), t_一九年から=tval(w.差), 安定度_一八年まで=stab(v[48:120]), 安定度_一九年から=stab(v[120:215]), 二一から二三年=stab(v[144:180]), 二四から二六年=stab(v[180:215])))
+    line("決めた形（3か月前・利回り・3銘柄ずつ）", L, kind)
+    line("買いが1日遅れる", L, kind, late=1)
+    line("売りを1日早める", L, kind, early=1)
+    line("買いが5日遅れ、売りを5日早める", L, kind, late=5, early=5)
+    for n in (2, 4, 5, 10):
+        line(f"{n}銘柄ずつ", L, kind, n=n)
+    line("2か月前に買う（5銘柄ずつ）", 2, kind)
+    line("1か月前に買う（10銘柄）", 1, kind)
+    for a, b in ((0, 500), (500, 1000), (1000, 2000)):
+        line(f"売買代金{a + 1}〜{b}位だけ（その範囲の平均と比べる）", L, kind, top=(a, b))
+    # 権利日の「前」だからなのか、利回りが高いだけなのか：同じ選び方で、権利日の後の3か月を持つ
+    for nm, (x0, x1) in {"権利日の後の3か月（同じ銘柄の選び方）": (0, 3)}.items():
+        g, D = [], len(W.DAY)
+        for m in range(48, 215):
+            if m + x1 not in EV or EV[m] >= D - 1:
+                continue
+            P = np.asarray(order(EV[m])[:2000], int)
+            P = P[MEM[m][P] & T.CANBUY[EV[m], P]]
+            if len(P) < 3:
+                continue
+            s_ = DIV[m][P] / T.C[EV[m], P]
+            j = P[np.argsort(-s_, kind="stable")[:3]]
+            b, e = EV[m] + 1, min(EV[m + x1], D - 1)
+            if e > b:
+                g.append((m, float(np.mean(ret(b, e)[j])) - avg(b, e)))
+        g = pd.DataFrame(g, columns=["月", "差"])
+        o, w = g[g.月 < 120], g[g.月 >= 120]
+        rows.append(dict(形=nm, 差_一八年まで=100 * o.差.mean(), t_一八年まで=tval(o.差), 差_一九年から=100 * w.差.mean(), t_一九年から=tval(w.差)))
+    A = pd.DataFrame(rows).set_index("形")
+    A.round(3).to_csv(os.path.join(OUT, "more.csv"))
+    print(A.round(2).to_string())
+
+
 if __name__ == "__main__":
-    dict(look=look, run=run)[CMD]()
+    dict(look=look, run=run, more=more)[CMD]()
