@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""いまの Vantage を使い続けて、証券口座を足す形（第195部、2026-12-25）。計画書 research/keep_vantage.md。
+"""いまの Vantage を使い続けて、証券口座を足す形（第195・196部、2026-12-25）。計画書 research/keep_vantage.md。
 
 使い方
   python3 -I -W ignore project/tools/qj_lab.py prep <書き出す npz> <te_lab.py と同じ引数>      Vantage のオススメの形（費用1倍・2倍）と押し目買いの月の円
-  python3 -I -W ignore project/tools/qj_lab.py run <kn の npz> <sv の npz> <kw の npz> <置き場> <1時間足（501〜2000位）> <prep の npz>
+  python3 -I -W ignore project/tools/qj_lab.py run|guard <kn の npz> <sv の npz> <kw の npz> <置き場> <1時間足（501〜2000位）> <prep の npz>
 """
 import os
 import sys
@@ -40,8 +40,9 @@ def prep():
     np.savez(out, van=v1, van2=v2, ca=ca["Vantage"], c=V["c"], cost_c=cost["c"], cut_a=cut["a"], cut_c=cut["c"], dec_a=k * FG.HC.DEC["a"], dec_c=600.)
 
 
-def run():
-    global Z
+def legs():
+    """柱：（144通り×95か月の円、12月の円、割り引き、効かない時の平均）と、約定が不利の時の柱"""
+    global S, D, Q, R, stab
     sys.argv = ["x", "x", *ARG[:5]]
     import qh_lab as E                                                   # noqa: E402
     S, D, Q, R, stab = E.S, E.D, E.Q, E.R, E.stab
@@ -57,14 +58,20 @@ def run():
     fee = {k: (H[k] - H[k + "2"])[i][:, 108:] for k in "be"}             # 国内FX の費用（0.6pips・0.7pips）
     up = dict(b=RAW["b"] / .6 - 1, e=RAW["e"] / .7 - 1)
     ncost = nt[120:215].mean()
-    # 柱：（月の円、12月の円、割り引き、効かない時の平均）、約定が不利の時は（月の円、12月の円、割り引き）
     L = dict(a=(P["van"][:, 24:], float(P["dec_a"]), float(P["cut_a"]), -float(np.mean(P["ca"]))), c=(row(P["c"][24:]), float(P["dec_c"]), float(P["cut_c"]), -float(P["cost_c"])),
              b=(fx["b"], dec["b"], c5["b"], -fee["b"].mean()), e=(fx["e"], dec["e"], c5["e"], -fee["e"].mean()),
              B=(fx["b"] - up["b"] * fee["b"], 3 * min(1800, 1810 + (1.6 - RAW["b"]) * 400), .17, -(1 + up["b"]) * fee["b"].mean()),
              E=(fx["e"] - up["e"] * fee["e"], dec["e"] - (RAW["e"] - .7) * 161.53 * 17, .994, -(1 + up["e"]) * fee["e"].mean()),
              n=(row(n0[120:215]) / 1.5, n0[215] / 1.5, .748, -ncost / 1.5), y=(y[2.][:, 120:215], y[2.][:, 215], .75, -(y[0.] - y[2.])[:, 120:215].mean()), g=(.75 * H["g"][i][:, 108:], .75 * dec["g"], c5["g"], 0.))
     BAD = dict(a=(P["van2"][:, 24:], float(P["dec_a"]), float(P["cut_a"])), n=(row((n0 - nt)[120:215]) / 1.5, (n0 - nt)[215] / 1.5, .597), y=(y[4.][:, 120:215], y[4.][:, 215], .75))
-    red = lambda v, m: v - v.mean(1, keepdims=True) + m                  # noqa: E731
+    return L, BAD
+
+
+red = lambda v, m: v - v.mean(1, keepdims=True) + m                      # noqa: E731
+
+
+def run():
+    L, BAD = legs()
     rng = np.random.default_rng(195)
     ri, st = rng.integers(0, 144, 40000), rng.integers(0, 93, (40000, 4))
     mi = (st[:, :, None] + np.arange(3)).reshape(40000, 12)
@@ -121,5 +128,52 @@ def run():
     pd.DataFrame(box).round(0).to_csv(os.path.join(OUT, "deposit.csv"), index=False)
 
 
+def guard():
+    """形 V3 の守り（第196部）"""
+    L, _ = legs()
+    import op_lab as G                                                   # noqa: E402
+    w = FORM["V3（Vantage＋国内FX＋証券）"]
+    V = {k: q * L[k][0] for k, q in w.items()}
+    mean = {k: v.mean(1, keepdims=True) for k, v in V.items()}
+    good, bad = {k: red(v, L[k][2] * mean[k]) for k, v in V.items()}, {k: red(v, w[k] * L[k][3]) for k, v in V.items()}
+    rng = np.random.default_rng(131)                                     # ほかの形の守りと同じくじ
+    p, s = rng.integers(0, 144, 40000), rng.integers(0, 93, (40000, 12))
+    tt = (s[:, :, None] + np.arange(3)).reshape(40000, 36)
+    P = {(k, d): (bad if d else good)[k][p[:, None], tt] for k in V for d in (0, 1)}
+    tot = lambda x: sum(P[k, int(k in x)] for k in V)                    # noqa: E731
+    W = []
+    for nm, x in (("全部効いている（割り引き）", ""), *((JA[k] + "だけ効かない", k) for k in w), ("国内FX の2つが同時に効かない", "be"), ("日本株の2つが同時に効かない", "ny"), ("オススメの形と夜の株が同時に効かない", "an"), ("全部効かない", "acbeny")):
+        y = tot(x)[:, :12].sum(1)
+        W.append(dict(世界=nm, 記号=x, 一年の真ん中=np.median(y), 一年の悪い5パーセント=np.quantile(y, .05), 一年のマイナス=100 * (y < 0).mean()))
+    W = pd.DataFrame(W)
+    W.round(1).to_csv(os.path.join(OUT, "worlds_V3.csv"), index=False)
+    print(W.round(1).to_string(index=False))
+    T = []
+    for nm, g, d, st in (("全体", tot(""), tot("acbeny"), 1000), *((JA[k], P[k, 0], P[k, 1], 500) for k in w)):
+        x = G.line(g, st)
+        T.append(dict(線=nm, 円=x, 間違ってやめる3年=G.hit(g, x, 36), 気づける1年=G.hit(d, x, 12), 気づける2年=G.hit(d, x, 24), 気づける3年=G.hit(d, x, 36)))
+    T = pd.DataFrame(T)
+    T.round(1).to_csv(os.path.join(OUT, "stops_V3.csv"), index=False)
+    print(T.round(1).to_string(index=False))
+    X, x = sum(V.values()), T.円[0]
+    deep = G.fall(X).max(1)
+    r12 = lambda v: min(float(np.convolve(q, np.ones(12), "valid").min()) for q in v)   # noqa: E731
+    b8 = {"夜の株": r12(V["n"][:1]), "高配当株": -.5 * w["y"] * R.PUT, "オススメの形（本番の形）": r12(V["a"][:1]), "オススメの形（144通りのいちばん悪い年）": r12(V["a"]), "S&P500 の押し目買い": r12(V["c"][:1]), "ドル円": 12 * float(np.median(good["b"].mean(1))), "ユーロドル": 12 * float(np.median(good["e"].mean(1)))}
+    tot8 = sum(v for k, v in b8.items() if "144" not in k)
+    print("2008年のような年", {k: round(v) for k, v in b8.items()}, "合計（本番の形）", round(tot8), "　オススメの形を144通りのいちばん悪い年にすると", round(tot8 - b8["オススメの形（本番の形）"] + b8["オススメの形（144通りのいちばん悪い年）"]))
+    y = {q: (float(np.median(X[:, 12 * (q - 2019):12 * (q - 2018)].sum(1))), float(X[0, 12 * (q - 2019):12 * (q - 2018)].sum())) for q in range(2019, 2027)}
+    pd.DataFrame([dict(年=k, 真ん中=v[0], 本番の形=v[1]) for k, v in y.items()]).round(-2).to_csv(os.path.join(OUT, "years_V3.csv"), index=False)
+    print("年ごとの円（割り引きなし、2026年は11月まで）：144通りの真ん中／本番の形", {k: (round(a, -2), round(b, -2)) for k, (a, b) in y.items()})
+    t = W.set_index("記号")
+    two = t.loc[["be", "ny", "an"]].一年の真ん中
+    E = [("1. どの2つが同時に効かなくなっても、1年の真ん中がプラス", bool((two > 0).all()), "・".join(f"{v / 1e4:.1f}万円" for v in two)),
+         ("2. 全体の線：全部が効かなくなった時、2年で気づける割合が70%以上", T.気づける2年[0] >= 70, f"線{x:,.0f}円、{T.気づける2年[0]:.0f}%"),
+         ("3. 本当の並びで、全体の線に触れる組が10%以下", (deep >= x).mean() <= .10, f"{100 * (deep >= x).mean():.1f}%（いちばん深い月末の落ち込みの真ん中{np.median(deep):,.0f}円、本番の形{deep[0]:,.0f}円）"),
+         ("4. 2008年のような年でも、−10万円より悪くならない", tot8 >= -100_000, f"{tot8:,.0f}円")]
+    pd.DataFrame(E, columns=["線", "通ったか", "数字"]).to_csv(os.path.join(OUT, "lines_V3.csv"), index=False)
+    for v in E:
+        print("○" if v[1] else "×", v[0], "：", v[2])
+
+
 if __name__ == "__main__":
-    dict(prep=prep, run=run)[CMD]()
+    dict(prep=prep, run=run, guard=guard)[CMD]()
