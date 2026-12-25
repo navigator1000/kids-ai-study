@@ -4,6 +4,7 @@
 使い方（<置き場> は pq_lab.py と同じ。1時間足は、高値・安値つきで取ったもの）
   python3 -I -W ignore project/tools/qd_lab.py run <kn の npz> <sv の npz> <kw の npz> <置き場> <前に見た銘柄の1時間足> <まだ見ていない銘柄の1時間足>
   python3 -I -W ignore project/tools/qd_lab.py ways|guard <kn の npz> <sv の npz> <kw の npz> <置き場> <前に見た銘柄の1時間足>   （第187部、形 N の守り）
+  python3 -I -W ignore project/tools/qd_lab.py again <同じ引数> <recount_noon.py が書いた npz>   （第190部：夜も昼も数え直した形 N の全体）
   python3 -I -W ignore project/tools/qd_lab.py room <同じ引数>   （後から足した確かめ：買付余力がストップ高の値段で数えられる時の、小さくした量）
 """
 import os
@@ -294,5 +295,25 @@ def room():
     print(T.drop(columns=["二一から二三年", "二四から二六年"]).round(2).to_string(index=False))
 
 
+def again():
+    """夜の株は第165部、昼の株は第178部（2024年まで）と第190部（2025年から12時30分買い）の数え直しで、形 N の全体を数える"""
+    sys.argv = ["x", "whole", *ARG[:4]]
+    import py_lab as Y
+    out = os.path.join(HERE, "..", "research", "recount_n")
+    os.makedirs(out, exist_ok=True)
+    M.ready()
+    z, B, dr, tile, rows = np.load(ARG[5], allow_pickle=True), np.load(ARG[1]), F.draws(), (lambda v: np.tile(v, (S.HOLD, 1))), []
+    for n in (10, 5):
+        b_ = Y.split(n)[1]
+        (n0, nt), (x, c) = Y.nights("数え直し", n), Y.V.month("数え直し", n)
+        v = DAY * x
+        v[192:215] = z[f"作り直した一覧{n}"].astype(float)
+        for nm, u, k in (("形 J（寄りで買う）", DAY * x, 2.), ("形 N（2025年からだけ12時30分）", v, 2.)):
+            rows.append(dict(形=nm + ("" if n == 10 else "、5銘柄"), 夜だけの安定度=stab(n0[120:215]), 昼だけの安定度=stab(u[120:215]), **Q.total(B, dict(s=0, g=.75 * b_, t=.75 * b_), [(tile(n0), .748), (tile(u), .75), (tile(S.yields(b_, k)), .75)], dr)))
+    T = pd.DataFrame(rows)
+    T.round(4).to_csv(os.path.join(out, "totals.csv"), index=False)
+    print(T.drop(columns=["二一から二三年", "二四から二六年"]).round(2).to_string(index=False))
+
+
 if __name__ == "__main__":
-    dict(run=run, ways=ways, guard=guard, room=room)[CMD]()
+    dict(run=run, ways=ways, guard=guard, room=room, again=again)[CMD]()
