@@ -47,12 +47,12 @@ def run():
     S, D, Q, R, stab = E.S, E.D, E.Q, E.R, E.stab
     os.makedirs(OUT, exist_ok=True)
     H, P = np.load(ARG[1]), np.load(ARG[5])
-    i, j = np.array([h + 12 * (r % 2) for h in range(12) for r in range(12)]), np.arange(144) % S.HOLD
+    i = np.array([h + 12 * (r % 2) for h in range(12) for r in range(12)])
     c5, dec = dict(zip(Q.FIVE, H["cut"])), dict(zip(Q.FIVE, H["dec"]))
     row = lambda v: np.tile(v, (144, 1))                                 # noqa: E731
     D.load(range(2019, 2027))
     n0, nt = D.CC_.nights(["L 半分ずつ"], 5, 1.5 * R.PUT)["L 半分ずつ"]
-    y = {t: S.yields(1., t)[j] for t in (0., 2., 4.)}
+    y = {t: row(S.yields(1., t)) for t in (0., 2., 4.)}
     fx = {k: H[k][i][:, 108:] for k in "be"}
     fee = {k: (H[k] - H[k + "2"])[i][:, 108:] for k in "be"}             # 国内FX の費用（0.6pips・0.7pips）
     up = dict(b=RAW["b"] / .6 - 1, e=RAW["e"] / .7 - 1)
@@ -104,10 +104,21 @@ def run():
             lines.append(dict(形=nm, 線=v[0], 通ったか=bool(v[1]), 数字=v[2]))
     pd.DataFrame(rows).round(3).to_csv(os.path.join(OUT, "forms.csv"), index=False)
     pd.DataFrame(lines).to_csv(os.path.join(OUT, "lines.csv"), index=False)
-    # 4つ一緒に戻るか（第99部は1.56・3.03・2.97）
+    # 後から足した確かめ（判定は変えない）：第99部の1年（12.2万円・−2.5万円・8.8%）に近いか、Vantage に置くお金で足りるか
     w = dict(a=1, c=1, b=1, e=1)
-    x = sum(L[k][0] for k in w)
-    print("\n確かめ：4つ一緒（いまの量のまま）", r2(strict(w, L)), r2(np.median([stab(v[53:]) for v in x])), r2(np.median([stab(v) for v in x])))
+    m21 = (rng.integers(24, 93, (40000, 4))[:, :, None] + np.arange(3)).reshape(40000, 12)
+    c21 = sum(red(L[k][0], L[k][0].mean(1, keepdims=True) - (1 - L[k][2]) * L[k][0][:, 24:].mean(1, keepdims=True)) for k in w)
+    a = c21[ri[:, None], m21].sum(1)
+    print("\n確かめ：4つ一緒の1年（2021年からの月で組み直し）", round(float(np.median(a))), round(float(np.quantile(a, .05))), round(100 * float((a < 0).mean()), 1))
+    box = []
+    for nm, ks, money in (("V1・V3 の Vantage 27.5万円", "ac", 275_000), ("V2 の Vantage 37.5万円", "acBE", 375_000), ("国内FX 30万円（V3）", "be", 300_000)):
+        x = sum(L[k][0] for k in ks)
+        y1 = np.array([[(np.cumsum(v[s:s + 12])).min() for s in range(84)] for v in x])                      # どの月に始めても、その後12か月でいちばん減った額（月末）
+        q = np.cumsum(sum(cutd(k) for k in ks)[ri[:, None], mi], 1).min(1)
+        z = np.cumsum(sum(red(L[k][0], L[k][3]) for k in ks)[ri[:, None], mi], 1).min(1)
+        box.append(dict(口座=nm, 置くお金=money, 見たままで一番減った時=y1.min(), 見たままの下から5パーセント=np.quantile(y1, .05), 割り引いた時の悪い1パーセント=np.quantile(q, .01), 全部が効かない時の悪い1パーセント=np.quantile(z, .01)))
+    print(pd.DataFrame(box).round(0).to_string(index=False))
+    pd.DataFrame(box).round(0).to_csv(os.path.join(OUT, "deposit.csv"), index=False)
 
 
 if __name__ == "__main__":
