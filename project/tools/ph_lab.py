@@ -27,7 +27,8 @@ def main():
     o, u = C.P.play("main", 10)
     R.PUT = old
     z = np.load(ARG[0])
-    T = pd.concat([pd.DataFrame(dict(d=d, e=e, c=c, 円=y, 成績=np.nan_to_num(g), 配当=np.nan_to_num(z["D"][e, c] / z["C"][d, c]))) for d, e, c, _, y, g in o["L 半分ずつ"][2]], ignore_index=True)
+    DV, CL = z["D"], z["C"]
+    T = pd.concat([pd.DataFrame(dict(d=d, e=e, c=c, 円=y, 成績=np.nan_to_num(g), 配当=np.nan_to_num(DV[e, c] / CL[d, c]))) for d, e, c, _, y, g in o["L 半分ずつ"][2]], ignore_index=True)
     T["もうけ"], T["月"], T["年"] = T.円 * T.成績, W.M[T.e], 2009 + W.M[T.e] // 12
     T = T[(T.月 >= 120)]
     L = T[T.月 < 215]
