@@ -3,6 +3,7 @@
 
 使い方
   python3 -I -W ignore project/tools/nx_lab.py run <kn の npz> <sv の npz> <kw の npz> <S&P500 の日足の json> <アジアの指数の日足の json の置き場>
+  python3 -I -W ignore project/tools/nx_lab.py etf <同じ3つ> <S&P500 の日足の json> <投信の日足の json の置き場>        第144部（計画書 research/keep_fall2.md）
 """
 import json
 import os
@@ -167,5 +168,51 @@ def run():
         print("○" if g[1] else "×", g[0], "：", g[2])
 
 
+def etf():
+    """第144部：本当に売買された始値がある、各国の指数の投信"""
+    out = os.path.join(HERE, "..", "research", "keep_fall2")
+    os.makedirs(out, exist_ok=True)
+    us, X = yahoo(ARG[3]), .015
+    rows, day, use = [], {}, []
+    for f, ja in (("2800.HK", "香港"), ("069500.KS", "韓国"), ("0050.TW", "台湾"), ("ES3.SI", "シンガポール"), ("STW.AX", "オーストラリア"), ("NIFTYBEES.NS", "インド"), ("1321.T", "（参考）日経225の投信"), ("1306.T", "（参考）東証株価指数の投信")):
+        path = os.path.join(ARG[4], f + ".json")
+        d, o, c = yahoo(path)
+        r = json.load(open(path))["chart"]["result"][0]
+        vol = np.array([np.nan if q is None else q for q in r["indicators"]["quote"][0]["volume"]], float)[np.array([q is not None for q in r["indicators"]["quote"][0]["close"]])]
+        s, y = signal(d, us), d.astype("datetime64[D]").astype("datetime64[Y]").astype(int) + 1970
+        same = np.r_[False, np.abs(o[1:] / c[:-1] - 1) < 1e-6]
+        none = ~(vol > 0) | ~np.isfinite(o) | ~(o > 0)
+        good = [a for a in np.unique(y) if (y == a).sum() >= 40 and same[y == a].mean() <= .2 and none[y == a].mean() <= .2]
+        use.append(dict(市場=ja, 始まり=str(np.datetime64(int(d[0]), "D")), 使う年=" ".join(map(str, good)), 外した年=" ".join(str(a) for a in np.unique(y) if a not in good)))
+        v = c / np.where(o > 0, o, np.nan) - 1
+        w = np.isin(y, good) & ~none & np.isfinite(v) & (np.abs(v) < .3) & np.isfinite(s) & (d < np.datetime64("2026-12-01").astype(int))
+        if ja.startswith("（参考）"):
+            w &= d >= np.datetime64("2009-06-01").astype(int)
+        a, b = v[w & (s <= -X)], v[w & (s > -X)]
+        rows.append(dict(市場=ja, 下げた朝の日数=len(a), 下げた朝=100 * a.mean(), t=tval(a), ほかの日=100 * b.mean(), 勝ち=100 * (a > 0).mean()))
+        if not ja.startswith("（参考）"):
+            for k in np.flatnonzero(w):
+                day.setdefault(int(d[k]), []).append((v[k], s[k]))
+    U, T = pd.DataFrame(use), pd.DataFrame(rows)
+    U.to_csv(os.path.join(out, "years_used.csv"), index=False)
+    T.round(3).to_csv(os.path.join(out, "markets.csv"), index=False)
+    print(U.to_string(index=False))
+    print(T.round(2).to_string(index=False))
+    # 日ごとにまとめる：下げた朝の市場だけの平均と、ほかの市場×日
+    P = np.array([[np.mean([v for v, q in z if q <= -X]) if any(q <= -X for _, q in z) else np.nan, np.mean([v for v, q in z if q > -X]) if any(q > -X for _, q in z) else np.nan] for _, z in sorted(day.items())])
+    a, b = P[np.isfinite(P[:, 0]), 0], P[np.isfinite(P[:, 1]), 1]
+    df = (a.mean() - b.mean()) / np.sqrt(a.var(ddof=1) / len(a) + b.var(ddof=1) / len(b))
+    n = int((T[~T.市場.str.startswith("（参考）")].下げた朝 > 0).sum())
+    ds = np.array(sorted(day)).astype("datetime64[D]")[np.isfinite(P[:, 0])]
+    for lo, hi in (("1999-01-01", "2010-01-01"), ("2010-01-01", "2019-01-01"), ("2019-01-01", "2027-01-01")):
+        k = (ds >= np.datetime64(lo)) & (ds < np.datetime64(hi))
+        print("  ", lo[:4], "〜", int(hi[:4]) - 1, "日数", int(k.sum()), f"平均 {100 * a[k].mean():.3f}%　t {tval(a[k]):.2f}")
+    G = [("1. 日ごとにまとめた平均がプラスで、t が2以上", a.mean() > 0 and tval(a) >= 2, f"{100 * a.mean():.3f}%・t {tval(a):.2f}（{len(a)}日）"), ("2. 6つのうち4つ以上でプラス", n >= 4, f"{n}つ"),
+         ("3. ほかの日より0.1%以上高く、差の t が2以上", a.mean() - b.mean() >= .001 and df >= 2, f"差 {100 * (a.mean() - b.mean()):.3f}%・t {df:.2f}")]
+    pd.DataFrame(G, columns=["線", "通ったか", "数字"]).to_csv(os.path.join(out, "lines.csv"), index=False)
+    for g in G:
+        print("○" if g[1] else "×", g[0], "：", g[2])
+
+
 if __name__ == "__main__":
-    dict(run=run)[CMD]()
+    dict(run=run, etf=etf)[CMD]()
