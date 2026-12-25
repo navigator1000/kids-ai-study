@@ -8,6 +8,8 @@
     2014〜18年だけ：引けまで知っていた時の上限を、いまの点数 L と比べる
   python3 -I -W ignore project/tools/qb_lab.py run   <kn の npz> <sv の npz> <kw の npz> <置き場> <U の置き場> <1時間足（高値・安値つき）の場所>
     2025年1月〜2026年11月：11時30分・13時までの値段で選んだ時
+  python3 -I -W ignore project/tools/qb_lab.py more  <run と同じ>
+    後から足した確かめ（判定は変えない）：上限の伸びは、どの時刻の値段から来ているか。引けの板寄せで押し下げられた株は夜にいくら戻るか
 """
 import os
 import sys
@@ -175,10 +177,9 @@ def until(i, j, hour):
     return norm(i, eight(M.N[i, j], *(A[q, i, j] for q in range(5)), *b)), np.isfinite(A[3, i, j]).mean()
 
 
-def run():
+def recent():
+    """2025年1月〜2026年11月に売る行と、いまの点数 L、好きな時刻までの点数 U を作る式"""
     import joblib
-    os.makedirs(OUT, exist_ok=True)
-    M.ready()
     z, X, G, yr = np.load(at("tab_main.npz")), np.load(at("tab_main_X.npy"), mmap_mode="r"), np.load(up("day.npy"), mmap_mode="r"), np.load(at("days.npz"))["year"]
     e = np.flatnonzero((W.M[z["s"]] >= 192) & (W.M[z["s"]] < 215))      # 売る日が2025年1月〜2026年11月
     i, s, j, y = (z[q][e] for q in ("i", "s", "j", "y"))
@@ -189,16 +190,67 @@ def run():
         k = yr[i] == Y
         q = np.searchsorted(row[Y], e[k])
         lin[k], tree[k] = L[Y]["main_lin"][q], L[Y]["main_tree"][q]
-    V, D = {"いまの L": both(i, lin, tree)}, np.asarray(X[e])
-    for nm, hour in (("U11（11時30分まで）", 12), ("U13（13時まで）", 13), ("引けまで知る U（上限）", None)):
+    D = np.asarray(X[e])
+
+    def score(hour):
         g, ok = (np.asarray(G[e]), 1.) if hour is None else until(i, j, hour)
         a, b = np.empty(len(e)), np.empty(len(e))
         for Y in (2025, 2026):                                           # 2024年末の晩（売る日は2025年）には、2025年の式を使う
             m, k = joblib.load(up(f"model_{Y}.joblib")), np.maximum(yr[i], 2025) == Y
             u = np.concatenate([D[k], g[k]], 1).astype(np.float32)
             a[k], b[k] = u @ m["w"], m["tree"].predict(u)
-        V[nm] = both(i, a, b)
-        print(nm, "値段のそろった割合", round(ok, 4), "　L との順位の相関", round(np.corrcoef(V[nm], V["いまの L"])[0, 1], 3), flush=True)
+        return both(i, a, b), ok
+    return i, s, j, y, both(i, lin, tree), score
+
+
+def more():
+    M.ready()
+    i, s, j, y, L, score = recent()
+    c0, m0, o = corr(i, L, y), {}, []
+    for nm, hour in (("いまの L", 0), ("11時30分", 12), ("13時", 13), ("14時", 14), ("15時", 15), ("15時24分", 15.45), ("引け", None)):
+        v = L if hour == 0 else score(hour)[0]
+        ic = corr(i, v, y)
+        for n in (2, 3, 5, 10):
+            r, t, m = play(i, s, j, v, n, (1.75 if n == 10 else 1.5) * R.PUT)
+            w, u = Q.month(r)[192:215], Q.month(t)[192:215]
+            d = m - m0.setdefault(n, m)
+            o.append(dict(どの時刻までの値段か=nm, 銘柄=n, 順位の相関=ic.mean(), 相関の差のt=tval(ic - c0), 一晩=100 * m.mean(), 差=100 * d.mean(), 差のt=tval(d), 安定度=stab(w), 一ティック不利=stab(w - u)))
+    X = pd.DataFrame(o)
+    X.round(4).to_csv(os.path.join(OUT, "clock.csv"), index=False)
+    print(X.round(3).to_string(index=False))
+    A, C, dn = np.full(M.N.shape, np.nan), np.load(up("ohlc.npy"), mmap_mode="r")[3], M.DAY.astype("datetime64[D]").astype(int)
+    for c in np.unique(j):
+        f = os.path.join(ARG[5], f"{K.CODE[c]}.npz")
+        if os.path.exists(f):
+            h = np.load(f)
+            t = h["t"]
+            k = np.isfinite(h["c"]) & (h["c"] > 0) & (t % 86400 >= 15 * 3600) & (t % 86400 < 15.45 * 3600)
+            q = np.minimum(np.searchsorted(dn, t[k] // 86400), len(dn) - 1)
+            u = dn[q] == t[k] // 86400
+            A[q[u], c] = h["c"][k][u]
+    g, d = W.N[s, j], C[i, j] / A[i, j] - 1                              # 夜の動き、引けの値段 ÷ 15時24分ごろの最後の値段 − 1
+    top, st = np.zeros(len(i), bool), np.r_[0, np.flatnonzero(np.diff(i)) + 1]
+    for a, b in zip(st, np.r_[st[1:], len(i)]):
+        top[a:b][np.argsort(-L[a:b], kind="stable")[:50]] = True
+    ok, o = np.isfinite(g) & np.isfinite(d) & (np.abs(d) < .15), []
+    for nm, m in (("範囲の全部", ok), ("L の上位50", ok & top)):
+        for a, b in zip((-1, -.01, -.005, -.003, -.001, 1e-9, .001, .003, .005, .01), (-.01, -.005, -.003, -.001, 1e-9, .001, .003, .005, .01, 1)):
+            k = m & (d > a) & (d <= b)
+            x = pd.Series(g[k]).groupby(i[k]).mean()
+            o.append(dict(組=nm, 引けのずれ=f"{100 * max(a, -.15):.1f}〜{100 * min(b, .15):.1f}%", 件数=int(k.sum()), 割合=100 * k.sum() / m.sum(), 引けから翌朝=100 * g[k].mean(), 日ごとのt=x.mean() / x.std() * len(x) ** .5, 十五時二四分から翌朝=100 * ((1 + g[k]) * (1 + d[k]) - 1).mean()))
+    X = pd.DataFrame(o)
+    X.round(4).to_csv(os.path.join(OUT, "auction.csv"), index=False)
+    print(X.round(3).to_string(index=False))
+
+
+def run():
+    os.makedirs(OUT, exist_ok=True)
+    M.ready()
+    i, s, j, y, L, score = recent()
+    V = {"いまの L": L}
+    for nm, hour in (("U11（11時30分まで）", 12), ("U13（13時まで）", 13), ("引けまで知る U（上限）", None)):
+        V[nm], ok = score(hour)
+        print(nm, "値段のそろった割合", round(ok, 4), "　L との順位の相関", round(np.corrcoef(V[nm], L)[0, 1], 3), flush=True)
     day, rows, m0, c0, KEEP = s[np.r_[0, np.flatnonzero(np.diff(i)) + 1]], [], {}, corr(i, V["いまの L"], y), {}
     h1 = W.M[day] < 204
     for nm, v in V.items():
@@ -245,4 +297,4 @@ def run():
 
 
 if __name__ == "__main__":
-    dict(data=data, learn=learn, early=early, run=run)[CMD]()
+    dict(data=data, learn=learn, early=early, run=run, more=more)[CMD]()
