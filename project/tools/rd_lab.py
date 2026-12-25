@@ -75,11 +75,11 @@ def parts(B):
         A = [(d, e, p) for d, e, p, *_ in P.play("main", n)[0]["L 半分ずつ"][2]]
         o[k] = night(k, A)
     o["r"], o["y"] = reit(), dividend()
-    T = E.Z.table(range(2019, 2027))
+    T = E.Z.table(range(2014, 2027))                                    # 形 T の柱（qz_lab.shelf）と同じ期間から数え始める
     a, c = E.Z.leg(T, 2 * R.PUT)
     book = []
     E.Z.leg(T, 2 * R.PUT, book=book)
-    share = sum(b[2] for b in book) / (2 * R.PUT / E.Z.HOLD8 * len(T))
+    share = sum(b[3] for b in book) / (2 * R.PUT / E.Z.HOLD8 * len(T))
     o["h"] = Q.month(a), Q.month(E.Z.leg(T, 2 * R.PUT, avg=True)[0]) * share
     print("学ぶ株：枠のうち、本当に買えたお金の割合", round(share, 3))
     out = {}
