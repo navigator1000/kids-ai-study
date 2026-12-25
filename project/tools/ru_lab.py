@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""Vantage を半分の大きさで残し、形 N5 と組み合わせる（形 V6・V6D、第235部、2026-12-26）。計画書 research/half_vantage.md。
+
+使い方
+  python3 -I -W ignore project/tools/ru_lab.py prep <書き出す npz> <te_lab.py と同じ引数>        オススメの形を、本当の枚数（0.01きざみ）で数えた月の円
+  python3 -I -W ignore project/tools/ru_lab.py run  <sj_lab.py と同じ11個> <prep の npz>
+"""
+import contextlib
+import io
+import os
+import sys
+
+import numpy as np
+import pandas as pd
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+CMD, *ARG = sys.argv[1:]
+OUT = os.path.join(HERE, "..", "research", "half_vantage")
+USD, HALF = 161.53, 2437.5                                               # 円/ドル、半分の大きさで1回・1銘柄が ATR 1つ動いた時の円
+CASE = dict(いま=dict(BTC=49_213., ETH=1_561.), 十万ドル=dict(BTC=100_000., ETH=3_200.))
+POOL = .000103 * 245 / 12                                                # 昼の範囲ぜんぶの平均（12時30分→引け、1か月ぶん。第231部）
+Y6, YD = (53.75 - 25.3125 - 21.09375) / 16.875, (53.75 - 25.3125) / 16.875
+VAN = dict(a=.5, c=1 / 3, b=1, e=1)
+FORM = {"形 V5 夕方版（確かめ）": dict(a=1, c=1, b=1, e=1, m=1.5, s=1),
+        "形 N5 夕方版": dict(b=1, e=1, v=1.5, d=1, y=1.25 / 3, g=1.25 / 3, t=1.25 / 3),
+        "形 N5 週末版": dict(b=1, e=1, w=1.5, h=1, y=1.25 / 3, g=1.25 / 3, t=1.25 / 3),
+        "形 V6 夕方版": dict(**VAN, v=1.5, d=1, y=Y6), "形 V6 週末版": dict(**VAN, w=1.5, h=1, y=Y6),
+        "形 V6D 夕方版": dict(**VAN, v=1.5, y=YD), "形 V6D 週末版": dict(**VAN, w=1.5, y=YD)}
+JA = dict(a="オススメの形", c="S&P500 の押し目買い", b="ドル円", e="ユーロドル", v="夜の株（夕方版）", w="夜の株（週末版）", m="夜の株10銘柄", d="昼の株（夕方版）", h="昼の株（週末版）", s="昼の株（14.7万円）", y="高配当株", g="金", t="暗号資産")
+
+
+def prep():
+    out = ARG[0]
+    sys.argv = ["x", "run", *ARG[1:]]
+    import fg_lab as FG                                                  # noqa: E402
+    FG.data()
+    JX = FG.Q.JX
+    JX.yen(False)
+    v, n = {k: np.zeros((144, 119)) for k in ("半分", *CASE)}, []
+    for h in range(12):
+        B = JX.Book(h, JX.VAN)
+        for r in range(12):
+            T = B.trades(r)
+            v["半分"][12 * h + r] = np.bincount(T.m, T.net * HALF, 119)[:119]
+            for k, p in CASE.items():
+                lot = .01 * T.coin.map(p).to_numpy() * USD               # 0.01枚の円
+                q = np.maximum(np.round(HALF * T.w / lot), 1)
+                v[k][12 * h + r] = np.bincount(T.m, T.net * q * lot / T.w, 119)[:119]
+                if h == 9 and r == 0:
+                    n.append(pd.DataFrame(dict(値段=k, coin=T.coin, 枚数=q / 100, 大きさ=q * lot / T.w / HALF))[T.m >= 24])
+    print(pd.concat(n).groupby(["値段", "coin"]).agg(["mean", "min", "max"]).round(3).to_string())
+    np.savez(out, **{f"v{i}": x for i, x in enumerate(v.values())})
+
+
+def run():
+    os.makedirs(OUT, exist_ok=True)
+    sys.argv = ["x", "none", *ARG[:11]]
+    import sj_lab as K                                                   # noqa: E402
+    V, T4, M, W, R, E, S, Q, C, D, N = K.V, K.T4, K.M, K.W, K.R, K.E, K.S, K.Q, K.C, K.D, K.V.N
+    M.ready()
+    sys.argv = ["x", "none", *ARG[:5], ARG[7]]
+    import qj_lab as J                                                   # noqa: E402
+    sys.argv = ["x", "none", *ARG[:8]]
+    import rf_lab as F                                                   # noqa: E402
+    with contextlib.redirect_stdout(io.StringIO()):
+        L, BAD = J.legs()
+        D.load(range(2019, 2027))
+    H, H1, LN = np.load(ARG[1]), E.G.bars(ARG[4])[0], next(iter(V.L.KEY))
+    row, red, stab, LATE, NOW = (lambda v: np.tile(v, (144, 1))), J.red, J.stab, slice(120, 215), slice(192, 215)      # noqa: E731
+    i, c5, dec = np.array([h + 12 * (r % 2) for h in range(12) for r in range(12)]), dict(zip(Q.FIVE, H["cut"])), dict(zip(Q.FIVE, H["dec"]))
+    for k in "gt":
+        L[k] = (.75 * H[k][i][:, 108:], .75 * dec[k], float(c5[k]), 0.)
+    score, r0 = V.L.ranks("main"), K.lastrow(0)
+    skill = lambda v, u, c, cut: min(cut * (v - u)[LATE].mean(), (v - u)[NOW].mean()) - c[LATE].mean()      # noqa: E731
+    MU = {}
+    for k, n, wide, A in (("v", 5, 1.5, V.lists(LN, score, 5)[1]), ("w", 5, 1.5, K.lists(LN, score, 5, r0)), ("m", 10, 1.5, V.lists(LN, score, 10)[1])):
+        a, t = (x / wide for x in V.L.yen(A, n, wide * R.PUT))
+        L[k], BAD[k] = (row(a[LATE]), a[215], .748, -t[LATE].mean()), (row((a - t)[LATE]), (a - t)[215], .597)
+        N.SIZE[f"n{n}"] = wide
+        x, u = N.night(f"n{n}", A)
+        MU[k] = skill(x, u, 0 * x, .748) / wide
+    x, c = F.noon()
+    day = {"s": (x, x - c, c, F.SHARE)}
+    X0 = C.daytable()
+    for k in "dh":
+        if k == "h":
+            C.older(X0, lambda e: e - r0[min(e + 1, len(r0) - 1)])
+        q = T4.legs(5, 1.5, H1)["d"]
+        day[k] = (q[0], q[1], q[4], T4.DAY)
+    for k, (x, z, c, _) in day.items():
+        L[k], BAD[k] = (row(x[LATE]), x[215], .75, -c[LATE].mean()), (row(z[LATE]), z[215], .75)
+    (yx, yu), yc = N.dividend(), np.ravel(S.yields(1., 0.) - S.yields(1., 2.))
+    MU["y"] = skill(yx, yu, yc, .75)
+    P = np.load(ARG[11])
+    v = [P[f"v{q}"][:, 24:] * 2 for q in range(3)]                       # 半分の大きさの円なので、1口（a＝1）あたりに直す
+    print("prep の「半分」は、もとのオススメの形のちょうど半分か：いちばん大きい違い", round(float(np.abs(v[0] - L["a"][0]).max()), 6), "円")
+    rng = np.random.default_rng(195)
+    ri, st = rng.integers(0, 144, 40000), rng.integers(0, 93, (40000, 4))
+    mi = (st[:, :, None] + np.arange(3)).reshape(40000, 12)
+    mean = lambda k: L[k][0].mean(1, keepdims=True)                      # noqa: E731
+    cutd = lambda k: red(L[k][0], L[k][2] * mean(k))                     # noqa: E731
+    soon = lambda k: red(L[k][0], np.minimum(L[k][2] * mean(k), L[k][0][:, -23:].mean(1, keepdims=True)))      # noqa: E731
+
+    def strict(w, T):
+        y = sum(q * red(T[k][0], T[k][2] * T[k][0].mean(1, keepdims=True)) for k, q in w.items())
+        d = sum(q * np.broadcast_to(T[k][1], (144,)) for k, q in w.items())
+        return float(np.median([stab(np.r_[a, b]) for a, b in zip(y, d)]))
+
+    def crash(w):
+        """夜の株は毎年2銘柄、昼の株は毎年1銘柄が、1日で半分になる"""
+        T, rg = dict(L), np.random.default_rng(212)
+        for k, times, one in (*((k, 2, R.PUT / n) for k, n in (("v", 5), ("w", 5), ("m", 10))), *((k, 1, z[3] * R.PUT / 5) for k, z in day.items())):
+            if k in w:
+                y = L[k][0].copy()
+                for h in range(144):
+                    for Y in range(8):
+                        for z in rg.integers(0, 11 if Y == 7 else 12, times):
+                            y[h, 12 * Y + z] -= .5 * one
+                T[k] = (y, *L[k][1:])
+        return strict(w, T)
+
+    def year(y):
+        a = y[ri[:, None], mi].sum(1)
+        return np.median(a), np.quantile(a, .05), 100 * (a < 0).mean()
+
+    def none(k):
+        """市場の追い風が消えて、選ぶ力だけが残った柱"""
+        if k in "acbgt":
+            return red(L[k][0], 0 * mean(k))
+        if k in MU:
+            return red(L[k][0], 0 * mean(k) + MU[k])
+        return soon(k) - (POOL * day[k][3] * R.PUT if k in day else 0.)
+    rows = []
+    for nm, w in FORM.items():
+        t = sum(q * L[k][0] for k, q in w.items())
+        h, o2 = next(k for k in w if k in "vwm"), next((k for k in w if k in "dhs"), "y")
+        dead = {ks: year(sum(q * (red(L[k][0], L[k][3]) if k in ks else cutd(k)) for k, q in w.items())) for ks in (h, o2, h + o2, "a", "b", "e", "a" + h, "be") if all(z in w for z in ks)}
+        r = dict(形=nm, 厳しい=strict(w, L), 窓=np.median([stab(y[53:]) for y in t]), 二〇一九年から=np.median([stab(y) for y in t]), 約定が不利=strict(w, {**L, **BAD}), 事故=crash(w),
+                 月末の落ち込み=np.median((np.maximum.accumulate(np.maximum(np.cumsum(t, 1), 0), 1) - np.cumsum(t, 1)).max(1)))
+        for q, lab in ((1, "本当の枚数：いま"), (2, "本当の枚数：十万ドル")):
+            r[lab] = strict(w, {**L, "a": (v[q], *L["a"][1:])}) if "a" in w else np.nan
+        for tag, y in (("割り引き", year(sum(q * cutd(k) for k, q in w.items()))), ("これから", year(sum(q * soon(k) for k, q in w.items()))), ("追い風なし", year(sum(q * none(k) for k, q in w.items()))), *(("＋".join(JA[k] for k in ks) + "が止まる", y) for ks, y in dead.items())):
+            r[tag + "：1年"], r[tag + "：悪い5%"], r[tag + "：マイナス"] = y
+        r["夜が止まる：1年"], r["夜が止まる：マイナス"], r["2つが止まる：1年"] = dead[h][0], dead[h][2], dead[h + o2][0]
+        rows.append(r)
+    T = pd.DataFrame(rows).set_index("形")
+    T.round(3).to_csv(os.path.join(OUT, "forms.csv"))
+    print(T.dropna(axis=1, how="all").T.dropna(how="all").round(2).to_string())
+    done = []
+    for nm in T.index[3:]:
+        b, a = T.loc[nm], T.loc["形 N5 " + nm.split()[-1]]
+        s3 = f"{b.厳しい:.2f}・{b.窓:.2f}・{b.二〇一九年から:.2f}"
+        done += [(nm, "1. 手堅さ 3.00・4.59・3.91以上", b.厳しい >= 3 and b.窓 >= 4.59 and b.二〇一九年から >= 3.91, s3),
+                 (nm, "2. 約定がいつも不利で2.10以上", b.約定が不利 >= 2.1, f"{b.約定が不利:.2f}"),
+                 (nm, "3. 夜の株が止まった1年：真ん中プラス・マイナス15%以下", b["夜が止まる：1年"] > 0 and b["夜が止まる：マイナス"] <= 15, f"{b['夜が止まる：1年'] / 1e4:.1f}万円・{b['夜が止まる：マイナス']:.1f}%"),
+                 (nm, "4. 日本株の2つが止まった1年：真ん中プラス", b["2つが止まる：1年"] > 0, f"{b['2つが止まる：1年'] / 1e4:.1f}万円"),
+                 (nm, "5. 追い風なしの1年：10万円以上・マイナス10%以下", b["追い風なし：1年"] >= 1e5 and b["追い風なし：マイナス"] <= 10, f"{b['追い風なし：1年'] / 1e4:.1f}万円・{b['追い風なし：マイナス']:.1f}%"),
+                 (nm, "6. 大きな事故でも2.20以上", b.事故 >= 2.2, f"{b.事故:.2f}"),
+                 (nm, "7. 割り引いた1年が、同じ版の形 N5 より少なくない", b["割り引き：1年"] >= a["割り引き：1年"], f"{b['割り引き：1年'] / 1e4:.1f}万円（形 N5 は{a['割り引き：1年'] / 1e4:.1f}万円）"),
+                 (nm, "8. 本当の枚数で下がりが0.10以内、10万ドルでも2.43以上", b["本当の枚数：いま"] >= b.厳しい - .1 and b["本当の枚数：十万ドル"] >= 2.43, f"{b.厳しい:.2f}→{b['本当の枚数：いま']:.2f}、10万ドルなら{b['本当の枚数：十万ドル']:.2f}")]
+    pd.DataFrame(done, columns=["形", "線", "通ったか", "数字"]).to_csv(os.path.join(OUT, "lines.csv"), index=False)
+    for y in done:
+        print("○" if y[2] else "×", y[0], y[1], "：", y[3])
+
+
+if __name__ == "__main__":
+    globals()[CMD]()
