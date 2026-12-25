@@ -66,7 +66,7 @@ def export():
     f, thr, lt, rt, val, leaf = map(np.array, zip(*T))
     root = np.cumsum([0] + [len(g[0].nodes) for g in m._predictors])[:-1]
     np.savez_compressed(ARG[1], w=q["w"], base=float(np.ravel(m._baseline_prediction)[0]), root=root, feature=f, threshold=thr, left=lt, right=rt, value=val, leaf=leaf)
-    X = np.random.default_rng(0).normal(size=(2000, 31)).astype(np.float32)
+    X = np.random.default_rng(0).normal(size=(2000, len(q["w"]))).astype(np.float32)
     print("木", len(root), "　書き出した式と元の式の、いちばん大きい違い", float(np.abs(trees(np.load(ARG[1]), X) - m.predict(X)).max()))
 
 
