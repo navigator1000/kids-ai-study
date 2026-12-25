@@ -18,8 +18,9 @@ import sys
 import time
 import types
 
-import numpy as np
-import pandas as pd
+os.environ["OMP_NUM_THREADS"] = "1"                                   # 木の計算が、分かれた処理の中で待ち合って止まるのを防ぐ
+import numpy as np                                                       # noqa: E402
+import pandas as pd                                                      # noqa: E402
 
 T0, HERE = time.time(), os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -162,7 +163,7 @@ def score():
         import recount_day as DY
     sys.argv = argv
     ML, MH = joblib.load(ARG[1]), joblib.load(ARG[2])
-    use = [int(i) for i in C.business if i >= 300]
+    use = [int(i) for i in C.business if i >= 300][-int(os.environ.get("LAST", 10**6)):]
     with mp.get_context("fork").Pool(4) as p:
         R = [r for q in p.map(some, [use[a::64] for a in range(64)], chunksize=1) for r in q]
     A, B = np.full(C.shape, np.nan, np.float32), np.full(C.shape, np.nan, np.float32)
