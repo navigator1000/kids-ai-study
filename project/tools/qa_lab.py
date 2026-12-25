@@ -6,6 +6,8 @@
     2018年までの数字だけで、お金の割り方を並べる
   python3 -I -W ignore project/tools/qa_lab.py run    <kn の npz> <sv の npz> <kw の npz> <置き場>
     2019年からを1回だけ開ける
+  python3 -I -W ignore project/tools/qa_lab.py more   <kn の npz> <sv の npz> <kw の npz> <置き場>
+    後から足した確かめ（入れ替えの曜日）
 """
 import json
 import os
@@ -188,5 +190,31 @@ def run():
     print(V.T.to_string())
 
 
+def more():
+    """後から足した確かめ（判定は変えない）：入れ替えの曜日を替えた時と、5つの曜日の平均にした時の、全体の数字"""
+    start()
+    B, dr, rows, on, old = Z.table(range(2014, 2027)), F.draws(), [], slice(120, 215), slice(60, 120)
+    tile = lambda v: np.tile(v, (HOLD, 1))                               # noqa: E731
+    for nm, (n, w) in KIND.items():
+        a, t, c, g = PICK
+        put = R.PUT
+        R.PUT = a * put
+        o = P.play("main", n)[0]["L 半分ずつ"]
+        R.PUT = put
+        n0 = Q.month(np.where(WE, o[0], 0))
+        V = {}
+        for sh in range(5):
+            x, y = weekly(B, t * put, w, shift=sh)
+            V["月火水木金"[sh] + "曜の寄り"] = Q.month(x) - Q.month(y)
+        V["5つの曜日の平均"] = np.mean(list(V.values()), 0)
+        for k, v in V.items():
+            cut = float(np.clip(v[old].mean() / v[on].mean(), 0, .75))
+            q = Q.total(H, dict(s=0, g=.75 * g, t=.75 * g), [(tile(n0), .748), (tile(v), cut)], dr)
+            rows.append(dict(形=nm, 入れ替え=k, 学ぶ株だけ=stab(v[on]), 二〇一四から一八年=stab(v[old]), 割り引き=cut, 割り引き十二月=q["割り引き十二月"], 一位の窓=q["一位の窓"], 二〇一九年から=q["二〇一九年から"], 割り引き一年=q["割り引き一年"], マイナスの見込み=q["マイナスの見込み"]))
+    X = pd.DataFrame(rows)
+    X.round(3).to_csv(os.path.join(OUT, "weekdays.csv"), index=False)
+    print(X.round(2).to_string(index=False))
+
+
 if __name__ == "__main__":
-    dict(choose=choose, run=run)[CMD]()
+    dict(choose=choose, run=run, more=more)[CMD]()
