@@ -4,6 +4,7 @@
 使い方（<置き場> は pq_lab.py と同じ。1時間足は、高値・安値つきで取ったもの）
   python3 -I -W ignore project/tools/qd_lab.py run <kn の npz> <sv の npz> <kw の npz> <置き場> <前に見た銘柄の1時間足> <まだ見ていない銘柄の1時間足>
   python3 -I -W ignore project/tools/qd_lab.py ways|guard <kn の npz> <sv の npz> <kw の npz> <置き場> <前に見た銘柄の1時間足>   （第187部、形 N の守り）
+  python3 -I -W ignore project/tools/qd_lab.py room <同じ引数>   （後から足した確かめ：買付余力がストップ高の値段で数えられる時の、小さくした量）
 """
 import os
 import sys
@@ -265,5 +266,33 @@ def guard():
     Y.guard()
 
 
+def room():
+    """買付余力をストップ高の値段で数える会社では、同じ現金で注文できる量が減る。前の日の終値に対するストップ高の幅を実際の銘柄で測り、量を減らした時の全体を数える"""
+    M.ready()
+    H, _ = bars(ARG[4])
+    D.load(range(2019, 2027))
+    B, dr, tile, rows = np.load(ARG[1]), F.draws(), (lambda v: np.tile(v, (S.HOLD, 1))), []
+    lim = lambda y: 1 + W.LIM_W[np.searchsorted(W.LIM_T, y, side="right")] / y      # noqa: E731
+    for n in (10, 5):
+        t = pd.read_csv(os.path.join(D.DIR, f"trades_{n}.csv"))
+        t = t[(t.売買の日 >= "2019-01-01") & (t.寄りの値段 > 0)]
+        u = pd.read_csv(os.path.join(ARG[3], f"learn_trades_{n}.csv"))
+        u = u[u.売った日 >= "2019-01-01"]
+        print({10: "形 N", 5: "形 N5"}[n], "ストップ高まで買えるだけの余力（値段の何倍か）：昼の株の平均", round(float(lim(t.寄りの値段.to_numpy()).mean()), 3), "夜の株の平均", round(float(lim(u.終値.to_numpy()).mean()), 3), "　1日の合計で見た95%点", round(float(np.quantile(u.assign(y=u.終値 * u.株数 * lim(u.終値.to_numpy()), z=u.終値 * u.株数).groupby("買った日")[["y", "z"]].sum().eval("y / z"), .95)), 3))
+        b_ = (4 - S.NIGHT[n] - DAY) / 3
+        for k in (1., .8, .7, .5, .25):
+            n0, nt = D.CC_.nights(["L 半分ずつ"], n, k * S.NIGHT[n] * R.PUT)["L 半分ずつ"]
+            old = R.PUT
+            R.PUT = k * old                                              # 昼の1口も同じ割合で小さくする（株数の切り捨てもやり直す）
+            x0, c0, x1, c1 = swap(H, n)
+            R.PUT = old
+            for low in (0, 1):
+                q = Q.total(B, dict(s=0, g=.75 * b_, t=.75 * b_), [(tile(n0 - low * nt), .597 if low else .748), (tile(DAY * (x1 - low * c1)), .75), (tile(S.yields(b_, 4. if low else 2.)), .75)], dr)
+                rows.append(dict(形={5: "形 N5", 10: "形 N"}[n], 株の量=k, 場合="約定が不利" if low else "ふつう", **q))
+    T = pd.DataFrame(rows)
+    T.round(4).to_csv(os.path.join(NOTE, "room.csv"), index=False)
+    print(T.drop(columns=["二一から二三年", "二四から二六年"]).round(2).to_string(index=False))
+
+
 if __name__ == "__main__":
-    dict(run=run, ways=ways, guard=guard)[CMD]()
+    dict(run=run, ways=ways, guard=guard, room=room)[CMD]()
