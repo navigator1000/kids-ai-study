@@ -58,9 +58,9 @@ def names():
     sys.argv = ["x", "none", *ARG[:11]]
     import su_lab as U                                                   # noqa: E402
     J, rows = U.tools(), []
-    H1, r0 = J.E.G.bars(ARG[4])[0], J.J.lastrow(0)
-    LN, score, X0, T = next(iter(J.L.KEY)), J.L.ranks("main"), J.C.daytable(), J.D.T
-    day, code = [str(d) for d in J.M.DAY.astype("datetime64[D]")], np.array(J.D.K.CODE if hasattr(J.D, "K") else J.R.K.CODE)
+    _, _, _, LN, r0, _ = J.base()
+    score, X0, T = J.L.ranks("main"), J.C.daytable(), J.D.T
+    day, code = [str(d) for d in J.M.DAY.astype("datetime64[D]")], np.array(J.D.K.CODE)
     for ed, r in (("夕方版", None), ("週末版", r0)):
         if r is not None:
             J.C.older(X0, lambda e: e - r0[min(e + 1, len(r0) - 1)])
