@@ -167,6 +167,13 @@
 .rk .rk-fit td.rk-one{white-space:nowrap}
 .rk .rk-fit th.rk-one{word-break:keep-all}
 .rk .rk-fit th .rk-sub{font-weight:400}
+.rk details.rk-fold{margin-top:0;border-top:0}
+.rk .rk-fold>summary{padding:0;font-size:calc(var(--cds-font-size-heading)*1.2);line-height:1.45}
+.rk .rk-fold>summary .rk-sub{font-size:var(--rk-small);font-weight:400;line-height:1.65;margin-top:2px}
+.rk-in{margin-top:var(--cds-gap-lg);padding-top:var(--cds-gap-lg);border-top:1px solid var(--color-border-line);scroll-margin-top:64px}
+.rk .rk-in h3{margin-top:0;font-size:calc(var(--rk-text)*1.08)}
+.rk-slim td.rk-barcell{min-width:64px}
+@media(min-width:335px){.rk th.rk-nb{white-space:nowrap}}
 </style>
 
 <div class="rk" lang="ja">
@@ -184,62 +191,93 @@
   </div>
 
   <section class="rk-page" id="tab-now" role="tabpanel" aria-labelledby="rk-t-now">
-    <p class="rk-lead" id="rk-finding"><b>ランキング1位を超える組み合わせが、2つ見つかりました。</b>いちばん手堅いのは、国内の口座だけで回せる「国内だけの形」です。1つの手法だけで選ぶなら、これまでどおり値幅ブレイクをすすめます。</p>
+    <p class="rk-lead" id="rk-finding"><b>1位が入れ替わりました。</b>新しい上位5つは、日本の小さめの株を引けで買い、翌朝の寄り付きで売る形が中心です。順位の1位は「形 N 夕方版」。はじめにすすめるのは、注文が半分で、強さがほとんど変わらない「形 N5 夕方版」です。</p>
 
-    <section class="rk-card rk-pick" id="rk-combo">
-      <p class="rk-top" style="margin:0"><span class="rk-badge rk-ok">★（仮）</span><b>1位を超えた組み合わせ</b></p>
-      <h2 style="margin-top:6px">国内だけの形</h2>
-      <p>国内FX の2つの手法と、S&amp;P500・金・BTC と ETH の現物を一緒に持ちます。Vantage も、暗号資産のレバレッジも使いません。</p>
+    <section class="rk-card rk-pick" id="rk-first">
+      <p class="rk-top" style="margin:0"><span class="rk-badge rk-ok">★（仮）</span><b>はじめの1つ</b></p>
+      <h2 style="margin-top:6px">形 N5 夕方版</h2>
+      <p>日本の小さめの株を5銘柄、引けで買って翌朝の寄り付きで売ります。昼は別の5銘柄を12時30分に買い、持つのは引けまで。残りのお金で、ドル円とユーロドルの短い売り、配当の多い株、金、BTC と ETH の現物を回します。Vantage は使いません。</p>
       <dl class="rk-figs">
-        <div><dt>1年の見込み</dt><dd><span class="rk-num"><span data-draw="num" data-source="combo" data-field="年" data-where="key=国内だけ" data-fmt="1">—</span>万円</span><small>97.5万円で回した時の真ん中（税の前）</small></dd></div>
-        <div><dt>20回に1回の悪い年</dt><dd><span class="rk-num"><span data-draw="num" data-source="combo" data-field="悪い年" data-where="key=国内だけ" data-fmt="s1">—</span>万円</span><small>マイナスで終わる見込みは<span data-draw="num" data-source="combo" data-field="マイナス" data-where="key=国内だけ" data-fmt="0">—</span>%</small></dd></div>
-        <div><dt>安定度</dt><dd><span class="rk-num"><span data-draw="num" data-source="combo" data-field="安定度" data-where="key=国内だけ" data-fmt="2">—</span></span><small>同じ期間の1位は<span data-draw="num" data-source="ranking" data-field="安定度" data-where="key=MIX-ETH-RB2LSH|見た値" data-fmt="2">—</span></small></dd></div>
-        <div><dt>割り引いた安定度</dt><dd><span class="rk-num"><span data-draw="num" data-source="combo" data-field="割り引き" data-where="key=国内だけ" data-fmt="2">—</span></span><small>良く見えすぎる分を引いた値</small></dd></div>
+        <div><dt>1年の見込み</dt><dd><span class="rk-num"><span data-draw="num" data-source="forms" data-field="年" data-where="key=N5" data-fmt="1">—</span>万円</span><small>97.5万円で回した時の真ん中。税の後は約<span data-draw="num" data-source="forms" data-field="手取り" data-where="key=N5" data-fmt="1">—</span>万円</small></dd></div>
+        <div><dt>20回に1回の悪い年</dt><dd><span class="rk-num"><span data-draw="num" data-source="forms" data-field="悪い年" data-where="key=N5" data-fmt="s1">—</span>万円</span><small>悪い年でもプラスで残る計算</small></dd></div>
+        <div><dt>割り引いた安定度</dt><dd><span class="rk-num"><span data-draw="num" data-source="forms" data-field="割り引き" data-where="key=N5" data-fmt="2">—</span></span><small>前の1位は<span data-draw="num" data-source="forms" data-field="割り引き" data-where="key=国内" data-fmt="2">—</span></small></dd></div>
+        <div><dt>追い風が消えた年</dt><dd><span class="rk-num"><span data-draw="num" data-source="forms" data-field="追い風なし" data-where="key=N5" data-fmt="1">—</span>万円</span><small>マイナスになる見込みは<span data-draw="num" data-source="forms" data-field="追い風なし_マイナス" data-where="key=N5" data-fmt="0">—</span>%</small></dd></div>
       </dl>
-      <p><b>2010年からの<span data-draw="num" data-source="combo" data-field="年の数" data-where="key=国内だけ" data-fmt="0">—</span>年で、マイナスの年は<span data-draw="num" data-source="combo" data-field="マイナスの年" data-where="key=国内だけ" data-fmt="0">—</span>回でした。</b>中身の動きがばらばらなので、どれかが負けた年も、ほかが埋めています。別に書いたプログラムで<span data-draw="num" data-source="combo" data-field="取引" data-where="key=国内だけ" data-fmt="yen">—</span>回のFX取引を数え直しても、結果は同じです。</p>
-      <p class="rk-cap">（仮）が付いているのは、国内FX の実際の値の開きをまだ見ていないためです。</p>
-      <p><button type="button" class="rk-go" data-tab="tab-use" data-goto="rk-run-home">回し方を見る</button></p>
+      <p><b>いちばん差が付いたのは「追い風が消えた年」です。</b>相場全体の上がりも、ドル円・金・BTC の勢いもゼロと置き、銘柄を選ぶ力だけが残った年を数えました。前の1位（国内だけの形）は<span data-draw="num" data-source="forms" data-field="追い風なし" data-where="key=国内" data-fmt="1">—</span>万円しか残らず、<span data-draw="num" data-source="forms" data-field="追い風なし_マイナス" data-where="key=国内" data-fmt="0">—</span>%の見込みで負けます。</p>
+      <p class="rk-cap">（仮）が付いているのは、証券会社の注文画面でまだ見ていない条件があるためです。</p>
+      <p><button type="button" class="rk-go" data-tab="tab-use" data-goto="rk-run-new">回し方を見る</button>　<button type="button" class="rk-go" data-tab="tab-now" data-goto="rk-doubt">弱い所を見る</button></p>
     </section>
 
-    <section class="rk-card" id="rk-versus">
-      <h2>S&amp;P500 を持つだけと比べると、もうけは同じくらいで、ぶれが小さい</h2>
+    <section class="rk-card" id="rk-choose">
+      <h2>あなたの1日で選ぶ</h2>
       <div class="rk-wrap">
-        <table class="rk-fit" data-source="combo" data-row-key="key">
+        <table class="rk-fit" data-source="forms" data-row-key="key">
           <thead><tr>
             <th class="rk-l" data-field="形">形</th>
-            <th class="rk-one" data-field="安定度">安定度<span class="rk-sub">割り引き後</span></th>
             <th class="rk-one" data-field="年">1年の<wbr>見込み<span class="rk-sub">悪い年</span></th>
-            <th class="rk-one" data-field="マイナス">負ける<wbr>見込み</th>
+            <th class="rk-one" data-field="追い風なし">追い風が<wbr>消えた年<span class="rk-sub">負ける割合</span></th>
+            <th class="rk-one" data-field="注文">株の注文<span class="rk-sub">1日</span></th>
           </tr></thead>
-          <tbody data-draw="rk-versus"></tbody>
+          <tbody data-draw="rk-choose"></tbody>
         </table>
       </div>
-      <p class="rk-cap">安定度は、順位表と同じ2023年6月〜2026年11月。下の小さい字は、良く見えすぎる分を引き、12月の成績も入れた値です。1年の見込みは97.5万円で回した時の真ん中（税の前）で、小さい字が20回に1回の悪い年。負ける見込みは、1年回してマイナスで終わる割合を指します。</p>
-      <ul class="rk-list">
-        <li><b>4つ一緒とは</b><div>オススメの形、ドル円の仲値の後の売り、S&amp;P500 の押し目買い、ユーロドルの2時間の売りを、Vantage と国内FX で同時に回す形です。使わずに残る40万円を S&amp;P500・金・BTC と ETH の現物に置くと、1年の見込みは<span data-draw="num" data-source="combo" data-field="余り_年" data-where="key=4つ一緒" data-fmt="1">—</span>万円、負ける見込みは<span data-draw="num" data-source="combo" data-field="余り_マイナス" data-where="key=4つ一緒" data-fmt="0">—</span>%になります。<button type="button" class="rk-go" data-tab="tab-use" data-goto="rk-run-four">回し方を見る</button></div></li>
-        <li><b>S&amp;P500 を持つだけでも、今の1位より上</b><div>安定度は<span data-draw="num" data-source="combo" data-field="安定度" data-where="key=SP500" data-fmt="2">—</span>で、1位の<span data-draw="num" data-source="ranking" data-field="安定度" data-where="key=MIX-ETH-RB2LSH|見た値" data-fmt="2">—</span>を上回ります。ただし、株がよく上がった時期の数字です。1996年からの全部で見ると<span data-draw="num" data-source="combo" data-field="全部の期間" data-where="key=SP500" data-fmt="2">—</span>、いちばん深い下げは<span data-draw="num" data-source="combo" data-field="一番深い落ち込み" data-where="key=SP500" data-fmt="0">—</span>%ありました。</div></li>
-      </ul>
+      <p class="rk-cap">1年の見込みは97.5万円で回した時の真ん中（税の前。良く見えすぎる分は引いた後）で、小さい字は20回に1回の悪い年。負ける割合は、追い風が消えた年をマイナスで終える見込みです。★（仮）と△の形では、株のほかに為替の売り買いがゴトー日の9時54分と平日の夜8時にあります。</p>
       <details>
-        <summary>年ごとの損益を見る</summary>
-        <table class="rk-bars" data-source="comboyears" data-row-key="key">
-          <thead><tr><th class="rk-l" data-field="年">年</th><th class="rk-l">国内だけの形</th><th data-field="国内だけ">万円</th><th data-field="SP500">S&amp;P500 だけ</th></tr></thead>
-          <tbody data-draw="rk-cyears"></tbody>
-        </table>
-        <p class="rk-cap">97.5万円を、もうけを足さずに回した時の万円です。どちらも割り引く前の数字なので、上の「1年の見込み」より大きく出ます。S&amp;P500 は配当込みで、円で見た値。</p>
+        <summary>12月25日の報告で挙げた5つは、いまどこに</summary>
+        <p>ページに足す候補として5つの名前を挙げましたが、そのあとの検証で顔ぶれを替えました。</p>
+        <ul class="rk-list">
+          <li><b>月1回版 → △で残した</b><div>追い風が消えた年に、<span data-draw="num" data-source="forms" data-field="追い風なし_マイナス" data-where="key=M1" data-fmt="0">—</span>%の見込みで負けます。注文が1日10件で済む形として、上の表に置きました。</div></li>
+          <li><b>形 V3 → 形 V6 夕方版と交代</b><div>どちらも Vantage を続ける形です。追い風が消えた年に負ける見込みが、<span data-draw="num" data-source="formfacts" data-field="V3_マイナス" data-where="key=まとめ" data-fmt="0">—</span>%から<span data-draw="num" data-source="forms" data-field="追い風なし_マイナス" data-where="key=V6" data-fmt="0">—</span>%へ下がりました。</div></li>
+          <li><b>形 N5R・かんたん版R・形 TR1 → 控え</b><div>中身の1つにした、夜に持つ不動産投信の選ぶ力が弱っていました。昔は1晩<span data-draw="num" data-source="formfacts" data-field="不動産投信_昔" data-where="key=まとめ" data-fmt="n">—</span>%、最近の2年は<span data-draw="num" data-source="formfacts" data-field="不動産投信_いま" data-where="key=まとめ" data-fmt="n">—</span>%です。</div></li>
+        </ul>
       </details>
     </section>
 
-    <section class="rk-card" id="rk-weak">
-      <h2>国内だけの形の弱い所は3つ</h2>
+    <section class="rk-card" id="rk-order">
+      <h2>いちばん大きく変わるのは、証券口座を開く1歩目</h2>
+      <p>いまの Vantage だけの状態から、口座を1つずつ足した時の見込みです。1歩目で1年の見込みは<span data-draw="num" data-source="stages" data-field="年" data-where="key=段0" data-fmt="1">—</span>万円から<span data-draw="num" data-source="stages" data-field="年" data-where="key=段1" data-fmt="1">—</span>万円へ上がり、負ける見込みは<span data-draw="num" data-source="stages" data-field="マイナス" data-where="key=段0" data-fmt="0">—</span>%から<span data-draw="num" data-source="stages" data-field="マイナス" data-where="key=段1" data-fmt="0">—</span>%へ下がります。</p>
+      <div class="rk-wrap">
+        <table class="rk-fit" data-source="stages" data-row-key="key">
+          <thead><tr>
+            <th class="rk-l" data-field="段">段</th>
+            <th class="rk-one" data-field="年">1年の<wbr>見込み<span class="rk-sub">悪い年</span></th>
+            <th class="rk-one" data-field="手取り">税の後</th>
+            <th class="rk-one" data-field="マイナス">負ける<wbr>見込み<span class="rk-sub">追い風なし</span></th>
+          </tr></thead>
+          <tbody data-draw="rk-order"></tbody>
+        </table>
+      </div>
+      <p class="rk-cap">97.5万円を分け直して数えた値です。税の後は、所得税が20%の人の手取り。右端の小さい字は、追い風が消えた年に負ける見込みです。1歩目で止めるとここが<span data-draw="num" data-source="stages" data-field="追い風なし_マイナス" data-where="key=段1" data-fmt="0">—</span>%残るので、国内FX も続けて足してください。Vantage が気に入っているなら、2歩目で止めてもかまいません。</p>
+    </section>
+
+    <section class="rk-card" id="rk-proof">
+      <h2>2011年からの<span data-draw="num" data-source="formfacts" data-field="年の数" data-where="key=まとめ" data-fmt="0">—</span>年で、マイナスの年は<span data-draw="num" data-source="formfacts" data-field="マイナスの年" data-where="key=まとめ" data-fmt="0">—</span>回</h2>
+      <p>銘柄を選ぶ式を2014〜18年だけで作り直し、その式が見ていない2010年9月〜2013年12月に当てました。東日本大震災をはさむ3年4か月でも、割り引く前の安定度は<span data-draw="num" data-source="formfacts" data-field="昔_安定度" data-where="key=まとめ" data-fmt="2">—</span>。いちばん悪い月で<span data-draw="num" data-source="formfacts" data-field="昔_悪い月" data-where="key=まとめ" data-fmt="s1">—</span>万円です。</p>
+      <table class="rk-bars rk-slim" data-source="formyears" data-row-key="key">
+        <thead><tr><th class="rk-l" data-field="年">年</th><th class="rk-l">形 N5 夕方版</th><th data-field="N5">万円</th><th data-field="国内だけ">前の1位</th></tr></thead>
+        <tbody data-draw="rk-fyears"></tbody>
+      </table>
+      <p class="rk-cap">97.5万円を、もうけを足さずに回した時の万円です。割り引く前の数字なので、上の「1年の見込み」より大きく出ます。※は、式を作る時に見ていない年。2014年からは、毎年その年より前のデータだけで式を作り直しました。昼の株は、12時30分の値段が手元にある2025年からだけその値段で、前の年は寄り付きで買ったとして数えています。</p>
       <ul class="rk-list">
-        <li><b>国内FX の値の開きは、仮の数字</b><div>往復でドル円0.6pips、ユーロドル0.7pips と置きました。ドル円が1.27pips まで広くても、割り引いた安定度は<span data-draw="num" data-source="combo" data-field="ドル円が広い時" data-where="key=国内だけ" data-fmt="2">—</span>残ります。始める前に、9:54のドル円と20:00のユーロドルの売値・買値を見てください。</div></li>
-        <li><b>ユーロドルの売りが弱っている</b><div>2026年は11月までで<span data-draw="num" data-source="combo" data-field="ユーロドル_今年" data-where="key=国内だけ" data-fmt="s1">—</span>万円でした。まったく効かなくなると、1年の見込みは<span data-draw="num" data-source="combo" data-field="止まった時_年" data-where="key=国内だけ" data-fmt="1">—</span>万円、負ける見込みは<span data-draw="num" data-source="combo" data-field="止まった時_マイナス" data-where="key=国内だけ" data-fmt="0">—</span>%になります。</div></li>
-        <li><b>2008年のような暴落は、17年の中に入っていない</b><div>S&amp;P500 が半分になり、金も下がった年です。同じ下げが来ると、その1年は約<span data-draw="num" data-source="combo" data-field="暴落の年" data-where="key=国内だけ" data-fmt="a0">—</span>万円のマイナスになる計算でした。</div></li>
+        <li><b>大震災の週</b><div>地震の後の2営業日で<span data-draw="num" data-source="formfacts" data-field="震災_底" data-where="key=まとめ" data-fmt="s1">—</span>万円まで減り、週の終わりには<span data-draw="num" data-source="formfacts" data-field="震災_週" data-where="key=まとめ" data-fmt="s1">—</span>万円まで戻りました。3月の合計は<span data-draw="num" data-source="formfacts" data-field="震災_月" data-where="key=まとめ" data-fmt="s1">—</span>万円です。</div></li>
+        <li><b>米国と欧州の<span data-draw="num" data-source="formfacts" data-field="海外_銘柄" data-where="key=まとめ" data-fmt="yen">—</span>銘柄</b><div>日本株だけで作った式を、直さずに当てました。式が上に選んだ株は、2019年からの夜の上がりが平均より1晩で米国の小さい株<span data-draw="num" data-source="formfacts" data-field="米国小型" data-where="key=まとめ" data-fmt="n">—</span>%、欧州<span data-draw="num" data-source="formfacts" data-field="欧州" data-where="key=まとめ" data-fmt="n">—</span>%大きく、日本だけのたまたまではなさそうです。</div></li>
+        <li><b>割り引いて読む所</b><div>途中で上場をやめた会社は、データに入っていません。昔の年ほど少し良く出るので、1年の見込みは上げませんでした。</div></li>
       </ul>
     </section>
 
-    <section class="rk-card rk-pick" id="rk-pick">
-      <p class="rk-top" style="margin:0"><span class="rk-badge rk-ok">★ 優秀</span><b>オススメ（1つの手法だけで選ぶ時）</b></p>
+    <section class="rk-card" id="rk-doubt">
+      <h2>弱い所は5つ</h2>
+      <ul class="rk-list">
+        <li><b>証券会社の条件を、まだ画面で見ていない</b><div>1株から買える注文（単元未満株）が手数料ゼロで、引け・寄り付き・12時30分の値段ちょうどで約定することが前提です。往復の差が0.10%を超えるなら使えません。<button type="button" class="rk-go" data-tab="tab-use" data-goto="rk-months">1か月目に見る数字</button></div></li>
+        <li><b>選ぶ力は、少しずつ弱まっている</b><div>夜の株は1年に<span data-draw="num" data-source="formfacts" data-field="弱まり_夜" data-where="key=まとめ" data-fmt="1">—</span>%、昼の株は<span data-draw="num" data-source="formfacts" data-field="弱まり_昼" data-where="key=まとめ" data-fmt="1">—</span>%のペースです。このまま続いても<span data-draw="num" data-source="formfacts" data-field="いつまで" data-where="key=まとめ" data-fmt="n">—</span>年までは「使える」に残る計算ですが、米国の大きい株では、同じ癖が2024〜26年にほとんど消えました。</div></li>
+        <li><b>夜と昼が同時に止まると、ほとんど増えない</b><div>1年の見込みは<span data-draw="num" data-source="formfacts" data-field="両方止まった_年" data-where="key=まとめ" data-fmt="1">—</span>万円、マイナスで終わる見込みは<span data-draw="num" data-source="formfacts" data-field="両方止まった_マイナス" data-where="key=まとめ" data-fmt="0">—</span>%になります。月に1回、やめる線と健康診断を見るのはこのためです。<button type="button" class="rk-go" data-tab="tab-use" data-goto="rk-stopnew">やめる線を見る</button></div></li>
+        <li><b>翌朝に売れない株が出る</b><div>悪い知らせが出てストップ安になると、寄り付きで売れません。次に値段が付いた日に売る決まりにして、1銘柄は約5万円までに抑えています。</div></li>
+        <li><b>本番の日数がまだ短い</b><div>先に銘柄を書き残してから答え合わせをしたのは、元になった形で夜3回・昼2回だけです。形 N5 夕方版そのものは、12月29日の朝が最初の答え合わせになります。</div></li>
+      </ul>
+    </section>
+
+    <section class="rk-card" id="rk-pick">
+      <p class="rk-top" style="margin:0"><span class="rk-badge rk-ok">★ 優秀</span><b>1つの手法だけで選ぶ時のオススメ</b></p>
       <h2 style="margin-top:6px">値幅ブレイク・1日2回（BTC と ETH）</h2>
       <p>前の24時間の値幅を上に抜けたら、その勢いに乗る手法です。朝9時と夜21時に注文を置き、24時間後に決済します。検証での呼び名は RB2-BE-1。</p>
       <p>★（優秀）の<b data-draw="num" data-source="counts" data-field="★" data-where="コスト=見た値" data-fmt="0">—</b>個を、運の分を除いて数え直した「見込み」と要る資金で比べ、いちばん釣り合いのよかった形を選びました。</p>
@@ -254,85 +292,146 @@
       <p><button type="button" class="rk-go" data-tab="tab-use" data-goto="rk-how">やり方と、今年の設定を見る</button></p>
     </section>
 
-    <section class="rk-card" id="rk-unseen">
-      <h2>オススメの形は、見ていない年でも勝てていた。ただし勝ち幅は縮んでいる</h2>
-      <p>今の設定を、見つける時に使っていない2015年8月〜2017年7月に当てました。<span data-draw="num" data-source="oldcheck" data-field="回数" data-where="key=見ていない2年" data-fmt="0">—</span>回で勝率<span data-draw="num" data-source="oldcheck" data-field="勝率" data-where="key=見ていない2年" data-fmt="0">—</span>%、安定度<span data-draw="num" data-source="oldcheck" data-field="安定度" data-where="key=見ていない2年" data-fmt="2">—</span>。先に決めた5本の合格の線を全部通り、BTC が73%下げた2018年も<span data-draw="num" data-source="oldcheck" data-field="損益" data-where="key=2018" data-fmt="s1">—</span>%で終わっています。</p>
-      <p><b>気をつけたいのは、2020年までより小さくなった勝ち幅です。</b>2021年からだけで数えると、1年<span data-draw="num" data-source="oldcheck" data-field="一年" data-where="key=2021年から" data-fmt="s1">—</span>%・安定度<span data-draw="num" data-source="oldcheck" data-field="安定度" data-where="key=2021年から" data-fmt="2">—</span>。2022年のように負けて終わる年もあります。しかもこれは BTC と ETH だけの成績なので、これからの見込みは次のカードのとおり、もう少し下げて考えます。</p>
-      <div class="rk-wrap">
-        <table class="rk-bars" data-source="oldcheck" data-row-key="key">
-          <thead><tr><th class="rk-l" data-field="年">年</th><th class="rk-l">損益（資金に対する%）</th><th data-field="損益"></th></tr></thead>
-          <tbody data-draw="rk-old-a"></tbody>
-        </table>
-      </div>
-      <p class="rk-cap">1R＝資金の1%で、毎年1月に設定を選び直した時の値。始まりの時刻と選び直しの月を変えた144通りの真ん中です。</p>
+    <section class="rk-card" id="rk-base">
+      <details class="rk-fold">
+        <summary>オススメの形の根拠と、守ること<span class="rk-sub">見ていない年の成績、始まりの時刻の運、ほかの候補を選ばなかった理由</span></summary>
+      <section class="rk-in" id="rk-unseen">
+        <h3>オススメの形は、見ていない年でも勝てていた。ただし勝ち幅は縮んでいる</h3>
+        <p>今の設定を、見つける時に使っていない2015年8月〜2017年7月に当てました。<span data-draw="num" data-source="oldcheck" data-field="回数" data-where="key=見ていない2年" data-fmt="0">—</span>回で勝率<span data-draw="num" data-source="oldcheck" data-field="勝率" data-where="key=見ていない2年" data-fmt="0">—</span>%、安定度<span data-draw="num" data-source="oldcheck" data-field="安定度" data-where="key=見ていない2年" data-fmt="2">—</span>。先に決めた5本の合格の線を全部通り、BTC が73%下げた2018年も<span data-draw="num" data-source="oldcheck" data-field="損益" data-where="key=2018" data-fmt="s1">—</span>%で終わっています。</p>
+        <p><b>気をつけたいのは、2020年までより小さくなった勝ち幅です。</b>2021年からだけで数えると、1年<span data-draw="num" data-source="oldcheck" data-field="一年" data-where="key=2021年から" data-fmt="s1">—</span>%・安定度<span data-draw="num" data-source="oldcheck" data-field="安定度" data-where="key=2021年から" data-fmt="2">—</span>。2022年のように負けて終わる年もあります。しかもこれは BTC と ETH だけの成績なので、これからの見込みは次のカードのとおり、もう少し下げて考えます。</p>
+        <div class="rk-wrap">
+          <table class="rk-bars" data-source="oldcheck" data-row-key="key">
+            <thead><tr><th class="rk-l" data-field="年">年</th><th class="rk-l">損益（資金に対する%）</th><th data-field="損益"></th></tr></thead>
+            <tbody data-draw="rk-old-a"></tbody>
+          </table>
+        </div>
+        <p class="rk-cap">1R＝資金の1%で、毎年1月に設定を選び直した時の値。始まりの時刻と選び直しの月を変えた144通りの真ん中です。</p>
+      </section>
+      <section class="rk-in" id="rk-expect">
+        <h3>効き目は本物。見込みは<span data-draw="num" data-source="expect" data-field="低" data-where="key=まとめ" data-fmt="1">—</span>〜<span data-draw="num" data-source="expect" data-field="高" data-where="key=まとめ" data-fmt="1">—</span>で見る</h3>
+        <p>見つける時に使っていない10銘柄（XRP・BNB など）に、まったく同じ注文を当てました。<span data-draw="num" data-source="expect" data-field="回数" data-where="key=まとめ" data-fmt="yen">—</span>回で、費用を引く前の1回の平均は<span data-draw="num" data-source="expect" data-field="一回" data-where="key=まとめ" data-fmt="s2">—</span>R。2024年からに限っても<span data-draw="num" data-source="expect" data-field="最近の一回" data-where="key=まとめ" data-fmt="s2">—</span>Rあり、BTC と ETH でたまたま見つけた形ではなさそうです。</p>
+        <p>いっぽう、10銘柄から2つずつ組にした成績は、BTC と ETH の組より低く出ました。見つけた2銘柄だけに運の良かった分があると考えて、間の値まで見込みを下げています。</p>
+        <div class="rk-wrap">
+          <table class="rk-fit" data-source="expect" data-row-key="key">
+            <thead><tr>
+              <th class="rk-l" data-field="期間">期間</th>
+              <th data-field="BTCとETH">BTC と ETH</th>
+              <th data-field="十銘柄">10銘柄の組</th>
+              <th data-field="間">見込み（間）</th>
+            </tr></thead>
+            <tbody data-draw="rk-expect"></tbody>
+          </table>
+        </div>
+        <p class="rk-cap">どれも安定度です。10銘柄の組は、費用を BTC・ETH とそろえた45組の真ん中。</p>
+        <ul class="rk-list">
+          <li><b>勝っているのは、市場全体が動いた日</b><div>10銘柄の成績を分けると、BTC か ETH も一緒に抜けた回は1回<span data-draw="num" data-source="expect" data-field="一緒" data-where="key=まとめ" data-fmt="s2">—</span>R、その銘柄だけが抜けた回は<span data-draw="num" data-source="expect" data-field="だけ" data-where="key=まとめ" data-fmt="s2">—</span>Rでした。1銘柄だけの急騰を追っても勝てません。</div></li>
+        </ul>
+      </section>
+      <section class="rk-in" id="rk-lines-card" data-source="lines">
+        <h3>始まりの時刻を変えると、これだけ散らばる</h3>
+        <p class="rk-cap">同じ手法を、始まりの時刻だけ変えて12組で回した時の損益です。太い線が今の形。良く見えた分には運が混じるので、太い線より点線（12組の真ん中）の方を目安にしてください。</p>
+        <div class="rk-chart" data-draw="rk-lines" style="min-height:300px">—</div>
+        <p class="rk-cap">2019年1月〜2026年11月、資金に対する%。1R＝1%、もうけを足さずに数えた値です。</p>
+      </section>
+      <section class="rk-in" id="rk-rules">
+        <h3>守ること</h3>
+        <ul class="rk-list">
+          <li><b>1R は資金の1%まで</b><div>2%に上げると、始まりの時刻12組のうち<span data-draw="num" data-source="plan" data-field="ばつ" data-where="key=2%25" data-fmt="0">—</span>組で、続けるのがむずかしい落ち込みになりました。</div></li>
+          <li><b>1回で資金の<span data-draw="num" data-source="plan" data-field="いちばん悪い回" data-where="key=1%25" data-fmt="a1">—</span>%減ることもある</b><div>損切りの注文を置かない手法です。過去にいちばん悪かった回は BTC と ETH の両方で負け、97.5万円なら約<span data-draw="num" data-source="plan" data-field="円_悪い回" data-where="key=1%25" data-fmt="a1">—</span>万円の損にあたります。</div></li>
+          <li><b>遅れてもよいが、休まない</b><div>30分までの遅れなら成績はほとんど変わりません。回を飛ばす方が響きます。</div></li>
+          <li><b>やめる線を先に決めておく</b><div>見るのは月末に1回だけ。資金がいちばん高かった月末から<span data-draw="num" data-source="stopline" data-field="線" data-where="key=だけ" data-fmt="1">—</span>%下がったら止めます。<button type="button" class="rk-go" data-tab="tab-use" data-goto="rk-stop">止め方と、始め直し方を見る</button></div></li>
+          <li><b>成績を見て乗り換えない</b><div>後から良かった時刻や設定へ移ると、また運を拾うことになります。</div></li>
+        </ul>
+      </section>
+      <section class="rk-in" id="rk-why">
+        <h3>1つの手法で、ほかの候補を選ばなかった理由</h3>
+        <ul class="rk-list">
+          <li><b>順位表の1位と2位（△）</b><div>値幅ブレイクとロング比率の逆張りを同時に回す形です。ロング比率の記録は2021年12月からしかなく、★の確かめができません。見つける時に使っていない10銘柄で試した答えも「はっきりしない」でした。</div></li>
+          <li><b>★の上から6個（<span data-draw="num" data-source="top_stars" data-field="順位_上" data-where="key=★の上から6個" data-fmt="0">—</span>〜<span data-draw="num" data-source="top_stars" data-field="順位_下" data-where="key=★の上から6個" data-fmt="0">—</span>位）</b><div>朝9時に始めた時だけ良く見えていました。始まりの時刻を変えると、安定度は<span data-draw="num" data-source="top_stars" data-field="今_低" data-where="key=★の上から6個" data-fmt="2">—</span>〜<span data-draw="num" data-source="top_stars" data-field="今_高" data-where="key=★の上から6個" data-fmt="2">—</span>から<span data-draw="num" data-source="top_stars" data-field="見込み_低" data-where="key=★の上から6個" data-fmt="2">—</span>〜<span data-draw="num" data-source="top_stars" data-field="見込み_高" data-where="key=★の上から6個" data-fmt="2">—</span>へ下がります。</div></li>
+          <li><b>時刻を変えても★だった2個（RB2-BE-5・RB2-BE-10）</b><div>いちばん丈夫な形で、安定度の見込みは<span data-draw="num" data-source="ranking" data-field="見込み" data-where="key=RB2-BE-5|見た値" data-fmt="2">—</span>と<span data-draw="num" data-source="ranking" data-field="見込み" data-where="key=RB2-BE-10|見た値" data-fmt="2">—</span>。オススメの形との差は小さいのに、要る資金が5倍と10倍になります。</div></li>
+          <li><b>ETH だけで回す形（RB2-ETH-3・5・10）</b><div>始める資金はオススメの形の半分以下で済み、安定度の見込みもほぼ同じです。ただ1年の見込みは<span data-draw="num" data-source="ranking" data-field="見込み_年" data-where="key=RB2-ETH-5|見た値" data-fmt="s1">—</span>%と、オススメの形（<span data-draw="num" data-source="ranking" data-field="見込み_年" data-where="key=RB2-BE-1|見た値" data-fmt="s1">—</span>%）の半分に届きません（どちらも1R＝0.5%）。値段の小さな違いで★が外れやすいのも弱い所です。</div></li>
+          <li><b>ドル円の仲値の後に売る（△）</b><div>見つける時に見ていない<span data-draw="num" data-source="fixsell" data-field="回数" data-where="key=まとめ" data-fmt="0">—</span>回で、費用を引いても1回+<span data-draw="num" data-source="fixsell" data-field="後" data-where="key=まとめ" data-fmt="1">—</span>pips。もっと古い2010〜2016年の<span data-draw="num" data-source="fixyen" data-field="回数" data-where="key=まとめ" data-fmt="0">—</span>回でも、向きは同じでした。あとは口座の値の開きしだいで、往復1.5pips 以下と分かれば★（仮）に上がります。新しい上位5つでも、「国内だけの形」と「4つ一緒」でも、中身の1つに使っています。<button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-fixsell">くわしく見る</button></div></li>
+          <li><b>BTC が荒れた日の急落買い（★（仮））</b><div>スキャルピングの検証で★の線を越えた、いちばん新しい候補です。2026年12月が数えた中でいちばん悪い月になり、荒れた時の Vantage のスプレッドも確かめていないので、まだ使いません。<button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-fall">くわしく見る</button></div></li>
+        </ul>
+      </section>
+      </details>
     </section>
 
-    <section class="rk-card" id="rk-expect">
-      <h2>効き目は本物。見込みは<span data-draw="num" data-source="expect" data-field="低" data-where="key=まとめ" data-fmt="1">—</span>〜<span data-draw="num" data-source="expect" data-field="高" data-where="key=まとめ" data-fmt="1">—</span>で見る</h2>
-      <p>見つける時に使っていない10銘柄（XRP・BNB など）に、まったく同じ注文を当てました。<span data-draw="num" data-source="expect" data-field="回数" data-where="key=まとめ" data-fmt="yen">—</span>回で、費用を引く前の1回の平均は<span data-draw="num" data-source="expect" data-field="一回" data-where="key=まとめ" data-fmt="s2">—</span>R。2024年からに限っても<span data-draw="num" data-source="expect" data-field="最近の一回" data-where="key=まとめ" data-fmt="s2">—</span>Rあり、BTC と ETH でたまたま見つけた形ではなさそうです。</p>
-      <p>いっぽう、10銘柄から2つずつ組にした成績は、BTC と ETH の組より低く出ました。見つけた2銘柄だけに運の良かった分があると考えて、間の値まで見込みを下げています。</p>
-      <div class="rk-wrap">
-        <table class="rk-fit" data-source="expect" data-row-key="key">
-          <thead><tr>
-            <th class="rk-l" data-field="期間">期間</th>
-            <th data-field="BTCとETH">BTC と ETH</th>
-            <th data-field="十銘柄">10銘柄の組</th>
-            <th data-field="間">見込み（間）</th>
-          </tr></thead>
-          <tbody data-draw="rk-expect"></tbody>
-        </table>
-      </div>
-      <p class="rk-cap">どれも安定度です。10銘柄の組は、費用を BTC・ETH とそろえた45組の真ん中。</p>
-      <ul class="rk-list">
-        <li><b>勝っているのは、市場全体が動いた日</b><div>10銘柄の成績を分けると、BTC か ETH も一緒に抜けた回は1回<span data-draw="num" data-source="expect" data-field="一緒" data-where="key=まとめ" data-fmt="s2">—</span>R、その銘柄だけが抜けた回は<span data-draw="num" data-source="expect" data-field="だけ" data-where="key=まとめ" data-fmt="s2">—</span>Rでした。1銘柄だけの急騰を追っても勝てません。</div></li>
-      </ul>
+    <section class="rk-card" id="rk-prev">
+      <details class="rk-fold">
+        <summary>前の1位：国内だけの形と、4つ一緒<span class="rk-sub">株の注文をしない形。S&amp;P500 を持つだけとの比べもここ</span></summary>
+      <section class="rk-in" id="rk-combo">
+        <p class="rk-top" style="margin:0"><span class="rk-badge rk-ok">★（仮）</span><b>前の1位</b></p>
+        <h3 style="margin-top:6px">国内だけの形</h3>
+        <p>国内FX の2つの手法と、S&amp;P500・金・BTC と ETH の現物を一緒に持ちます。Vantage も、暗号資産のレバレッジも使いません。</p>
+        <dl class="rk-figs">
+          <div><dt>1年の見込み</dt><dd><span class="rk-num"><span data-draw="num" data-source="combo" data-field="年" data-where="key=国内だけ" data-fmt="1">—</span>万円</span><small>97.5万円で回した時の真ん中（税の前）</small></dd></div>
+          <div><dt>20回に1回の悪い年</dt><dd><span class="rk-num"><span data-draw="num" data-source="combo" data-field="悪い年" data-where="key=国内だけ" data-fmt="s1">—</span>万円</span><small>マイナスで終わる見込みは<span data-draw="num" data-source="combo" data-field="マイナス" data-where="key=国内だけ" data-fmt="0">—</span>%</small></dd></div>
+          <div><dt>安定度</dt><dd><span class="rk-num"><span data-draw="num" data-source="combo" data-field="安定度" data-where="key=国内だけ" data-fmt="2">—</span></span><small>手法1つずつの1位は<span data-draw="num" data-source="ranking" data-field="安定度" data-where="key=MIX-ETH-RB2LSH|見た値" data-fmt="2">—</span></small></dd></div>
+          <div><dt>割り引いた安定度</dt><dd><span class="rk-num"><span data-draw="num" data-source="combo" data-field="割り引き" data-where="key=国内だけ" data-fmt="2">—</span></span><small>良く見えすぎる分を引いた値</small></dd></div>
+        </dl>
+        <p><b>2010年からの<span data-draw="num" data-source="combo" data-field="年の数" data-where="key=国内だけ" data-fmt="0">—</span>年で、マイナスの年は<span data-draw="num" data-source="combo" data-field="マイナスの年" data-where="key=国内だけ" data-fmt="0">—</span>回でした。</b>中身の動きがばらばらなので、どれかが負けた年も、ほかが埋めています。別に書いたプログラムで<span data-draw="num" data-source="combo" data-field="取引" data-where="key=国内だけ" data-fmt="yen">—</span>回のFX取引を数え直しても、結果は同じです。</p>
+        <p class="rk-cap">（仮）が付いているのは、国内FX の実際の値の開きをまだ見ていないためです。</p>
+        <p><button type="button" class="rk-go" data-tab="tab-use" data-goto="rk-run-home">回し方を見る</button></p>
+      </section>
+      <section class="rk-in" id="rk-versus">
+        <h3>S&amp;P500 を持つだけと比べると、もうけは同じくらいで、ぶれが小さい</h3>
+        <div class="rk-wrap">
+          <table class="rk-fit" data-source="combo" data-row-key="key">
+            <thead><tr>
+              <th class="rk-l" data-field="形">形</th>
+              <th class="rk-one" data-field="安定度">安定度<span class="rk-sub">割り引き後</span></th>
+              <th class="rk-one" data-field="年">1年の<wbr>見込み<span class="rk-sub">悪い年</span></th>
+              <th class="rk-one" data-field="マイナス">負ける<wbr>見込み</th>
+            </tr></thead>
+            <tbody data-draw="rk-versus"></tbody>
+          </table>
+        </div>
+        <p class="rk-cap">安定度は、順位表と同じ2023年6月〜2026年11月。下の小さい字は、良く見えすぎる分を引き、12月の成績も入れた値です。1年の見込みは97.5万円で回した時の真ん中（税の前）で、小さい字が20回に1回の悪い年。負ける見込みは、1年回してマイナスで終わる割合を指します。</p>
+        <ul class="rk-list">
+          <li><b>4つ一緒とは</b><div>オススメの形、ドル円の仲値の後の売り、S&amp;P500 の押し目買い、ユーロドルの2時間の売りを、Vantage と国内FX で同時に回す形です。使わずに残る40万円を S&amp;P500・金・BTC と ETH の現物に置くと、1年の見込みは<span data-draw="num" data-source="combo" data-field="余り_年" data-where="key=4つ一緒" data-fmt="1">—</span>万円、負ける見込みは<span data-draw="num" data-source="combo" data-field="余り_マイナス" data-where="key=4つ一緒" data-fmt="0">—</span>%になります。<button type="button" class="rk-go" data-tab="tab-use" data-goto="rk-run-four">回し方を見る</button></div></li>
+          <li><b>S&amp;P500 を持つだけでも、手法1つずつの1位より上</b><div>安定度は<span data-draw="num" data-source="combo" data-field="安定度" data-where="key=SP500" data-fmt="2">—</span>で、ランキングの順位表の1位（<span data-draw="num" data-source="ranking" data-field="安定度" data-where="key=MIX-ETH-RB2LSH|見た値" data-fmt="2">—</span>）を上回ります。ただし、株がよく上がった時期の数字です。1996年からの全部で見ると<span data-draw="num" data-source="combo" data-field="全部の期間" data-where="key=SP500" data-fmt="2">—</span>、いちばん深い下げは<span data-draw="num" data-source="combo" data-field="一番深い落ち込み" data-where="key=SP500" data-fmt="0">—</span>%ありました。</div></li>
+        </ul>
+        <details>
+          <summary>年ごとの損益を見る</summary>
+          <table class="rk-bars" data-source="comboyears" data-row-key="key">
+            <thead><tr><th class="rk-l" data-field="年">年</th><th class="rk-l">国内だけの形</th><th data-field="国内だけ">万円</th><th data-field="SP500">S&amp;P500 だけ</th></tr></thead>
+            <tbody data-draw="rk-cyears"></tbody>
+          </table>
+          <p class="rk-cap">97.5万円を、もうけを足さずに回した時の万円です。どちらも割り引く前の数字なので、上の「1年の見込み」より大きく出ます。S&amp;P500 は配当込みで、円で見た値。</p>
+        </details>
+      </section>
+      <section class="rk-in" id="rk-weak">
+        <h3>国内だけの形の弱い所は3つ</h3>
+        <ul class="rk-list">
+          <li><b>国内FX の値の開きは、仮の数字</b><div>往復でドル円0.6pips、ユーロドル0.7pips と置きました。ドル円が1.27pips まで広くても、割り引いた安定度は<span data-draw="num" data-source="combo" data-field="ドル円が広い時" data-where="key=国内だけ" data-fmt="2">—</span>残ります。始める前に、9:54のドル円と20:00のユーロドルの売値・買値を見てください。</div></li>
+          <li><b>ユーロドルの売りが弱っている</b><div>2026年は11月までで<span data-draw="num" data-source="combo" data-field="ユーロドル_今年" data-where="key=国内だけ" data-fmt="s1">—</span>万円でした。まったく効かなくなると、1年の見込みは<span data-draw="num" data-source="combo" data-field="止まった時_年" data-where="key=国内だけ" data-fmt="1">—</span>万円、負ける見込みは<span data-draw="num" data-source="combo" data-field="止まった時_マイナス" data-where="key=国内だけ" data-fmt="0">—</span>%になります。</div></li>
+          <li><b>2008年のような暴落は、17年の中に入っていない</b><div>S&amp;P500 が半分になり、金も下がった年です。同じ下げが来ると、その1年は約<span data-draw="num" data-source="combo" data-field="暴落の年" data-where="key=国内だけ" data-fmt="a0">—</span>万円のマイナスになる計算でした。</div></li>
+        </ul>
+      </section>
+      </details>
     </section>
 
-    <section class="rk-card" id="rk-lines-card" data-source="lines">
-      <h2>始まりの時刻を変えると、これだけ散らばる</h2>
-      <p class="rk-cap">同じ手法を、始まりの時刻だけ変えて12組で回した時の損益です。太い線が今の形。良く見えた分には運が混じるので、太い線より点線（12組の真ん中）の方を目安にしてください。</p>
-      <div class="rk-chart" data-draw="rk-lines" style="min-height:300px">—</div>
-      <p class="rk-cap">2019年1月〜2026年11月、資金に対する%。1R＝1%、もうけを足さずに数えた値です。</p>
-    </section>
 
-    <section class="rk-card" id="rk-rules">
-      <h2>守ること</h2>
-      <ul class="rk-list">
-        <li><b>1R は資金の1%まで</b><div>2%に上げると、始まりの時刻12組のうち<span data-draw="num" data-source="plan" data-field="ばつ" data-where="key=2%25" data-fmt="0">—</span>組で、続けるのがむずかしい落ち込みになりました。</div></li>
-        <li><b>1回で資金の<span data-draw="num" data-source="plan" data-field="いちばん悪い回" data-where="key=1%25" data-fmt="a1">—</span>%減ることもある</b><div>損切りの注文を置かない手法です。過去にいちばん悪かった回は BTC と ETH の両方で負け、97.5万円なら約<span data-draw="num" data-source="plan" data-field="円_悪い回" data-where="key=1%25" data-fmt="a1">—</span>万円の損にあたります。</div></li>
-        <li><b>遅れてもよいが、休まない</b><div>30分までの遅れなら成績はほとんど変わりません。回を飛ばす方が響きます。</div></li>
-        <li><b>やめる線を先に決めておく</b><div>見るのは月末に1回だけ。資金がいちばん高かった月末から<span data-draw="num" data-source="stopline" data-field="線" data-where="key=だけ" data-fmt="1">—</span>%下がったら止めます。<button type="button" class="rk-go" data-tab="tab-use" data-goto="rk-stop">止め方と、始め直し方を見る</button></div></li>
-        <li><b>成績を見て乗り換えない</b><div>後から良かった時刻や設定へ移ると、また運を拾うことになります。</div></li>
-      </ul>
-    </section>
-
-    <section class="rk-card" id="rk-why">
-      <h2>1つの手法で、ほかの候補を選ばなかった理由</h2>
-      <ul class="rk-list">
-        <li><b>ランキング1位と2位（△）</b><div>値幅ブレイクとロング比率の逆張りを同時に回す形です。ロング比率の記録は2021年12月からしかなく、★の確かめができません。見つける時に使っていない10銘柄で試した答えも「はっきりしない」でした。</div></li>
-        <li><b>★の上から6個（<span data-draw="num" data-source="top_stars" data-field="順位_上" data-where="key=★の上から6個" data-fmt="0">—</span>〜<span data-draw="num" data-source="top_stars" data-field="順位_下" data-where="key=★の上から6個" data-fmt="0">—</span>位）</b><div>朝9時に始めた時だけ良く見えていました。始まりの時刻を変えると、安定度は<span data-draw="num" data-source="top_stars" data-field="今_低" data-where="key=★の上から6個" data-fmt="2">—</span>〜<span data-draw="num" data-source="top_stars" data-field="今_高" data-where="key=★の上から6個" data-fmt="2">—</span>から<span data-draw="num" data-source="top_stars" data-field="見込み_低" data-where="key=★の上から6個" data-fmt="2">—</span>〜<span data-draw="num" data-source="top_stars" data-field="見込み_高" data-where="key=★の上から6個" data-fmt="2">—</span>へ下がります。</div></li>
-        <li><b>時刻を変えても★だった2個（RB2-BE-5・RB2-BE-10）</b><div>いちばん丈夫な形で、安定度の見込みは<span data-draw="num" data-source="ranking" data-field="見込み" data-where="key=RB2-BE-5|見た値" data-fmt="2">—</span>と<span data-draw="num" data-source="ranking" data-field="見込み" data-where="key=RB2-BE-10|見た値" data-fmt="2">—</span>。オススメの形との差は小さいのに、要る資金が5倍と10倍になります。</div></li>
-        <li><b>ETH だけで回す形（RB2-ETH-3・5・10）</b><div>始める資金はオススメの形の半分以下で済み、安定度の見込みもほぼ同じです。ただ1年の見込みは<span data-draw="num" data-source="ranking" data-field="見込み_年" data-where="key=RB2-ETH-5|見た値" data-fmt="s1">—</span>%と、オススメの形（<span data-draw="num" data-source="ranking" data-field="見込み_年" data-where="key=RB2-BE-1|見た値" data-fmt="s1">—</span>%）の半分に届きません（どちらも1R＝0.5%）。値段の小さな違いで★が外れやすいのも弱い所です。</div></li>
-        <li><b>ドル円の仲値の後に売る（△）</b><div>見つける時に見ていない<span data-draw="num" data-source="fixsell" data-field="回数" data-where="key=まとめ" data-fmt="0">—</span>回で、費用を引いても1回+<span data-draw="num" data-source="fixsell" data-field="後" data-where="key=まとめ" data-fmt="1">—</span>pips。もっと古い2010〜2016年の<span data-draw="num" data-source="fixyen" data-field="回数" data-where="key=まとめ" data-fmt="0">—</span>回でも、向きは同じでした。あとは口座の値の開きしだいで、往復1.5pips 以下と分かれば★（仮）に上がります。上の「国内だけの形」と「4つ一緒」では、中身の1つに使いました。<button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-fixsell">くわしく見る</button></div></li>
-        <li><b>BTC が荒れた日の急落買い（★（仮））</b><div>スキャルピングの検証で★の線を越えた、いちばん新しい候補です。2026年12月が数えた中でいちばん悪い月になり、荒れた時の Vantage のスプレッドも確かめていないので、まだ使いません。<button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-fall">くわしく見る</button></div></li>
-      </ul>
-    </section>
 
     <div class="rk-next"><button type="button" class="rk-btn" data-tab="tab-rank">ランキングを見る</button><button type="button" class="rk-btn" data-tab="tab-use">使い方を見る</button></div>
   </section>
 
   <section class="rk-page" id="tab-rank" role="tabpanel" aria-labelledby="rk-t-rank" hidden>
-    <p class="rk-lead">2023年6月〜2026年11月の成績を、同じ決まりで比べた順位です。<b data-draw="num" data-source="counts" data-field="全部" data-where="コスト=見た値" data-fmt="0">—</b>個のうち★は<b data-draw="num" data-source="counts" data-field="★" data-where="コスト=見た値" data-fmt="0">—</b>個、△は<b data-draw="num" data-source="counts" data-field="△" data-where="コスト=見た値" data-fmt="0">—</b>個。行を押すと、くわしい数字と損益の線が開きます。</p>
+    <p class="rk-lead">はじめが、いくつかの手法を一緒に回す「組み合わせ」の順位。その下に、手法1つずつの順位が続きます。</p>
 
     <section class="rk-card" id="rk-above">
-      <h2>順位とは別に、1位より上にある3つ</h2>
-      <div class="rk-wrap">
-        <table class="rk-bars" data-source="above" data-row-key="key">
-          <thead><tr><th class="rk-l" data-field="名前">名前</th><th class="rk-l">安定度（2023年6月〜2026年11月）</th><th data-field="安定度"></th></tr></thead>
-          <tbody data-draw="rk-above"></tbody>
-        </table>
-      </div>
-      <p class="rk-cap">点線が今の1位です。上の3つは口座も費用の数え方も違うので、下の順位表には入れていません。良く見えすぎる分を割り引くと、4つ一緒は<span data-draw="num" data-source="combo" data-field="割り引き" data-where="key=4つ一緒" data-fmt="2">—</span>、国内だけの形は<span data-draw="num" data-source="combo" data-field="割り引き" data-where="key=国内だけ" data-fmt="2">—</span>で、順番が入れ替わります。<button type="button" class="rk-go" data-tab="tab-now" data-goto="rk-versus">くわしく見る</button></p>
+      <h2>組み合わせの順位</h2>
+      <table class="rk-bars rk-slim" data-source="forms" data-row-key="key">
+        <thead><tr><th class="rk-l" data-field="形">形</th><th class="rk-l">割り引いた安定度</th><th data-field="割り引き"></th><th class="rk-nb" data-field="安定度">引く前</th></tr></thead>
+        <tbody data-draw="rk-forms"></tbody>
+      </table>
+      <p class="rk-cap">点線は前の1位（国内だけの形）です。良く見えすぎる分を手法ごとに引き（夜の株で25%、ドル円で60%）、悪かった12月の成績も入れた安定度で並べました。割り引く前の値は2023年6月〜2026年11月で、下の順位表の1位（<span data-draw="num" data-source="ranking" data-field="安定度" data-where="key=MIX-ETH-RB2LSH|見た値" data-fmt="2">—</span>）とそのまま比べられます。銘柄の数だけが違う形や、週末版のほかの形は代表だけを載せました。<button type="button" class="rk-go" data-tab="tab-now" data-goto="rk-choose">あなたの1日で選ぶ</button></p>
+    </section>
+
+    <section class="rk-card" id="rk-single">
+      <h2>手法1つずつの順位</h2>
+      <p>2023年6月〜2026年11月の成績を、同じ決まりで比べた順位です。<b data-draw="num" data-source="counts" data-field="全部" data-where="コスト=見た値" data-fmt="0">—</b>個のうち★は<b data-draw="num" data-source="counts" data-field="★" data-where="コスト=見た値" data-fmt="0">—</b>個、△は<b data-draw="num" data-source="counts" data-field="△" data-where="コスト=見た値" data-fmt="0">—</b>個。行を押すと、くわしい数字と損益の線が開きます。</p>
     </section>
 
     <div class="rk-controls" id="rk-controls">
@@ -426,6 +525,18 @@
         </dl>
       </details>
       <details>
+        <summary>組み合わせの順位に出てくることば</summary>
+        <dl class="rk-terms">
+          <dt>★（仮）</dt><dd>数字は★の線を越えていて、口座の費用や約定のしかたをまだ画面で見ていない形です。約定がいつも不利だった時や、中身の1つが止まった時の試験も通しています。</dd>
+          <dt>割り引いた安定度</dt><dd>手法ごとに良く見えすぎる分を引き、悪かった2026年12月も入れて計算した安定度。組み合わせの順位はこの値で決めています。</dd>
+          <dt>追い風が消えた年</dt><dd>相場全体の上がりを引き、ドル円・金・BTC の勢いもゼロと置いた、いちばん疑った1年です。残るのは銘柄を選ぶ力と、ユーロドルの売りだけになります。</dd>
+          <dt>夜の株</dt><dd>売買代金が501〜2000位の日本株から、夜に上がりやすいと式が選んだ銘柄。引けで買い、翌朝の寄り付きで売ります。</dd>
+          <dt>昼の株</dt><dd>別の式で選んだ銘柄を12時30分に買い、その日の引けで売ります。夜の株と動きがそろわないので、守りの役目です。</dd>
+          <dt>配当の多い株</dt><dd>毎月の権利付き最終日に、3か月後に配当が出る株を利回りの高い順に3つ買い、3か月持ってから売ります。</dd>
+          <dt>夕方版・週末版</dt><dd>銘柄の計算を、前の日の夕方に済ませる形と、週末に1回で済ませる形です。</dd>
+        </dl>
+      </details>
+      <details>
         <summary>数字（安定度・PF・1R など）の見方</summary>
         <dl class="rk-terms">
           <dt>安定度</dt><dd>月ごとの損益の平均を、ばらつきで割って√12を掛けた値。成績のぶれが少ないほど高く、1.0以上ならかなり良い形です。3年半の比べなので、0.2〜0.3の差は入れ替わることがあります。</dd>
@@ -451,55 +562,146 @@
   </section>
 
   <section class="rk-page" id="tab-use" role="tabpanel" aria-labelledby="rk-t-use" hidden>
-    <p class="rk-lead">はじめの2枚は、1位を超えた組み合わせの回し方です。その下に、オススメの形（RB2-BE-1）を回す時に知っておくことをまとめました。</p>
+    <p class="rk-lead">はじめの3枚が、新しい上位5つの回し方・始め方・やめ方です。その下に、前の1位と、オススメの形（RB2-BE-1）を回す時に知っておくことをまとめました。</p>
 
-    <section class="rk-card" id="rk-run-home">
-      <h2>国内だけの形の回し方</h2>
-      <p>97.5万円のうち30万円を国内FX の口座へ、残りの67.5万円を現物に置きます。</p>
-      <div class="rk-wrap">
-        <table class="rk-fit" data-source="comborun" data-row-key="key">
-          <thead><tr>
-            <th class="rk-l" data-field="いつ">いつ</th>
-            <th class="rk-l" data-field="何をする">何をする</th>
-            <th data-field="線">やめる線</th>
-          </tr></thead>
-          <tbody data-draw="rk-run-h"></tbody>
-        </table>
-      </div>
-      <p class="rk-cap">やめる線は、その手法の損益がいちばん高かった月末から下がった分です。見るのは月末に1回だけ。現物の3つは持ち続けるので、線を置きません。夏時間は2027年3月28日〜10月30日。ゴトー日の一覧は<button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-fixsell">仲値の後に売るカード</button>にあります。</p>
+    <section class="rk-card" id="rk-run-new">
+      <h2>形 N5 夕方版の回し方</h2>
+      <p>97.5万円のうち30万円を国内FX、60.5万円を証券、7万円を暗号資産の現物に置きます。銘柄と株数は、Claude とのチャットに<b>「あすの注文表を出して」</b>と書けば、時刻の順に並んだ1枚の紙で届きます。頼めるのは15時50分から翌朝7時まで。作るのに1〜2分かかります。</p>
+        <div class="rk-wrap">
+          <table class="rk-fit" data-source="formrun" data-row-key="key">
+            <thead><tr>
+              <th class="rk-l" data-field="いつ">いつ</th>
+              <th class="rk-l" data-field="何をする">何をする</th>
+            </tr></thead>
+            <tbody data-draw="rk-run-n5"></tbody>
+          </table>
+        </div>
+      <p class="rk-cap">表の順に注文を出すだけで、寄り付きを見ている必要はありません。頼めなかった日は、いちばん新しい紙をそのまま使えます（1週間まで）。夏時間は2027年3月28日〜10月30日。ゴトー日の一覧は<button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-fixsell">仲値の後に売るカード</button>にあります。</p>
       <ul class="rk-list">
-        <li><b>毎朝の計算が面倒な時</b><div>BTC と ETH を抜き、S&amp;P500 と金を33.75万円ずつにします。安定度は<span data-draw="num" data-source="combo" data-field="抜き_安定度" data-where="key=国内だけ" data-fmt="2">—</span>、割り引いて<span data-draw="num" data-source="combo" data-field="抜き_割り引き" data-where="key=国内だけ" data-fmt="2">—</span>。暗号資産の口座も要りません。</div></li>
-        <li><b>始める前に見る所</b><div>国内FX の口座で、ドル円の9:54と10:20、ユーロドルの20:00と22:00の売値・買値。差がドル円0.6pips、ユーロドル0.7pips くらいまでなら、数字どおりに考えられます。</div></li>
+        <li><b>為替の時刻に触れない時</b><div>9時54分か夜8時の、どちらか片方なら外しても使えます。1年の見込みは、ドル円を外すと<span data-draw="num" data-source="formfacts" data-field="ドル円なし_年" data-where="key=まとめ" data-fmt="1">—</span>万円、ユーロドルを外すと<span data-draw="num" data-source="formfacts" data-field="ユーロドルなし_年" data-where="key=まとめ" data-fmt="1">—</span>万円です。両方外すと弱くなるので、量も減らしてください。</div></li>
+        <li><b>いくらから始められるか</b><div>4分の1の<span data-draw="num" data-source="formfacts" data-field="小さい_元手" data-where="key=まとめ" data-fmt="1">—</span>万円でも、1年の見込みは<span data-draw="num" data-source="formfacts" data-field="小さい_年" data-where="key=まとめ" data-fmt="1">—</span>万円、20回に1回の悪い年は<span data-draw="num" data-source="formfacts" data-field="小さい_悪い年" data-where="key=まとめ" data-fmt="s1">—</span>万円です。1,000通貨から売り買いできる国内FX が要ります。</div></li>
       </ul>
       <details>
-        <summary>BTC と ETH の量の決め方</summary>
-        <ol class="rk-steps">
-          <li>BTC と ETH それぞれに、5・10・20・30・60・90・150・250・360日の9本を見ます。</li>
-          <li>終値がその日数の最高値なら、その1本は「買い」。最高値と最低値の真ん中に引いた線（上がるだけで、下げません）を終値が割ったら「休み」に戻します。</li>
-          <li>持つ量は、11.25万円 × 買いの本数 ÷ 9。直前90日のぶれが1年で25%より大きければ、「25% ÷ そのぶれ」も掛けて減らします。</li>
-          <li>今の量との差が箱の10%（約1.1万円）を超えた日か、買いが0本になった日だけ売買します。1年に20〜30日ほどです。</li>
-        </ol>
+        <summary>形 V6 夕方版（Vantage も続ける人）</summary>
+        <p>Vantage に13.75万円、国内FX に30万円、証券に53.75万円を置きます。金と暗号資産の現物は持ちません。</p>
+        <div class="rk-wrap">
+          <table class="rk-fit" data-source="formrun" data-row-key="key">
+            <thead><tr>
+              <th class="rk-l" data-field="いつ">いつ</th>
+              <th class="rk-l" data-field="何をする">何をする</th>
+            </tr></thead>
+            <tbody data-draw="rk-run-v6"></tbody>
+          </table>
+        </div>
+        <p class="rk-cap">上の順位と見込みは、S&amp;P500 の押し目買い（0.1ロット）も入れて数えた値です。外しても割り引いた安定度は<span data-draw="num" data-source="formfacts" data-field="押し目なし_割り引き" data-where="key=まとめ" data-fmt="2">—</span>、1年の見込みは<span data-draw="num" data-source="formfacts" data-field="押し目なし_年" data-where="key=まとめ" data-fmt="1">—</span>万円とほぼ同じなので、この表では外しました。</p>
+      </details>
+      <details>
+        <summary>形 N・形 D の夕方版と、週末版にする時の違い</summary>
+        <ul class="rk-list">
+          <li><b>形 N 夕方版（1日40件）</b><div>夜の株を10銘柄（1つ29,531円まで）、昼の株も10銘柄（1つ21,094円まで）に増やします。配当の多い株・金・暗号資産は5.6万円ずつ。</div></li>
+          <li><b>形 D 夕方版（昼に触れない人）</b><div>昼の株は買いません。夜の株を10銘柄（1つ29,531円まで）、配当の多い株・金・暗号資産を12.7万円ずつにします。</div></li>
+          <li><b>形 N5 週末版（表は週に1回）</b><div>金額は形 N5 夕方版と同じ。金曜の夕方から月曜の朝7時までに「今週の注文表を出して」と書き、同じ銘柄を次の1週間ずっと使います。</div></li>
+        </ul>
       </details>
     </section>
 
-    <section class="rk-card" id="rk-run-four">
-      <h2>4つ一緒の回し方</h2>
-      <p>97.5万円のうち30万円を国内FX の口座へ、残りの67.5万円を Vantage に入れます。</p>
+    <section class="rk-card" id="rk-months">
+      <h2>はじめの1か月は1株ずつ。全量にするのは5か月目から</h2>
+      <ol class="rk-steps">
+        <li><b>1か月目</b>：1銘柄1株、為替は1,000通貨。証券5万円と国内FX 3万円で足ります。もうけは見ず、買えた値段と売れた値段だけを確かめます。</li>
+        <li><b>2〜4か月目</b>：4分の1の大きさ（<span data-draw="num" data-source="formfacts" data-field="小さい_元手" data-where="key=まとめ" data-fmt="1">—</span>万円）で回します。</li>
+        <li><b>5か月目から</b>：3か月の合計がプラスなら全量へ。マイナスなら4分の1のまま、もう3か月続けます。6か月の合計もマイナスなら、そこでやめます。</li>
+      </ol>
+      <ul class="rk-list">
+        <li><b>1か月目の合格の線</b><div>公式の値段との差が、夜の株は往復の平均で0.05%まで、昼の株は0.03%まで。為替は往復の費用がドル円1.0銭、ユーロドル1.0pips まで。夜の株で0.10%を超えたら、使うのをやめます。</div></li>
+      </ul>
       <div class="rk-wrap">
-        <table class="rk-fit" data-source="comborun" data-row-key="key">
+        <table class="rk-fit" data-source="formfirst" data-row-key="key">
           <thead><tr>
-            <th class="rk-l" data-field="いつ">いつ</th>
-            <th class="rk-l" data-field="何をする">何をする</th>
-            <th data-field="線">やめる線</th>
+            <th class="rk-l" data-field="期間">形 N5 夕方版</th>
+            <th class="rk-one" data-field="真ん中">真ん中</th>
+            <th class="rk-one" data-field="悪い5">悪い時</th>
+            <th class="rk-one" data-field="マイナス">マイナス<wbr>の割合</th>
+            <th class="rk-one" data-field="止まった時">効かない<wbr>時の割合</th>
           </tr></thead>
-          <tbody data-draw="rk-run-f"></tbody>
+          <tbody data-draw="rk-firstm"></tbody>
         </table>
       </div>
-      <p class="rk-cap">やめる線は、その手法の損益がいちばん高かった月末から下がった分です。見るのは月末に1回だけ。1つだけ線に届いたら、その1つだけ止めます。S&amp;P500 の押し目買いは回数が少なく、線では見分けられないので置いていません。</p>
+      <p class="rk-cap">97.5万円で回した時の万円で、4分の1なら金額も4分の1です。悪い時は20回に1回。右端は、もう効き目が消えていた場合にマイナスになる割合です。1か月目のマイナスは7回に1回起きるので、それだけでやめる理由にはなりません。</p>
+    </section>
+
+    <section class="rk-card" id="rk-stopnew">
+      <h2>やめる線は、月末に1回だけ見る</h2>
+      <p>もうけの合計がいちばん多かった月末から、下の万円だけ減ったら止めます。全体の線に届いたら全部、1つの柱の線ならその柱だけです。</p>
+      <div class="rk-wrap">
+        <table class="rk-fit" data-source="formstops" data-row-key="key">
+          <thead><tr>
+            <th class="rk-l" data-field="形">形</th>
+            <th class="rk-one" data-field="全体">全体</th>
+            <th class="rk-one" data-field="夜の株">夜の株</th>
+            <th class="rk-one" data-field="昼の株">昼の株</th>
+            <th class="rk-one" data-field="高配当株">配当の<wbr>多い株</th>
+          </tr></thead>
+          <tbody data-draw="rk-stopnew"></tbody>
+        </table>
+      </div>
+      <p class="rk-cap">単位は万円。どの形でも、ドル円は−<span data-draw="num" data-source="formstops" data-field="ドル円" data-where="key=形 N5 夕方版" data-fmt="1">—</span>万円、ユーロドルは−<span data-draw="num" data-source="formstops" data-field="ユーロドル" data-where="key=形 N5 夕方版" data-fmt="1">—</span>万円に線を置きます。4分の1で回す間は、線も4分の1にしてください。形 V6 の Vantage の柱は−9.75万円です。</p>
       <ul class="rk-list">
-        <li><b>S&amp;P500 の合図</b><div>日足の RSI(2) が10を下回ったら、翌朝9時に買い。終値が5日平均を上回ったら、翌朝9時に売り。<button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-ixdip">押し目買いのカード</button>の B の形です。</div></li>
-        <li><b>現金が余る時</b><div>証拠金に使うのは一部だけです。40万円ほどを国内だけの形と同じ現物3つに置くと、1年の見込みは<span data-draw="num" data-source="combo" data-field="年" data-where="key=4つ一緒" data-fmt="1">—</span>万円から<span data-draw="num" data-source="combo" data-field="余り_年" data-where="key=4つ一緒" data-fmt="1">—</span>万円に増えます。</div></li>
+        <li><b>月に1回の健康診断</b><div>チャットに「健康診断して」と書くと、銘柄を選ぶ力がどれだけ残っているかを数えます。○と△はそのまま続け、×なら止める決まりです。12月25日までの値段では、形 N と形 N5 が○（形 V6 も形 N5 と同じ銘柄です）。形 D は△なので、続けてよいものの、量は増やしません。</div></li>
       </ul>
+    </section>
+
+    <section class="rk-card" id="rk-run-old">
+      <details class="rk-fold">
+        <summary>前の1位の回し方：国内だけの形と、4つ一緒<span class="rk-sub">株の注文をしない2つの形の、1日の流れとやめる線</span></summary>
+      <section class="rk-in" id="rk-run-home">
+        <h3>国内だけの形の回し方</h3>
+        <p>97.5万円のうち30万円を国内FX の口座へ、残りの67.5万円を現物に置きます。</p>
+        <div class="rk-wrap">
+          <table class="rk-fit" data-source="comborun" data-row-key="key">
+            <thead><tr>
+              <th class="rk-l" data-field="いつ">いつ</th>
+              <th class="rk-l" data-field="何をする">何をする</th>
+              <th data-field="線">やめる線</th>
+            </tr></thead>
+            <tbody data-draw="rk-run-h"></tbody>
+          </table>
+        </div>
+        <p class="rk-cap">やめる線は、その手法の損益がいちばん高かった月末から下がった分です。見るのは月末に1回だけ。ユーロドルの線は、数え直して−6.1万円から広げました。現物の3つは持ち続けるので、線を置きません。夏時間は2027年3月28日〜10月30日。ゴトー日の一覧は<button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-fixsell">仲値の後に売るカード</button>にあります。</p>
+        <ul class="rk-list">
+          <li><b>毎朝の計算が面倒な時</b><div>BTC と ETH を抜き、S&amp;P500 と金を33.75万円ずつにします。安定度は<span data-draw="num" data-source="combo" data-field="抜き_安定度" data-where="key=国内だけ" data-fmt="2">—</span>、割り引いて<span data-draw="num" data-source="combo" data-field="抜き_割り引き" data-where="key=国内だけ" data-fmt="2">—</span>。暗号資産の口座も要りません。</div></li>
+          <li><b>始める前に見る所</b><div>国内FX の口座で、ドル円の9:54と10:20、ユーロドルの20:00と22:00の売値・買値。差がドル円0.6pips、ユーロドル0.7pips くらいまでなら、数字どおりに考えられます。</div></li>
+        </ul>
+        <details>
+          <summary>BTC と ETH の量の決め方</summary>
+          <ol class="rk-steps">
+            <li>BTC と ETH それぞれに、5・10・20・30・60・90・150・250・360日の9本を見ます。</li>
+            <li>終値がその日数の最高値なら、その1本は「買い」。最高値と最低値の真ん中に引いた線（上がるだけで、下げません）を終値が割ったら「休み」に戻します。</li>
+            <li>持つ量は、11.25万円 × 買いの本数 ÷ 9。直前90日のぶれが1年で25%より大きければ、「25% ÷ そのぶれ」も掛けて減らします。</li>
+            <li>今の量との差が箱の10%（約1.1万円）を超えた日か、買いが0本になった日だけ売買します。1年に20〜30日ほどです。</li>
+          </ol>
+        </details>
+      </section>
+      <section class="rk-in" id="rk-run-four">
+        <h3>4つ一緒の回し方</h3>
+        <p>97.5万円のうち30万円を国内FX の口座へ、残りの67.5万円を Vantage に入れます。</p>
+        <div class="rk-wrap">
+          <table class="rk-fit" data-source="comborun" data-row-key="key">
+            <thead><tr>
+              <th class="rk-l" data-field="いつ">いつ</th>
+              <th class="rk-l" data-field="何をする">何をする</th>
+              <th data-field="線">やめる線</th>
+            </tr></thead>
+            <tbody data-draw="rk-run-f"></tbody>
+          </table>
+        </div>
+        <p class="rk-cap">やめる線は、その手法の損益がいちばん高かった月末から下がった分です。見るのは月末に1回だけ。1つだけ線に届いたら、その1つだけ止めます。ユーロドルの線は−6.1万円から広げました。S&amp;P500 の押し目買いは回数が少なく、線では見分けられないので置いていません。</p>
+        <ul class="rk-list">
+          <li><b>S&amp;P500 の合図</b><div>日足の RSI(2) が10を下回ったら、翌朝9時に買い。終値が5日平均を上回ったら、翌朝9時に売り。<button type="button" class="rk-go" data-tab="tab-other" data-goto="rk-ixdip">押し目買いのカード</button>の B の形です。</div></li>
+          <li><b>現金が余る時</b><div>証拠金に使うのは一部だけです。40万円ほどを国内だけの形と同じ現物3つに置くと、1年の見込みは<span data-draw="num" data-source="combo" data-field="年" data-where="key=4つ一緒" data-fmt="1">—</span>万円から<span data-draw="num" data-source="combo" data-field="余り_年" data-where="key=4つ一緒" data-fmt="1">—</span>万円に増えます。</div></li>
+        </ul>
+      </section>
+      </details>
     </section>
 
     <section class="rk-card" id="rk-how">
@@ -1363,19 +1565,6 @@ dash.calc('top_stars', {
     return [{key: '★の上から6個', '順位_上': lo('順位'), '順位_下': hi('順位'), '今_低': lo('2019年から'), '今_高': hi('2019年から'), '見込み_低': lo('見込み'), '見込み_高': hi('見込み')}];
   },
 });
-dash.calc('above', {
-  inputs: ['combo', 'ranking'],
-  title: '1位より上にある3つと、今の1位・オススメの形',
-  description: '2023年6月〜2026年11月の安定度。組み合わせ2つと S&P500 を持つだけに、順位表の1位とオススメの形（実際のスプレッド）を並べたもの',
-  fn: (combo, ranking) => {
-    const top = ranking.filter((r) => r['コスト'] === '見た値' && (r['順位'] === '1' || r['順位'] === 1 || r.key === 'RB2-BE-1|見た値'));
-    const mine = (r) => r.key === 'RB2-BE-1|見た値';
-    return [
-      ...combo.map((r) => ({key: r.key, '名前': r['形'], '注': r['判定'], '安定度': Number(r['安定度']), '上': 1})),
-      ...top.map((r) => ({key: mine(r) ? 'オススメの形' : '順位表の1位', '名前': mine(r) ? 'オススメの形' : '順位表の1位', '注': r['順位'] + '位・' + r['判定'], '安定度': Number(r['安定度']), '上': 0})),
-    ].sort((a, b) => b['安定度'] - a['安定度']);
-  },
-});
 dash.calc('slip', {
   inputs: ['orderdelay', 'missed'],
   title: '遅れた時と休んだ時の安定度（RB2-BE-1）',
@@ -1851,12 +2040,45 @@ dash.calc('slip', {
       bar(tr, r['国内だけ'], 0, 36, true); td(tr, sg(r['国内だけ'], 1)); td(tr, sg(r['SP500'], 1));
     }
   });
-  U.rows('rk-above', 'above', (tb, D) => {
-    const one = D.find((r) => r['名前'] === '順位表の1位');
+  U.rows('rk-choose', 'forms', (tb, D) => {
+    for (const k of ['N5', 'N', 'D', 'W5', 'V6', 'M1', '国内', 'いま']) {
+      const r = D.find((x) => x.key === k); if (!r) continue;
+      const tr = row(tb, r.key, k === 'N5' ? 'rk-best' : ''), c = td(tr, r['形'], 'rk-l');
+      c.append(U.el('span', 'rk-sub', r['人'])); if (r['判定'] !== '参考') c.append(U.el('span', 'rk-badge ' + (r['判定'].startsWith('★') ? 'rk-ok' : 'rk-warn'), r['判定']));
+      td(tr, f(r['年'], 1) + '万円', 'rk-big rk-one').append(U.el('span', 'rk-sub', man(r['悪い年']))); td(tr, f(r['追い風なし'], 1) + '万円', 'rk-big rk-one').append(U.el('span', 'rk-sub', pct(r['追い風なし_マイナス'], 0)));
+      const n = td(tr, r['注文']); if (r['注文_注']) n.append(U.el('span', 'rk-sub', r['注文_注']));
+    }
+  });
+  U.rows('rk-order', 'stages', (tb, D) => {
     for (const r of D) {
       const tr = row(tb, r.key);
-      td(tr, r['名前'], 'rk-l').append(U.el('span', 'rk-sub', r['注'])); bar(tr, r['安定度'], 0, 3.2, r['上'] === 1, one ? one['安定度'] : undefined); td(tr, f(r['安定度'], 2), 'rk-big');
+      td(tr, r['段'], 'rk-l').append(U.el('span', 'rk-sub', r['すること'])); td(tr, f(r['年'], 1) + '万円', 'rk-big rk-one').append(U.el('span', 'rk-sub', man(r['悪い年'])));
+      td(tr, f(r['手取り'], 1) + '万円', 'rk-one'); td(tr, pct(r['マイナス'], 0), 'rk-big rk-one').append(U.el('span', 'rk-sub', pct(r['追い風なし_マイナス'], 0)));
     }
+  });
+  U.rows('rk-fyears', 'formyears', (tb, D) => {
+    for (const r of D) {
+      const tr = row(tb, r.key), c = td(tr, r['年'], 'rk-l');
+      if (r['注']) c.append(r['注'] === '※' ? ' ※' : U.el('span', 'rk-sub', r['注']));
+      bar(tr, r['N5'], 0, 60, true); td(tr, sg(r['N5'], 1)); td(tr, sg(r['国内だけ'], 1));
+    }
+  });
+  U.rows('rk-forms', 'forms', (tb, D) => {
+    const was = D.find((r) => r.key === '国内');
+    for (const r of D) {
+      const tr = row(tb, r.key), top = r['順位'] !== null && r['順位'] <= 5;
+      td(tr, r['形'], 'rk-l').append(U.el('span', 'rk-sub', (r['順位'] === null ? '' : r['順位'] + '位・') + r['判定'])); bar(tr, r['割り引き'], 0, 4, top, was ? was['割り引き'] : undefined); td(tr, f(r['割り引き'], 2), 'rk-big'); td(tr, f(r['安定度'], 2));
+    }
+  });
+  for (const [draw, set] of [['rk-run-n5', 'N5'], ['rk-run-v6', 'V6']]) U.rows(draw, 'formrun', (tb, D) => {
+    for (const r of D.filter((x) => x['組'] === set)) { const tr = row(tb, r.key); td(tr, r['いつ'], 'rk-l'); td(tr, r['何をする'], 'rk-l').append(U.el('span', 'rk-sub', r['量'])); }
+  });
+  U.rows('rk-firstm', 'formfirst', (tb, D) => {
+    for (const r of D) { const tr = row(tb, r.key); td(tr, r['期間'], 'rk-l'); td(tr, sg(r['真ん中'], 1), 'rk-big'); td(tr, sg(r['悪い5'], 1)); td(tr, pct(r['マイナス'], r['マイナス'] % 1 ? 1 : 0)); td(tr, pct(r['止まった時'], 0)); }
+  });
+  U.rows('rk-stopnew', 'formstops', (tb, D) => {
+    const line = (v) => (v === null ? 'なし' : '−' + f(v, 2).replace(/0$/, ''));
+    for (const r of D) { const tr = row(tb, r.key); td(tr, r['形'], 'rk-l'); td(tr, line(r['全体']), 'rk-big rk-one'); for (const k of ['夜の株', '昼の株', '高配当株']) td(tr, line(r[k]), 'rk-one'); }
   });
   for (const [draw, set] of [['rk-run-h', '国内だけ'], ['rk-run-f', '4つ一緒']]) U.rows(draw, 'comborun', (tb, D) => {
     for (const r of D.filter((x) => x['組'] === set)) {
@@ -1976,7 +2198,14 @@ dash.calc('slip', {
     each('.rk-tabs [role=tab]', (b) => { const on = b.dataset.tab === id; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
     return true;
   };
-  const to = (id) => { const e = document.getElementById(id); if (e) requestAnimationFrame(() => e.scrollIntoView({block: 'start'})); };
+  /* 行き先がたたんだ所の中なら、開いてから動く */
+  const to = (id) => {
+    const e = document.getElementById(id); if (!e) return;
+    for (let d = e.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
+    requestAnimationFrame(() => e.scrollIntoView({block: 'start'}));
+  };
+  /* たたんだ所のグラフは、開いた時の幅で描き直す */
+  each('.rk-fold', (d) => d.addEventListener('toggle', () => { if (d.open && d.querySelector('[data-draw="rk-lines"]')) dash.draw('rk-lines'); }));
   each('[data-tab]', (b) => b.addEventListener('click', () => {
     if (!show(b.dataset.tab)) return;
     dash.setLink(b.dataset.tab);
