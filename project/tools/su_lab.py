@@ -4,6 +4,7 @@
 使い方（引数は sj_lab.py と同じ11個。run はそのうしろに ru_lab.py prep の npz）
   python3 -I -W ignore project/tools/su_lab.py need <11個>          要る余力を測る（もうけは見ない）
   python3 -I -W ignore project/tools/su_lab.py run  <11個> <npz>    余力の作り方ごとに、形の強さと守りを数える
+  python3 -I -W ignore project/tools/su_lab.py low  <11個>          口座のお金が減った時に、夜の株の注文がどれだけ小さくなるか（夕方版だけ）
 """
 import contextlib
 import io
@@ -220,5 +221,22 @@ def run():
     print(pd.DataFrame(V).round(2).to_string(index=False))
 
 
+def low():
+    """本線の割り方で始めて、口座のお金が減った時の、夜の株の注文（夕方版）"""
+    J = tools()
+    H, H1, dr, LN, r0, K_ = J.base()
+    spare, rows = json.load(open(os.path.join(OUT, "spare.json"))), []
+    ed, A, dd = next(iter(editions(J, H1, r0, K_)))
+    for nm, (n, m) in FORM.items():
+        N_ = night(J, A[n], n)
+        sp = split(nm, spare[nm], WAYS[2])[2]
+        for down in (0, 30_000, 60_000, 90_000, 120_000):
+            y, _, cut, left = leg(J, N_, n, sp - down, DAY * BOX if m else 0., dd[m][1] if m else None)
+            rows.append(dict(形=nm, 始めの余力=sp, 口座の減り=down, 注文を減らす日=cut, 残る量=100 * left, 夜の株の1年=y[120:215].mean() * 12))
+    T = pd.DataFrame(rows)
+    T.round(2).to_csv(os.path.join(OUT, "low.csv"), index=False)
+    print(T.round(1).to_string(index=False))
+
+
 if __name__ == "__main__":
-    dict(need=need, run=run)[CMD]()
+    dict(need=need, run=run, low=low)[CMD]()

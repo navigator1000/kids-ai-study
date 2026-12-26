@@ -1,0 +1,15 @@
+形,版,線1,線2,線3,線4,線5,通った数,元の追い風なし,本線の追い風なし
+形 N5,夕方版,True,True,True,True,True,5,12.66,12.58
+形 N30,夕方版,True,True,True,True,True,5,13.97,13.87
+形 N,夕方版,True,True,True,True,True,5,13.11,13.04
+形 D5,夕方版,False,False,True,True,False,2,9.94,9.96
+形 D4,夕方版,False,False,True,True,False,2,9.66,9.71
+形 D,夕方版,True,True,True,True,False,4,11.12,11.08
+形 V6,夕方版,True,True,True,True,True,5,12.59,12.39
+形 N5,週末版,True,True,True,True,True,5,12.51,12.48
+形 N30,週末版,True,True,True,True,,4,11.73,11.73
+形 N,週末版,True,True,True,True,True,5,11.81,11.78
+形 D5,週末版,True,True,True,True,False,4,10.36,10.37
+形 D4,週末版,True,True,True,True,False,4,10.28,10.32
+形 D,週末版,False,False,True,True,False,2,9.45,9.45
+形 V6,週末版,True,True,True,True,True,5,12.37,12.18
