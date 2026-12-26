@@ -7,6 +7,7 @@
   python3 -I -W ignore project/tools/sy_lab.py look <昔> <書く場所>                        値段の質だけを見る（成績は出さない）
   python3 -I -W ignore project/tools/sy_lab.py names <値段の置き場> <夜の式> <昼の式> <始まりの日> <最初の日> <最後の日> <csv>   道具の確かめ（選んだ銘柄だけを書く）
   python3 -I -W ignore project/tools/sy_lab.py run|crash <直した昔> <夜の式> <昼の式>        一覧を作り、成績を数える（run＝2002年1月〜2007年9月の判定、crash＝2007年10月〜2009年5月の参考）
+  python3 -I -W ignore project/tools/sy_lab.py later <直した昔> <夜の式> <昼の式> <1日の売買代金の下限と上限、円>      後から足した確かめ
 """
 import json
 import os
@@ -190,7 +191,14 @@ stab = lambda v: v.mean() / v.std(ddof=1) * 12 ** .5                     # noqa:
 tv = lambda v: v.mean() / v.std(ddof=1) * len(v) ** .5                   # noqa: E731
 
 
-def trades(first, last, crash=False):
+def old_tick(y):
+    """2008年より前の東証の呼び値（2,000円を超えると5円、3,000円を超えると10円）を、値段に対する割合で"""
+    y = np.asarray(y, float)
+    w = np.array([1, 5, 10, 50, 100, 1000, 10000.])[np.searchsorted([2000, 3000, 30000, 50000, 100000, 1000000], np.nan_to_num(y, nan=1.0), side="left")]
+    return w / y
+
+
+def trades(first, last, crash=False, keep=None):
     """営業日ごとの成績の表（買う日・売る日・夜と昼それぞれの、選んだ銘柄の平均・範囲の平均・円・1ティックの円）"""
     import multiprocessing as mp
     bz = [int(b) for b in C.business]
@@ -212,6 +220,8 @@ def trades(first, last, crash=False):
         o = dict(日=str(C.date[e]))
         P = E.circle(i + 1)
         P = P[np.isfinite(C.night[e, P]) | LOST[e, P]] if len(P) else P    # 朝に寄らなかった銘柄は買わない
+        if keep is not None and len(P):
+            P = P[keep(i, P)]                                            # 後から足した確かめ：銘柄をさらに絞る
         if len(P) >= 50 and s is not None:
             def sell(c):
                 if LOST[s, c]:
@@ -229,12 +239,15 @@ def trades(first, last, crash=False):
                 y = np.minimum(np.floor(put / m / C.yen[i, w[:m]]), 99) * C.held[e, w[:m]]
                 ok = np.isfinite(g) & np.isfinite(y)
                 fill = m / max(ok.sum(), 1) if crash else 1.0              # 参考の期間だけ、分かる銘柄の平均で残りを埋める
-                o.update({f"夜{m}": np.nanmean(g) if ok.any() else np.nan, f"夜{m}円": (g[ok] * y[ok]).sum() * fill, f"夜{m}刻み": (C.tick[e, w[:m]][ok] * y[ok]).sum() * fill})
+                o.update({f"夜{m}": np.nanmean(g) if ok.any() else np.nan, f"夜{m}円": (g[ok] * y[ok]).sum() * fill, f"夜{m}刻み": (C.tick[e, w[:m]][ok] * y[ok]).sum() * fill, f"夜{m}昔の刻み": (old_tick(C.yen[e, w[:m]])[ok] * y[ok]).sum() * fill})
                 if m == 5:
                     o["夜50"] = np.nanmean([sell(x) for x in w[:50]])
                     book += [(str(C.date[e]), "夜", C.code[x], float(a), float(b)) for x, a, b in zip(w[:5], g, y)]
         if R[i][1] is not None:
             q, h = R[i][1]
+            if keep is not None:
+                k_ = keep(i, q)
+                q, h = q[k_], h[k_]
             g = C.noon[e, q]
             if np.isfinite(g).sum() >= 50:
                 o.update(昼の範囲の銘柄=int(np.isfinite(g).sum()), 昼の範囲=np.nanmean(g))
@@ -244,7 +257,7 @@ def trades(first, last, crash=False):
                     y = np.minimum(np.floor(put / m / C.yen[i, x]), 99) * C.yen[i, x] * D.OP[e, x] / D.CL[i, x]
                     ok = np.isfinite(z) & np.isfinite(y)
                     fill = m / max(ok.sum(), 1) if crash else 1.0
-                    o.update({f"昼{m}": np.nanmean(z) if ok.any() else np.nan, f"昼{m}円": (z[ok] * y[ok]).sum() * fill, f"昼{m}刻み": (C.tick[i, x][ok] * y[ok]).sum() * fill})
+                    o.update({f"昼{m}": np.nanmean(z) if ok.any() else np.nan, f"昼{m}円": (z[ok] * y[ok]).sum() * fill, f"昼{m}刻み": (C.tick[i, x][ok] * y[ok]).sum() * fill, f"昼{m}昔の刻み": (old_tick(C.yen[i, x])[ok] * y[ok]).sum() * fill})
                     if m == 5:
                         o["昼50"] = np.nanmean(C.noon[e, w[:50]])
                         book += [(str(C.date[e]), "昼", C.code[c], float(a), float(b)) for c, a, b in zip(x, z, y)]
@@ -318,6 +331,63 @@ def run():
     print(f"{time.time() - T0:.0f}秒")
 
 
+def band(lo, hi, old):
+    """範囲を、順位（501〜2000位）でなく1日の売買代金の幅で作る。old：当時の荒い呼び値で0.1%以下の銘柄だけ"""
+    def size(e, n0, n1):
+        enough = (np.isfinite(C.night[e - 240:e]).sum(0) >= 200) & (np.isfinite(C.noon[e - 240:e]).sum(0) >= 200)
+        v = C.turn[e - 60:e]
+        k = np.isfinite(v).sum(0)
+        return np.where(enough & (k >= 50), np.nansum(v, 0) / np.maximum(k, 1), -1)
+
+    def fine(e, j):
+        t, y = np.nan_to_num(C.tick[e - 1, j]), np.nan_to_num(C.yen[e - 1, j], nan=1e9)
+        ok = (t > 0) & (t <= .001 * (1 + 1e-6)) & (y <= 16_875)
+        return ok & (old_tick(y) <= .001 * (1 + 1e-6)) if old else ok
+
+    def circle(e):
+        z = size(e, 0, 0)
+        j = np.argsort(-z, kind="stable")
+        j = j[(z[j] >= lo) & (z[j] <= hi)]
+        return j[fine(e, j)]
+
+    def group(i):
+        j = circle(i)
+        return j[np.isfinite(C.night[i, j])]
+
+    def day(i):
+        z = size(i + 1, 0, 0)
+        j = np.argsort(-z, kind="stable")
+        j = j[z[j] >= lo]
+        ok = np.isfinite(C.both[i, j]) & (C.money[i, j] > 0) & (np.nan_to_num(C.tick[i, j], nan=1) <= .002 * (1 + 1e-6))
+        j = j[ok]
+        return j, np.where((z[j] <= hi) & fine(i + 1, j), 0, 9)
+    C.group, E.circle, D.circle = group, circle, day
+
+
+def later():
+    """後から足した確かめ（判定は変えない）：当時の荒い呼び値、いまと同じ売買代金の幅の銘柄だけ"""
+    start(200)
+    lo, hi = float(ARG[3]), float(ARG[4])
+    keep0 = C.group, E.circle, D.circle
+    rows = []
+    for nm, w, old in (("そのまま（501〜2000位）", None, False), (f"1日の売買代金が{lo / 1e4:,.0f}万〜{hi / 1e8:.1f}億円", 1, False), ("同じ幅で、当時の呼び値で0.1%以下だけ", 1, True)):
+        C.group, E.circle, D.circle = keep0
+        if w:
+            band(lo, hi, old)
+        T, B = trades("2002-01-01", "2007-09-28")
+        T.round(6).to_csv(os.path.join(OUT, f"daily_later_{len(rows) // 2}.csv"), index=False)
+        y = T.日.str[:4]
+        for lab, a, pool in (("夜", "夜5", "夜の範囲"), ("昼", "昼5", "昼の範囲")):
+            v = 100 * (T[a] - T[pool]).dropna()
+            m, c = T[a + "円"].fillna(0), T[a + "昔の刻み"].fillna(0)
+            k = v.groupby(y[v.index]).mean()
+            z = (m - c).groupby(T.日.str[:7]).sum()
+            rows.append(dict(範囲の作り方=nm, 柱=lab, 日数=len(v), 範囲の銘柄=T[lab + "の範囲の銘柄"].median(), 範囲の平均=100 * T[pool].mean(), 選ぶ力=v.mean(), t=tv(v), **{f"選ぶ力{q}": k.get(q, np.nan) for q in map(str, range(2002, 2008))}, 一年の万円=m.sum() / 5.75 / 1e4,
+                             当時の1ティック不利=(m - c).sum() / 5.75 / 1e4, 不利の手堅さ=stab(z), **{f"円{q}": g.sum() / 1e4 for q, g in m.groupby(y)}))
+        print(pd.DataFrame(rows[-2:]).round(3).T.to_string(), f"　{time.time() - T0:.0f}秒", flush=True)
+    pd.DataFrame(rows).round(3).to_csv(os.path.join(OUT, "later.csv"), index=False)
+
+
 def crash():
     start(100)
     blank()
@@ -330,4 +400,4 @@ def crash():
 
 
 if __name__ == "__main__":
-    dict(get=get, clean=clean, look=look, names=names, run=run, crash=crash)[CMD]()
+    dict(get=get, clean=clean, look=look, names=names, run=run, later=later, crash=crash)[CMD]()
