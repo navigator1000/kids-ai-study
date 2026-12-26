@@ -2,6 +2,7 @@
 """やめる線に当たったあとの決まりを7通り比べる（第253部、2026-12-27）。計画書 research/after_line.md。
 
 使い方：python3 -I -W ignore project/tools/tf_lab.py <柱の npz（half/legs.npz）>
+        … tf_lab.py <柱の npz> <4・5・10銘柄の柱の npz>    ほかの形にも F を使ってよいか（後から足した確かめ）
 """
 import json
 import os
@@ -14,7 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DOC = os.path.join(HERE, "..", "research")
 OUT = os.path.join(DOC, "after_line")
 os.makedirs(OUT, exist_ok=True)
-Z = np.load(sys.argv[1])
+Z = {k: v for f in sys.argv[1:3] for k, v in np.load(f).items()}
 BASE, BOX, N, YEARS = 975_000., 168_750., 40_000, 5
 POOL = .000103 * 245 / 12 * 1.25 * BOX                                   # 昼の株が、市場の上がりだけでもらっている1か月の円（第231部）
 WEAK = dict(v=.038, w=.038, y=.038, d=.066, h=.066)                      # 1年ごとの弱まり（第231部）
@@ -22,8 +23,18 @@ KIND = dict(b="fx", e="fx", v="st", w="st", d="st", h="st", y="hold", g="hold", 
 s = 70_312 / BOX
 FORM = {"形 N5 夕方版": (dict(b=1, e=1, v=1.5, d=1, y=s, g=s), 60_000., "形 N5 夕方版"), "形 N5 週末版": (dict(b=1, e=1, w=1.5, h=1, y=s, g=s), 75_000., "形 N5 週末版"),
         "形 V6 夕方版": (dict(a=.5, b=1, e=1, v=1.5, d=1), 70_000., "形 N5 夕方版")}
+t = lambda y, g: dict(b=1, e=1, y=y / BOX, g=g / BOX)                      # noqa: E731
+D_ = lambda q: dict(b=1, e=1, y=q / BOX, g=q / BOX, t=q / BOX)            # noqa: E731
+REST = {"形 N 夕方版": (dict(**t(51_875, 51_875), n10e=1, d10e=1), 55_000., "形 N 夕方版"), "形 N30 夕方版": (dict(**t(49_375, 49_375), n10e=1, d5e=1), 65_000., "形 N 夕方版"),
+        "形 D 夕方版": (dict(**D_(126_562), n10e=1), 60_000., "形 D 夕方版"), "形 D5 夕方版": (dict(**D_(140_625), n5e=1), 55_000., "形 D5 夕方版"),
+        "形 D4 夕方版": (dict(**D_(140_625), n4e=1), 55_000., "形 D4 夕方版"), "形 N 週末版": (dict(**t(51_875, 51_875), n10w=1, d10w=1), 80_000., "形 N 週末版"),
+        "形 D 週末版": (dict(**D_(126_562), n10w=1), 70_000., "形 D 週末版"), "形 D5 週末版": (dict(**D_(140_625), n5w=1), 65_000., "形 D 週末版"),
+        "形 D4 週末版": (dict(**D_(140_625), n4w=1), 65_000., "形 D 週末版"), "形 V6 週末版": (dict(a=.5, b=1, e=1, w=1.5, h=1), 80_000., "形 N5 週末版")}
+NIGHT, NOON = {"v", "w", *(f"n{n}{e}" for n in (4, 5, 10) for e in "ew")}, {"d", "h", *(f"d{n}{e}" for n in (5, 10) for e in "ew")}
+WEAK, KIND = {**WEAK, **{k: .038 for k in NIGHT}, **{k: .066 for k in NOON}}, {**KIND, "t": "comp", **{k: "st" for k in NIGHT | NOON}}
 WORLD = {1: "ふつう", 2: "追い風なし", 3: "2年目に夜と昼が消える", 4: "2年目に全部消える", 5: "2年目から手元の約定だけ悪い"}
 RULE = ("A", "B", "C", "D", "D1", "E", "F")
+ALL = {**FORM, **REST}
 EASY = "A F E D D1 C B".split()
 
 rng = np.random.default_rng(252)                                         # 第252部と同じ道
@@ -39,18 +50,18 @@ def level(k, w):
     mean, late = y.mean(1), y[:, -23:].mean(1)
     base = np.minimum(float(Z["cut_" + k]) * mean, late)
     if w == 2:
-        base = np.full(144, float(Z["mu_" + k])) if "mu_" + k in Z.files else 0 * base if k in "abg" else base - (POOL if k in "dh" else 0)
+        base = np.full(144, float(Z["mu_" + k])) if "mu_" + k in Z else 0 * base if k in "abgt" else base - (POOL if k in NOON else 0)
     v = np.array([base * (1 - WEAK.get(k, 0.)) ** t for t in range(YEARS)]).T
-    if (w == 3 and k in "vwdh") or (w == 4 and k in "vwdhybe"):
+    if (w == 3 and k in NIGHT | NOON) or (w == 4 and k in NIGHT | NOON | set("ybe")):
         v[:, 1:] = dead(k)[:, None]
-    if w == 5 and k in "vwdh":
+    if w == 5 and k in NIGHT | NOON:
         v[:, 1:] = 2 * dead(k)[:, None]
     return v
 
 
 def paths(form, w):
     o = {g: np.zeros((N, 12 * YEARS)) for g in ("fx", "st", "hold", "comp")}
-    for k, q in FORM[form][0].items():
+    for k, q in ALL[form][0].items():
         y = Z["y_" + k]
         o[KIND[k]] += q * ((y - y.mean(1, keepdims=True))[RI[:, None], MI] + level(k, w)[RI][:, YR])
     return o
@@ -69,7 +80,7 @@ HM, H0, JS = power()
 
 def check(form, w):
     """月末ごとの、診断が×かどうか"""
-    f, base = JS["形"][FORM[form][2]], JS["直近の強さ"]
+    f, base = JS["形"][ALL[form][2]], JS["直近の強さ"]
     live = np.ones(12 * YEARS)
     if w in (3, 4):
         live[12:] = 0
@@ -96,7 +107,7 @@ def walk(rule, U, paper, bad, line):
     line = line * (1.5 if rule == "F" else np.inf if rule == "E" else 1.)
     size, live = np.ones(N), np.ones(N, bool)
     cum, top, hits, state, clock, book, lost = (np.zeros(N) for _ in range(7))
-    G, wealth, less = {g: np.zeros(N) for g in U}, np.full(N, BASE), np.zeros(N)
+    G, wealth, less, when = {g: np.zeros(N) for g in U}, np.full(N, BASE), np.zeros(N), np.full(N, 99.)
     tot = sum(U.values())
     for m in range(12 * YEARS):
         for g in G:
@@ -132,11 +143,47 @@ def walk(rule, U, paper, bad, line):
             cum, top = np.where(back, 0., cum), np.where(back, 0., top)
         if bad is not None:
             live &= ~bad[:, m]
+        when = np.where(~live & (when == 99), m + 1, when)
         size = np.where(~live, 0., np.where(state == 1, .25 if rule == "C" else 0., 1.))
         if m % 12 == 11:
             wealth += sum(G.values()) - tax(G)
             G = {g: np.zeros(N) for g in U}
+    walk.when = when
     return wealth, ~live, hits, less / (12 * YEARS)
+
+
+def rest():
+    """ほかの形を A と F だけで数える。止まるまでの月（だめになった月＝13か月目から）も出す"""
+    rows, L = [], []
+    for form, (_, line, _) in ALL.items():
+        for w, nm in WORLD.items():
+            U, bad = paths(form, w), check(form, w)
+            for r in "AF":
+                a, out, hits, less = walk(r, U, None, bad, line)
+                late = walk.when[walk.when > 12] - 12
+                rows.append(dict(形=form, 線=line * (1.5 if r == "F" else 1) / 1e4, 世界=w, 名=nm, 決まり=r, 平均=a.mean() / 1e4, 真ん中=np.median(a) / 1e4, 悪い5=np.quantile(a, .05) / 1e4, やめになった=100 * out.mean(),
+                                 止まるまでの月=np.median(late) if w > 2 else np.nan, 止まるまでの月_九割=np.quantile(late, .9) if w > 2 else np.nan))
+        q = pd.DataFrame(rows).query("形 == @form").set_index(["世界", "決まり"])
+        ok = [all(q.at[(w, "F"), "悪い5"] >= .9 * BASE / 1e4 for w in (3, 4, 5)), q.at[(1, "F"), "やめになった"] <= 10, all(q.at[(w, "F"), "平均"] >= q.at[(w, "A"), "平均"] for w in (1, 2))]
+        L.append(dict(形=form, 守り="○" if ok[0] else "×", やめ10パーセント以下="○" if ok[1] else "×", 平均="○" if ok[2] else "×", 使う線=line * (1.5 if all(ok) else 1) / 1e4))
+    T = pd.DataFrame(rows)
+    T.round(3).to_csv(os.path.join(OUT, "rest.csv"), index=False)
+    pd.DataFrame(L).to_csv(os.path.join(OUT, "rest_lines.csv"), index=False)
+    print(T.round(1).to_string(index=False))
+    print(pd.DataFrame(L).to_string(index=False))
+    print("\n4分の1で始めている間に、線（全量に直した額）に当たる割合")
+    for form in ("形 N5 夕方版", "形 N5 週末版", "形 V6 夕方版", "形 N 夕方版"):
+        line = ALL[form][1]
+        for nm, w in (("癖が残っている", 1), ("はじめから手元の約定が悪い", 5)):
+            U = paths(form, w)
+            c = np.cumsum(sum(U.values())[:, 12 * (w == 5):], 1)[:, :6]
+            fall = np.maximum(np.maximum.accumulate(c, 1), 0) - c
+            print(form, nm, {f"{line * m / 1e4:.2f}万円": [round(100 * (fall[:, :n].max(1) >= line * m).mean(), 1) for n in (3, 6)] for m in (1, 1.5)}, "（3か月、6か月）")
+
+
+if len(sys.argv) > 2:
+    rest()
+    sys.exit()
 
 
 rows = []
