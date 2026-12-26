@@ -45,6 +45,7 @@ def old():
     with J.quiet():
         D.load(range(2014, 2019))
     H, LN, m, h, rows = np.load(ARG[1]), next(iter(L.KEY)), slice(60, 120), slice(48, 108), []
+    mon = {}                                                             # 月ごとの円（24通りの真ん中）。ランキングのページの年ごとの表に使う
     stab = lambda v: v.mean() / v.std(ddof=1) * 12 ** .5                 # noqa: E731
     night = {n: L.yen([a for a in V.lists(LN, score, n, first="2014-01-06")[1] if a[1] < len(M.DAY) and M.DAY[a[1]] < np.datetime64("2019-01-01")], n, J.WIDE(n) * R.PUT) for n in (5, 10)}
     noon = {n: [Q.month(v) for v in D.play(0, n, R.PUT)[:2]] for n in (5, 10)}
@@ -57,9 +58,12 @@ def old():
             A = np.array([H["b"][i][h] + H["e"][i][h] + .75 * b * (H["g"][i][h] + H["t"][i][h]) + y[m] for i in range(24)])
             r[lab], r[lab + "：1年"], r[lab + "：一番悪い月"] = np.median([stab(v) for v in A]), np.median(A.mean(1) * 12), np.median(A.min(1))
             r[lab + "：マイナスの年"] = int((np.median(A, 0).reshape(5, 12).sum(1) < 0).sum())
+            if not bad:
+                mon[nm] = np.median(A, 0)
         rows.append(r)
     T = pd.DataFrame(rows).set_index("形")
     T.round(3).to_csv(os.path.join(OUT, "old.csv"))
+    pd.DataFrame(mon, index=pd.period_range("2014-01", "2018-12", freq="M")).round(0).to_csv(os.path.join(OUT, "months.csv"))
     print(T.round(2).to_string())
     a, b, c = (T.loc[k] for k in FORM)
     k, y = "1ティック不利", "1ティック不利：1年"

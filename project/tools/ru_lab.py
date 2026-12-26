@@ -7,6 +7,7 @@
 使い方
   python3 -I -W ignore project/tools/ru_lab.py prep <書き出す npz> <te_lab.py と同じ引数>        オススメの形を、本当の枚数（0.01きざみ）で数えた月の円
   python3 -I -W ignore project/tools/ru_lab.py run|guard|one|less|early|stops|early2 <sj_lab.py と同じ11個> <prep の npz>      第235部の線1〜8／やめる線と Vantage に置くお金／第236部／V6 から Vantage の柱を外した時／第238部／第239部／第238部を新しい線で
+  python3 -I -W ignore project/tools/ru_lab.py months <同じ12個>      ランキングのページの線と年ごとの表（月ごとの円、割り引きなし）
 """
 import contextlib
 import io
@@ -327,6 +328,23 @@ def less():
     T.round(3).to_csv(os.path.join(OUT, "less.csv"))
     show = ["厳しい", "窓", "二〇一九年から", "約定が不利", "事故", "月末の落ち込み", *(f"{a}：{b}" for a in ("割り引き", "これから", "追い風なし") for b in ("1年", "悪い5%", "マイナス")), "夜が止まる：1年", "夜が止まる：マイナス", "2つが止まる：1年"]
     print(T[show].T.round(2).to_string())
+
+
+def months():
+    """ランキングのページに載せる、月ごと・年ごとの円（割り引きなし、始まりの時刻と月を変えた144通りの真ん中）"""
+    L, *_ = legs()
+    H, i = np.load(ARG[1]), np.array([h + 12 * (r % 2) for h in range(12) for r in range(12)])
+    X = {nm: sum(q * L[k][0] for k, q in FORM[nm].items()) for nm in ("形 N5 夕方版", "形 V6 夕方版")}
+    X["国内だけの形"] = sum(H[k][i][:, 108:] for k in "besgt")            # 1つ22.5万円の箱が3つと、為替の2つ（第113部）
+    X["いまのまま（オススメの形だけ）"] = L["a"][0]
+    ym = pd.period_range("2019-01", "2026-11", freq="M")
+    M = pd.concat([pd.DataFrame(dict(形=nm, 月=ym.astype(str), 円=np.median(x, 0), 累計=np.median(np.cumsum(x, 1), 0))) for nm, x in X.items()])
+    Y = pd.DataFrame({nm: [np.median(x[:, ym.year == y].sum(1)) for y in range(2019, 2027)] for nm, x in X.items()}, index=pd.Index(range(2019, 2027), name="年"))
+    out = os.path.join(HERE, "..", "research", "rank")
+    M.round(0).to_csv(os.path.join(out, "form_months.csv"), index=False)
+    Y.round(0).to_csv(os.path.join(out, "form_years.csv"))
+    print((Y / 1e4).round(1).T.to_string())
+    print({nm: (round(12 * float(np.median(x.mean(1))) / 1e4, 1), "いちばん悪い月", M[M.形 == nm].sort_values("円").iloc[0][["月", "円"]].tolist()) for nm, x in X.items()})
 
 
 def run():
