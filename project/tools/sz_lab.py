@@ -40,6 +40,19 @@ def tables(src):
     return G
 
 
+def mend(G):
+    """昔の値段の「目盛りの飛び」を直す。となりの営業日で2倍超・半分未満、2〜10営業日あいた時は5倍超・5分の1未満を、値段の間違いとみなす（2013〜26年の本物の動きは最大4.6倍）。その日の上がりを0にし、印を付ける"""
+    c = G["close"]
+    G["scale_jump"] = np.zeros(c.shape, bool)
+    for j in range(c.shape[1]):
+        i = np.flatnonzero(np.nan_to_num(c[:, j]) > 0)
+        q = c[i[1:], j] / c[i[:-1], j]
+        w = np.where(np.diff(i) == 1, 2., 5.)
+        G["scale_jump"][i[1:][((q > w) | (q < 1 / w)) & (np.diff(i) <= 10)], j] = True
+    G["daily"] = np.where(G["scale_jump"], 0., G["daily"])
+    return G
+
+
 def old_tick(y):
     """2008年7月より前の東証の呼び値を、値段に対する割合で"""
     w = np.array([1, 5, 10, 50, 100, 1000, 10000.])[np.searchsorted([2000, 3000, 30000, 50000, 100000, 1000000], y, side="left")]
@@ -51,7 +64,7 @@ def payers(G, box, first, last, late=0, top=2000, pick=3, ahead=3):
     date, day_n = G["date"], G["n"]
     ym = np.asarray(date.year * 12 + date.month - 1)
     close, yen, tick, full, paid, daily = (G[k] for k in ("close", "yen", "tick", "full", "paid", "daily"))
-    cum = {}
+    JUMP, cum = G.get("scale_jump"), {}                                        # 目盛りの飛びがある銘柄は、その前後の組では選ばない
     for m in range(int(ym[0]), int(ym[-1]) + 1):
         i = np.flatnonzero(ym == m)
         if len(i) < 6:
@@ -69,7 +82,8 @@ def payers(G, box, first, last, late=0, top=2000, pick=3, ahead=3):
             continue
         order = np.argsort(-np.nan_to_num(mean60[b]), kind="stable")[:top]
         order = order[mean60[b, order] > 0]
-        c = [j for j in order if paid[old + 1, j] > 0 and np.isfinite(close[b, j]) and not full[b, j] and yen[b, j] <= box and np.isfinite(close[max(old - 20, 0):old + 1, j]).sum() >= 10]
+        till = min(cum.get(m, day_n - 1), day_n - 1) + 1
+        c = [j for j in order if not (JUMP is not None and JUMP[max(old - 20, 0):till, j].any()) and paid[old + 1, j] > 0 and np.isfinite(close[b, j]) and not full[b, j] and yen[b, j] <= box and np.isfinite(close[max(old - 20, 0):old + 1, j]).sum() >= 10]
         c = sorted(c, key=lambda j: -paid[old + 1, j] / close[b, j])[:pick]
         if len(c) < pick:
             continue
@@ -186,6 +200,10 @@ def check():
     k = [m for m in range(2013 * 12, 2026 * 12 + 11) if m in mine.index]
     same = [[q[0] for q in book[m]] == G["book"][m] for m in book if m in G["book"]]
     print("高配当株：同じ3銘柄だった組", sum(same), "／", len(same), "　月の円のいちばん大きい違い", round(float((mine[k] - theirs[k]).abs().max()), 4), f"　{time.time() - T0:.0f}秒", flush=True)
+    fixed, _, _, b2 = payers(mend(dict(B)), 18_750, 2013 * 12, 2026 * 12 + 13)
+    print("目盛りの直しを入れても同じ組", sum(b2.get(m) == v for m, v in book.items()), "／", len(book), "　月の円のいちばん大きい違い", round(float((fixed[k] - mine[k]).abs().max()), 1), flush=True)
+    if mo == "none":
+        return
     # ドル円：recount_home.py の after_fix と比べる
     s = open(os.path.join(HERE, "recount_home.py")).read()
     H = {"__file__": os.path.join(HERE, "recount_home.py"), "__name__": "part"}
@@ -208,7 +226,8 @@ def check():
 def run():
     old, m03, h03, ho, yd = ARG
     os.makedirs(OUT, exist_ok=True)
-    G = tables(old)
+    G = mend(tables(old))
+    print("目盛りの飛び", int(G["scale_jump"].sum()), "か所、", int(G["scale_jump"].any(0).sum()), "銘柄")
     a0, a1 = 2002 * 12 + 2, 2009 * 12 + 11
     yen, rate, pool, book = payers(G, N5["div"] / 9, a0, a1, late=1)
     yenD = payers(G, 126_562 / 9, a0, a1, late=1)[0]
