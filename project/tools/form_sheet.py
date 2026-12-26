@@ -62,7 +62,8 @@ def gotobi(y, m):
 def record(y, m):
     """月末が権利確定日の会社の、権利付き最終日（引けまでに買えば配当がもらえる日）"""
     y, m = y + (m - 1) // 12, (m - 1) % 12 + 1
-    return before(dt.date(y + m // 12, m % 12 + 1, 1) - DAY1, 2)
+    e = dt.date(y + m // 12, m % 12 + 1, 1) - DAY1
+    return before(e, 2 if e >= dt.date(2019, 7, 16) else 3)              # 2019年7月16日より前は、株の受け渡しが1日おそく、3営業日前だった（昔の年をやり直す時だけ使う。第251部）
 
 
 def euro(d):
