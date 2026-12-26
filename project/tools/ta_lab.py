@@ -52,6 +52,13 @@ def period(day, w):
     return (int(day.astype("datetime64[D]").astype(int)) + 3 - (w + 1)) // 7
 
 
+def price(i, e, a):
+    """一覧を作った日 i に決めた株の、買う日 e の1株の値段。昔のデータには、ある日を境に値段の尺度が約1,000倍ずれている銘柄がある（4813、2004-04-05）。
+    1週間で3倍を超えて大きくなった時は、一覧を作った日の値段のまま数える（2026-12-27、1回目の数え方の後に足した直し。5本の線の数字は変わらない）"""
+    h, q = Y.C.held[e, a], Y.C.yen[i, a]
+    return np.where(h > 3 * q, q, h)
+
+
 def play(use, S, H, w, first, last, crash=False):
     C, D, E, LOST = Y.C, Y.D, Y.E, Y.LOST
     rows, n, memo, books = [], len(C.day), {}, []
@@ -86,7 +93,7 @@ def play(use, S, H, w, first, last, crash=False):
             if len(a) and s is not None:
                 here = np.isfinite(C.night[e, a]) | LOST[e, a]            # けさ寄った銘柄だけ
                 g = np.array([sell(c) if h else np.nan for c, h in zip(a, here)])
-                y = np.minimum(np.floor(Y.NIGHT[m][0] / m / C.yen[i, a]), 99) * C.held[e, a]
+                y = np.minimum(np.floor(Y.NIGHT[m][0] / m / C.yen[i, a]), 99) * price(i, e, a)
                 ok = np.isfinite(g) & np.isfinite(y)
                 fill = here.sum() / max(ok.sum(), 1) if crash else 1.0
                 o.update({f"夜{m}": np.nanmean(g) if ok.any() else np.nan, f"夜{m}円": (g[ok] * y[ok]).sum() * fill, f"夜{m}刻み": (C.tick[e, a][ok] * y[ok]).sum() * fill, f"夜{m}寄らず": int((~here).sum())})
@@ -106,14 +113,22 @@ def days(first, last):
     return bz[max(lo, 0):int(np.searchsorted(Y.C.date[bz], np.datetime64(last), side="right"))]
 
 
+def one(w):
+    use, S, H, first, last, crash = JOB
+    return play(use, S, H, w, first, last, crash)[0]
+
+
 def count(first, last, tag, crash=False):
     use = days(first, last)
     S, H = score(use)
     print(f"点数まで {time.time() - T0:.0f}秒", flush=True)
-    R, T = [], {}
+    import multiprocessing as mp
+    global JOB
+    JOB, R = (use, S, H, first, last, crash), []
+    with mp.get_context("fork").Pool(4) as p:
+        T = dict(zip(NAME, p.map(one, NAME, chunksize=1)))
     for w, nm in NAME.items():
-        t, _ = play(use, S, H, w, first, last, crash)
-        T[w], y = t, t.日.str[:4]
+        t, y = T[w], T[w].日.str[:4]
         t.round(6).to_csv(os.path.join(OUT, f"daily_{tag}_{w + 1}.csv"), index=False)
         for m in (5, 10):
             a, b = 100 * (t[f"夜{m}"] - t.夜の範囲).dropna(), 100 * (t[f"昼{m}"] - t.昼の範囲).dropna()
