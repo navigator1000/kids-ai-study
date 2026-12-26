@@ -37,4 +37,4 @@ python3 -I -W ignore project/tools/form_sheet.py day /tmp/px project/research/fo
 
 ## 選ぶ紙・やめる線
 
-形の選び方は [which_form.md](which_form.md)、はじめの4か月の進め方は [start_plan.md](start_plan.md)、やめる線は [stop_cliff.md](stop_cliff.md) にある。
+形の選び方は [which_form.md](which_form.md)、はじめの4か月の進め方は [start_plan.md](start_plan.md)、やめる線は [after_line.md](after_line.md) にある。

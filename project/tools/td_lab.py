@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """5年続けた時の元手（もうけを足す・引き出す・毎月足す）。税金・癖の弱まり・やめる線こみ（第252部、2026-12-27）。計画書 research/five_years.md。
 
-使い方：python3 -I -W ignore project/tools/td_lab.py <柱の npz（half/legs.npz）> <国内だけの形の npz（home7.npz、S&P500 用）>
+使い方：python3 -I -W ignore project/tools/td_lab.py <柱の npz（half/legs.npz）> <国内だけの形の npz（home7.npz、S&P500 用）> [1.5]
+        最後に1.5を付けると、本命の形のやめる線を1.5倍（第253部で決めた深さ）にして、research/after_line/ に書き出す
 """
 import os
 import sys
@@ -10,7 +11,9 @@ import numpy as np
 import pandas as pd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "..", "research", "five_years")
+DEEP = float(sys.argv[3]) if len(sys.argv) > 3 else 1.
+OUT = os.path.join(HERE, "..", "research", "after_line" if DEEP != 1 else "five_years")
+PRE = "five_" if DEEP != 1 else ""
 os.makedirs(OUT, exist_ok=True)
 Z, H = np.load(sys.argv[1]), np.load(sys.argv[2])
 BASE, BOX, N, YEARS = 975_000., 168_750., 40_000, 5
@@ -20,6 +23,7 @@ KIND = dict(b="fx", e="fx", v="st", m="st", d="st", y="hold", g="hold", a="comp"
 s = lambda x: x / BOX                                                    # noqa: E731
 FORM = {"形 N5 夕方版": (dict(b=1, e=1, v=1.5, d=1, y=s(70_312), g=s(70_312)), 60_000.), "形 N30 夕方版": (dict(b=1, e=1, m=1.75, d=1, y=s(49_375), g=s(49_375)), 65_000.),
         "形 V6 夕方版": (dict(a=.5, b=1, e=1, v=1.5, d=1), 70_000.), "いまのまま（オススメの形だけ）": (dict(a=1), 151_000.)}
+FORM = {k: (w, x * (1 if k[0] == "い" else DEEP)) for k, (w, x) in FORM.items()}
 CASE = ("ふつう", "追い風なし", "2年目に夜と昼が消える", "2年目に全部消える")
 FLOW = ("足す", "引き出す", "毎月足す")
 
@@ -119,7 +123,7 @@ for case in CASE:
             last[f, case, flow] = w
 rows += hold()
 T = pd.DataFrame(rows)
-T.round(2).to_csv(os.path.join(OUT, "paths.csv"), index=False)
+T.round(2).to_csv(os.path.join(OUT, PRE + "paths.csv"), index=False)
 X = T.copy()
 yen = ["真ん中", "悪い5", "悪い1", "良い5", "入れたお金", "口座の真ん中", "引き出した真ん中"]
 X[yen] = X[yen] / 1e4
@@ -131,6 +135,6 @@ L = [("1 ふつう・足す：5年後に元手を下回る道が5%以下", g("�
      ("4 5年後の合計は、ふつう・追い風なしの真ん中と悪い5%の4つとも「足す」が多い", all(g(c, "足す", q) > g(c, "引き出す", q) for c in CASE[:2] for q in ("真ん中", "悪い5")),
       [(round(g(c, "足す", q) / 1e4, 1), round(g(c, "引き出す", q) / 1e4, 1)) for c in CASE[:2] for q in ("真ん中", "悪い5")]),
      ("5 ふつう：癖が残っているのに止まる道が、5年で20%以下", g("ふつう", "足す", "止まった道") <= 20, round(g("ふつう", "足す", "止まった道"), 1))]
-pd.DataFrame([dict(線=a, 判定="○" if b else "×", 数字=str(c)) for a, b, c in L]).to_csv(os.path.join(OUT, "lines.csv"), index=False)
+pd.DataFrame([dict(線=a, 判定="○" if b else "×", 数字=str(c)) for a, b, c in L]).to_csv(os.path.join(OUT, PRE + "lines.csv"), index=False)
 for a, b, c in L:
     print("○" if b else "×", a, c)
