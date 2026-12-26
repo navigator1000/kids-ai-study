@@ -130,6 +130,8 @@ def split(nm, X, way):
     if way == "何もしない":
         return dict(y=b, g=b, t=b), (1, 1), 0.
     if way == "本線：暗号資産をやめる":
+        if 0 <= b - X < 15_000:                                          # 形 N5：差が1万円だけなので、箱をまるごと余力にする
+            return dict(y=b, g=b, t=0.), (1, 1), b
         return dict(y=b + (b - X) / 2, g=b + (b - X) / 2, t=0.), (1, 1), X
     if way == "3つを同じだけ減らす":
         return dict(y=b - X / 3, g=b - X / 3, t=b - X / 3), (1, 1), X
