@@ -108,8 +108,9 @@ def legs():
     return L, BAD, MU, day, v, R, red, stab
 
 
-def table(FORM, L, BAD, MU, day, v, R, red, stab):
-    """形ごとに、手堅さ・守り・1年の円を数える"""
+def table(FORM, L, BAD, MU, day, v, R, red, stab, many=None):
+    """形ごとに、手堅さ・守り・1年の円を数える。many：事故の試験で使う銘柄の数（夜の株と昼の株。なければ5、m は10）"""
+    many = {**dict.fromkeys("nvwdhs", 5), "m": 10, **(many or {})}
     rng = np.random.default_rng(195)
     ri, st = rng.integers(0, 144, 40000), rng.integers(0, 93, (40000, 4))
     mi = (st[:, :, None] + np.arange(3)).reshape(40000, 12)
@@ -125,7 +126,7 @@ def table(FORM, L, BAD, MU, day, v, R, red, stab):
     def crash(w):
         """夜の株は毎年2銘柄、昼の株は毎年1銘柄が、1日で半分になる"""
         T, rg = dict(L), np.random.default_rng(212)
-        for k, times, one in (*((k, 2, R.PUT / n) for k, n in (("n", 5), ("v", 5), ("w", 5), ("m", 10))), *((k, 1, z[3] * R.PUT / 5) for k, z in day.items())):
+        for k, times, one in (*((k, 2, R.PUT / many[k]) for k in "nvwm"), *((k, 1, z[3] * R.PUT / many[k]) for k, z in day.items())):
             if k in w:
                 y = L[k][0].copy()
                 for h in range(144):
