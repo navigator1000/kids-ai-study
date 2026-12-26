@@ -12,21 +12,21 @@
 | 朝7時まで | 証券 | 前の営業日に買った夜の株を全部売る |
 | 7:00〜10:30 | 証券 | 昼の株を買う（銘柄と株数つき） |
 | ゴトー日だけ 9:54 → 10:20 | 国内FX | ドル円の売りと買い戻し |
-| 12:35〜13:30 | 証券 | 昼の株を売る。夜の株を買う（銘柄と株数、控えつき） |
+| 13:00〜14:00 | 証券 | 昼の株を売る。夜の株を買う（銘柄と株数、控え、要る余力つき） |
 | 20:00 → 22:00（夏は1時間早い） | 国内FX | ユーロドルの売りと買い戻し |
-| 権利付き最終日だけ | 証券 | 高配当株の入れ替え |
-| 週の最後の営業日だけ | 国内の暗号資産 | 金と暗号資産の額（週に1回で足りる、第234部） |
+| 権利付き最終日と、その次の営業日 | 証券 | 高配当株。最終日の引けで売り、次の営業日の引けで買う |
+| 週の最後の営業日だけ | 国内の暗号資産 | 形 D だけ：金と暗号資産の額（形 N5・N・V6 は、第245部で暗号資産をやめた） |
 | 形 V6 は毎日 | Vantage | BTC と ETH の、きょうの枚数 |
 
 - 株の休みの日（祝日）にもユーロドルは売り買いするので、連休の前の紙には、休みの日のぶんものる。
-- 証券会社の受付の時間は記憶にもとづくもの。画面で確かめてから使う。
+- 受付の時間は SBI 証券の公式の説明で確かめ、2026-12-26に紙の時刻を直した（第245部、[s_kabu_rules.md](s_kabu_rules.md)）。銘柄と株数の決め方は変えていない。
 
 ## 使い方（引けの後15時50分ごろ〜翌朝7時、3行で約1分15秒）
 
 ```
 python3 -I -W ignore project/tools/form_d_list.py get <新しい値段の置き場>
 python3 -I -W ignore project/tools/form_sheet.py coin <暗号資産の値段.npz>
-python3 -I -W ignore project/tools/form_sheet.py day <値段の置き場> project/research/form_d_start/model_2026.npz project/research/form_j_start/model_day_2026.npz <暗号資産の値段.npz> <次の営業日> <N5・N・D・V6> <書き出す md> [<大きさ 0.25 など>]
+python3 -I -W ignore project/tools/form_sheet.py day <値段の置き場> project/research/form_d_start/model_2026.npz project/research/form_j_start/model_day_2026.npz <暗号資産の値段.npz> <次の営業日> <N5・N・N30・D・V6> <書き出す md> [<大きさ 0.25 など>]
 ```
 
 ## 確かめたこと

@@ -5,6 +5,8 @@
   python3 -I -W ignore project/tools/su_lab.py need <11個>          要る余力を測る（もうけは見ない）
   python3 -I -W ignore project/tools/su_lab.py run  <11個> <npz>    余力の作り方ごとに、形の強さと守りを数える
   python3 -I -W ignore project/tools/su_lab.py low  <11個>          口座のお金が減った時に、夜の株の注文がどれだけ小さくなるか（夕方版だけ）
+  python3 -I -W ignore project/tools/su_lab.py page <11個> <npz>    直した割り方の、手取り・年ごとの円・始めてからの数か月（案内の文書とページに載せる数字）
+  python3 -I -W ignore project/tools/su_lab.py pay  <11個>          高配当株を、権利付き最終日の次の営業日の引けで買った時（売ったお金を待つ）の、もとの決まりとの差
 """
 import contextlib
 import io
@@ -238,5 +240,99 @@ def low():
     print(T.round(1).to_string(index=False))
 
 
+def pay():
+    """高配当株：3銘柄を売った引けでは、同じお金で次の3銘柄を買えない。買いを1営業日遅らせた時の月の円（1口、往復2ティック）"""
+    J = tools()
+    J.M.ready()
+    A, W, Q, one, rows = J.D.A, J.W, J.Q, BOX / 9, []
+    F, D = A.J, len(W.DAY)
+    for late in (0, 1):
+        r, tr = np.zeros(D), []
+        for m in range(48, 219):
+            if m - 3 not in F.EV or m - 12 not in F.MEM:
+                continue
+            P, b = F.cand(m, 3, one, (0, 2000))
+            if len(P) < 3:
+                continue
+            j, e = P[np.argsort(-F.score(m, 3, P, {}, "y"), kind="stable")[:3]], min(F.EV[m], D - 1)
+            b0 = b + late
+            if e <= b0:
+                continue
+            d = np.arange(b0 + 1, e + 1)
+            x = np.nan_to_num(np.diff(np.vstack([np.ones(3), F.TR[d][:, j] / F.TR[b0, j]]), axis=0))
+            y = np.floor(one / F.T.Y[b, j]).clip(1, 99) * F.T.Y[b, j]
+            r[d] += x @ y
+            r[b0 + 1] -= 2 * (np.nan_to_num(W.TICK[b, j]) * y).sum()
+            tr.append((m, (x @ y).sum()))
+        v = np.ravel(Q.month(r))
+        if not late:
+            print("もとの柱と同じか：いちばん大きい違い", round(float(np.abs(v - np.ravel(Q.month(A.leg(3, 0, one=one, times=2.0)[0]))).max()), 6), "円")
+        rows.append(dict(買う日="権利付き最終日" if not late else "次の営業日", **{f"{a}〜{b_}年の1年": v[(a - 2009) * 12:(b_ - 2009) * 12 + (12 if b_ < 2026 else 11)].mean() * 12 for a, b_ in ((2014, 2018), (2019, 2023), (2024, 2026), (2019, 2026))},
+                         安定度=v[120:215].mean() / v[120:215].std(ddof=1) * 12 ** .5))
+    T = pd.DataFrame(rows)
+    T.round(3).to_csv(os.path.join(OUT, "pay.csv"), index=False)
+    print(T.round(2).to_string(index=False))
+
+
+def page():
+    """直した割り方（第245部）の数字を、案内の文書とページに載せる形で数える。くじは第195・238部と同じ"""
+    sys.argv = ["x", "none", *ARG]
+    import ru_lab as U                                                   # noqa: E402
+    U.OUT = OUT
+    L, BAD, MU, day, v, R, red, stab = U.legs()
+    sys.argv = ["x", "evening", *ARG]
+    import qo_lab as TAX                                                 # noqa: E402
+    T4, H1 = sys.modules["sj_lab"].T4, sys.modules["sj_lab"].E.G.bars(ARG[4])[0]
+    J = tools()                                                          # 昼の10銘柄（形 N）は、いつもの読み込みでは数えていない
+    with contextlib.redirect_stdout(io.StringIO()):
+        J.D.load(range(2019, 2027))                                      # legs() が週末版の表に替えたままなので、夕方版に戻す
+    q = J.noon(10, H1)
+    row = lambda x: np.tile(x, (144, 1))                                 # noqa: E731
+    L["D"], BAD["D"] = (row(q[0][120:215]), q[0][215], .75, -q[1][120:215].mean()), (row((q[0] - q[1])[120:215]), (q[0] - q[1])[215], .75)
+    day["D"] = (q[0], q[0] - q[1], q[1], DAY)
+    fx, V = dict(b=1, e=1), dict(a=.5)
+    s = lambda **k: {a: b * 1e4 / BOX for a, b in k.items()}             # noqa: E731
+    x = {k: json.load(open(os.path.join(OUT, "spare.json")))[k] / 1e4 for k in ("形 N5", "形 N")}
+    ys = (83.75 - 25.3125 - 21.09375 - x["形 N5"]) / 2                   # 形 V7S：高配当株と金から3万円ずつ余力へ
+    FM = {"形 N5 夕方版": dict(**fx, v=1.5, d=1, **s(y=7.03125, g=7.03125)), "形 N 夕方版": dict(**fx, m=1.75, D=1, **s(y=5.1875, g=5.1875)), "形 N30 夕方版": dict(**fx, m=1.75, d=1, **s(y=4.9375, g=4.9375)),
+          "形 V6 夕方版": dict(**V, **fx, v=1.5, d=1), "形 V7S 夕方版": dict(**V, v=1.5, d=1, **s(y=ys, g=ys)), "形 N5 週末版": dict(**fx, w=1.5, h=1, **s(y=7.03125, g=7.03125)), "形 V6 週末版": dict(**V, **fx, w=1.5, h=1),
+          "形 D 夕方版（余力は外から）": dict(**fx, m=1.75, y=.75, g=.75, t=.75), "いまのまま（オススメの形だけ）": dict(a=1)}
+    T = U.table(FM, L, BAD, MU, day, v, R, red, stab, {"m": 10, "D": 10})
+    T.round(3).to_csv(os.path.join(OUT, "page_forms.csv"))
+    c = [k for k in SHOW if k in T.columns]
+    P = T[c].copy()
+    P[[k for k in c if "：1年" in k or "悪い5%" in k]] /= 1e4
+    print(P.round(2).T.to_string())
+    kind, rng = dict(fx="beBE", st="vwmdDhsn", hold="yg", comp="act"), np.random.default_rng(195)
+    ri, st = rng.integers(0, 144, 40000), rng.integers(0, 93, (40000, 4))
+    mi, rows, mean = (st[:, :, None] + np.arange(3)).reshape(40000, 12), [], lambda k: L[k][0].mean(1, keepdims=True)
+    for case in ("割り引いた1年", "これからの1年"):
+        X = {k: red(L[k][0], L[k][2] * mean(k) if case[0] == "割" else np.minimum(L[k][2] * mean(k), L[k][0][:, -23:].mean(1, keepdims=True))) for k in L}
+        for nm, w in FM.items():
+            G_ = {g: sum((a * X[k][ri[:, None], mi].sum(1) for k, a in w.items() if k in ks), np.zeros(40000)) for g, ks in kind.items()}
+            t = TAX.take(G_, .20)
+            rows.append(dict(数え方=case, 形=nm, 税の前=np.median(sum(G_.values())), 手取り=np.median(t), 手取りの悪い5=np.quantile(t, .05), 申告が要る年=100 * ((np.maximum(G_["fx"], 0) + np.maximum(G_["comp"], 0)) > 200_000).mean()))
+    Z = pd.DataFrame(rows)
+    Z.round(1).to_csv(os.path.join(OUT, "page_tax.csv"), index=False)
+    print(Z.assign(**{k: Z[k] / 1e4 for k in ("税の前", "手取り", "手取りの悪い5")}).round(1).to_string(index=False))
+    ym = pd.period_range("2019-01", "2026-11", freq="M")
+    S = {nm: sum(a * L[k][0] for k, a in FM[nm].items()) for nm in ("形 N5 夕方版", "形 N 夕方版", "形 V6 夕方版")}
+    M_ = pd.concat([pd.DataFrame(dict(形=nm, 月=ym.astype(str), 円=np.median(z, 0), 累計=np.median(np.cumsum(z, 1), 0))) for nm, z in S.items()])
+    Y = pd.DataFrame({nm: [np.median(z[:, ym.year == y].sum(1)) for y in range(2019, 2027)] for nm, z in S.items()}, index=pd.Index(range(2019, 2027), name="年"))
+    M_.round(0).to_csv(os.path.join(OUT, "page_months.csv"), index=False)
+    Y.round(0).to_csv(os.path.join(OUT, "page_years.csv"))
+    print((Y / 1e4).round(1).T.to_string())
+    rng = np.random.default_rng(238)
+    p, tt = rng.integers(0, 144, 40000), (rng.integers(0, 93, (40000, 12))[:, :, None] + np.arange(3)).reshape(40000, 36)
+    look = []
+    for nm in ("形 N5 夕方版", "形 V6 夕方版"):
+        for g in ("見込みどおり", "全部止まった"):
+            c = np.cumsum(sum(a * red(L[k][0], L[k][2] * mean(k) if g[0] == "見" else L[k][3])[p[:, None], tt] for k, a in FM[nm].items()), 1)
+            look += [dict(形=nm, 世界=g, 月=n, 真ん中=np.median(c[:, n - 1]), 悪い5パーセント=np.quantile(c[:, n - 1], .05), マイナスの割合=100 * (c[:, n - 1] < 0).mean()) for n in (1, 3, 6, 12)]
+    K = pd.DataFrame(look)
+    K.round(1).to_csv(os.path.join(OUT, "page_first.csv"), index=False)
+    print(K.round(1).to_string(index=False))
+
+
 if __name__ == "__main__":
-    dict(need=need, run=run, low=low)[CMD]()
+    dict(need=need, run=run, low=low, pay=pay, page=page)[CMD]()

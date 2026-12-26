@@ -18,7 +18,7 @@ pip install numpy pandas holidays
 mkdir -p /tmp/px
 python3 -I -W ignore project/tools/form_d_list.py get /tmp/px
 python3 -I -W ignore project/tools/form_sheet.py coin /tmp/coin.npz
-python3 -I -W ignore project/tools/form_sheet.py day /tmp/px project/research/form_d_start/model_2026.npz project/research/form_j_start/model_day_2026.npz /tmp/coin.npz <次の営業日 2026-12-29> <N5・N・D・V6> /tmp/sheet.md <大きさ。4分の1なら 0.25、全量なら 1>
+python3 -I -W ignore project/tools/form_sheet.py day /tmp/px project/research/form_d_start/model_2026.npz project/research/form_j_start/model_day_2026.npz /tmp/coin.npz <次の営業日 2026-12-29> <N5・N・N30・D・V6> /tmp/sheet.md <大きさ。4分の1なら 0.25、全量なら 1>
 ```
 
 - 週末版は、最後の行の `day` を `week` に替える。日付は次の週の最初の営業日。
@@ -31,7 +31,9 @@ python3 -I -W ignore project/tools/form_sheet.py day /tmp/px project/research/fo
 
 1. 題名の日付が、次の営業日になっているか。
 2. 「株の値段は◯◯の終値まで」が、いちばん新しい営業日になっているか。
-3. 夜の株が5銘柄（形 N・D は10銘柄）、昼の株が5銘柄（形 N は10銘柄）あるか。
+3. 夜の株が5銘柄（形 N・N30・D は10銘柄）、昼の株が5銘柄（形 N は10銘柄、形 D はなし）あるか。
+
+注文を出す時刻（SBI 証券の S株）：引けの注文は13時〜14時、昼の株の買いは7時〜10時30分、夜の株の売りは引けの後〜翌朝7時（[s_kabu_rules.md](s_kabu_rules.md)）。
 
 ## 選ぶ紙・やめる線
 

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""注文表を1枚の紙にする（第234・237部、2026-12-26）。計画書 research/week_sheet.md、research/day_sheet.md。
+"""注文表を1枚の紙にする（第234・237部、2026-12-26。第245部で SBI 証券の S株の決まりに合わせた）。計画書 research/week_sheet.md、research/day_sheet.md、research/s_kabu_rules.md。
 週末版：週の最後の営業日の引けの後〜月曜の朝7時に1回だけ動かすと、次の週の注文が全部のった紙ができる（week）
 夕方版：営業日の引けの後（15時50分ごろ）〜翌朝7時に1回動かすと、次の営業日の注文が全部のった紙ができる（day）
 
 使い方
   1. 株の値段     python3 -I -W ignore project/tools/form_d_list.py  get  <値段の置き場>
   2. 暗号資産     python3 -I -W ignore project/tools/form_sheet.py   coin <coin.npz>
-  3. 紙を作る     python3 -I -W ignore project/tools/form_sheet.py   week|day <値段の置き場> <夜の式> <昼の式> <coin.npz> <次の営業日 2026-12-28> <N5・N・D・V6> <書き出す md> [<倍率。4分の1なら 0.25>]
+  3. 紙を作る     python3 -I -W ignore project/tools/form_sheet.py   week|day <値段の置き場> <夜の式> <昼の式> <coin.npz> <次の営業日 2026-12-28> <N5・N・N30・D・V6> <書き出す md> [<倍率。4分の1なら 0.25>]
   確かめ用        python3 -I -W ignore project/tools/form_sheet.py   year|daily <値段の置き場> <夜の式> <昼の式> <年> <N5・N・D・V6> <書き出す csv>      （年の全部の週／全部の営業日）
 """
 import datetime as dt
@@ -25,9 +25,12 @@ import pandas as pd
 T0, HERE = time.time(), os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 CMD, *ARG = sys.argv[1:]
-FORM = {"N5": ((5, 253_125), (5, 210_938), 70_312), "N": ((10, 295_312), (10, 210_938), 56_250), "D": ((10, 295_312), None, 126_562),   # 夜の株、昼の株、残りの3つの1つぶん
-        "V6": ((5, 253_125), (5, 210_938), 73_437)}                      # 形 V6 は高配当株だけ。金と暗号資産の代わりに Vantage（第235部）
-STOP = {"N5": (6.0, 7.5), "N": (5.5, 8.0), "D": (6.0, 7.0), "V6": (7.0, 8.0)}    # 月末の落ち込みで、全体をやめる線（万円）。夕方版、週末版（第239部で作り直した）
+FORM = {"N5": ((5, 253_125), (5, 210_938), 70_312, 70_312, 0, 70_312), "N": ((10, 295_312), (10, 210_938), 51_875, 51_875, 0, 65_000),    # 夜の株、昼の株、高配当株、金、暗号資産、余力（第245部の割り方）
+        "N30": ((10, 295_312), (5, 210_938), 49_375, 49_375, 0, 70_000), "D": ((10, 295_312), None, 126_562, 126_562, 126_562, 0),     # 形 D の余力7万円は、元手の外から足す
+        "V6": ((5, 253_125), (5, 210_938), 0, 0, 0, 73_437)}             # 形 V6 は、ほかに Vantage を半分の大きさで回す（第235部）
+STOP = {"N5": (6.0, 7.5), "N": (5.5, 8.0), "N30": (6.5, 8.0), "D": (6.0, 7.0), "V6": (7.0, 8.0)}    # 月末の落ち込みで、全体をやめる線（万円）。夕方版、週末版（第239・242部）
+LIM_T = np.array([100, 200, 500, 700, 1e3, 1500, 2e3, 3e3, 5e3, 7e3, 1e4, 15e3, 2e4, 1e15])      # 東証の値幅：前の日の終値がこの値段より下なら、上下 LIM_W 円まで動く
+LIM_W = np.array([30, 50, 80, 100, 150, 300, 400, 500, 700, 1e3, 1500, 3e3, 4e3, 5e3])
 RISK, USD = 2_437.5, 161.53                                              # 形 V6 のオススメの形：1回・1銘柄の、ATR 1つぶんの円。ドル円（coin.npz に無い時に使う）
 DAYS, FX = {5: 2, 10: 3}, (30_000, 10_000)                               # 点数を平均する営業日、ドル円とユーロドルの通貨の数
 LINES = (5, 10, 20, 30, 60, 90, 150, 250, 360)
@@ -175,16 +178,26 @@ def money_days(last, first):
     return [r for r in out if r[1] or r[2]]
 
 
-def once(add, last, d, box, B, k):
-    """権利付き最終日 d に売り買いする高配当株"""
-    add(f"\n## 月に1回の株（{d.month}/{d.day} の引け）\n\n| 買う（{(d.month + 2) % 12 + 1}月の配当） | 会社 | 株数 | 目安の値段 |\n|---|---|---|---|")
-    G = payers(last, d, box)
+def locked(R):
+    """買い注文で押さえられるお金（株数 × ストップ高の値段）"""
+    return sum(int(q * (y + LIM_W[np.searchsorted(LIM_T, y, side="right")])) for *_, q, y in R)
+
+
+def once(add, last, d, box, B):
+    """月に1回の高配当株。権利付き最終日の引けで売り、次の営業日の引けで買う（S株では、売ったお金がその引けの買いに間に合わない。第245部）"""
+    if d == record(d.year, d.month):
+        add(f"\n## 月に1回の株：売り（{d.month}/{d.day} の引け）\n\n3か月前に買った3銘柄を、13:00〜14:00 の注文で売る（はじめの3か月は、売るものがない）。買いは次の営業日。")
+    r = before(d - DAY1)
+    if r != record(r.year, r.month):
+        return
+    add(f"\n## 月に1回の株：買い（{d.month}/{d.day} の引け）\n\n| 買う（{(r.month + 2) % 12 + 1}月の配当） | 会社 | 株数 | 目安の値段 |\n|---|---|---|---|")
+    G = payers(last, r, box)
     for _, c, q, y in G:
         add(f"| {c} | {name(c)} | {q} | {y:,.0f}円 |")
-    add("\n3か月前に買った3銘柄は、同じ引けで売る（はじめの3か月は買うだけ）。" + "".join(f"{c} は昼の株にもあるので、この日は引けで{b - q}株だけ売り、{q}株を残せば同じこと。" for _, c, q, _ in G for _, c2, b, _ in B if c == c2 and b > q))
+    add("\n13:00〜14:00 の注文で買う。" + "".join(f"{c} は昼の株にもあるので、この日は引けで{b - q}株だけ売り、{q}株を残せば同じこと。" for _, c, q, _ in G for _, c2, b, _ in B if c == c2 and b > q))
 
 
-def rest_of(add, form, z, box, k):
+def rest_of(add, form, z, gold, box, k):
     """金と暗号資産。形 V6 は Vantage の枚数"""
     if form == "V6":
         usd = float(z["usd"]) if "usd" in z else USD
@@ -192,7 +205,10 @@ def rest_of(add, form, z, box, k):
         add("\n## Vantage（朝9時と夜9時）\n\n- オススメの形を、いつものやり方のまま**半分の大きさ**で。1回の枚数は " + "、".join(f"**{c} {q:.2f}枚**" for c, q in lot.items()) + "（最小は0.01枚）。")
         add("- S&P500 の押し目買いは、やらなくてよい（外した方が少し手堅い）。")
         return
-    add(f"\n## 金と暗号資産（週末に1回だけ）\n\n- 金：{box:,.0f}円ぶんを持ったまま。")
+    if not box:
+        add(f"\n## 金\n\n{gold:,.0f}円ぶんを持ったまま。することはない。")
+        return
+    add(f"\n## 金と暗号資産（週末に1回だけ）\n\n- 金：{gold:,.0f}円ぶんを持ったまま。")
     for c in ("BTC", "ETH"):
         w = want(z[c])[-1]
         add(f"- {c}：**{w * box / 2:,.0f}円ぶん**にする（枠{box / 2:,.0f}円の{100 * w:.0f}%）。いま持っている額との差が{box / 20:,.0f}円より小さければ、そのまま。" + ("0円なら全部売る。" if w == 0 else ""))
@@ -207,7 +223,13 @@ def start():
     last = int(C.business[-1])
     E.fresh(C, first)
     J.last_same(last, ARG[4])
-    return first, form, k, last, np.load(ARG[3]), nights(last, form, k), noons(last, form, k), k * FORM[form][2], [int(k * v // 1000 * 1000) for v in FX]
+    return first, form, k, last, np.load(ARG[3]), nights(last, form, k), noons(last, form, k), [k * v for v in FORM[form][2:]], [int(k * v // 1000 * 1000) for v in FX]
+
+
+def room(form, A, B, x, k):
+    """余力の1行：夜の株の注文で押さえられるお金と、その時の現金"""
+    return (f"夜の株の注文を出す時、ストップ高の値段で約**{locked([r for r in A if r[0] == '夜の株']) / 1e4:.1f}万円**が押さえられる（引けで約定すると、多すぎた分は戻る）。"
+            + (f"余力として置いた{x / 1e4:.1f}万円を使う。" if x else f"元手とは別に、証券口座に{7 * k:.1f}万円ほどの余力が要る。") + "足りないと出たら、いちばん下の銘柄から株数を減らす。")
 
 
 def finish(L):
@@ -216,7 +238,7 @@ def finish(L):
 
 
 def week():
-    first, form, k, last, z, A, B, box, (usd, eur) = start()
+    first, form, k, last, z, A, B, (pay, gold, box, spare), (usd, eur) = start()
     u, L = days(first), []
     rest = [d for d in u if d == record(d.year, d.month)]
     add = L.append
@@ -238,16 +260,18 @@ def week():
         a, b = euro(d)
         add(f"| {d.month}/{d.day}（{WEEK[d.weekday()]}） | {'**9:54 売り → 10:20 買い戻し**' if g else '—'} | {f'{a} 売り → {b} 買い戻し' if e else '—'} |")
     add("\nドル円は、売ったらすぐ30銭上に損切りの注文を置く。")
-    if rest:
-        once(add, last, rest[0], box, B, k)
-    rest_of(add, form, z, box, k)
+    if pay:
+        for d in u:
+            once(add, last, d, pay, B)
+    rest_of(add, form, z, gold, box, k)
+    add("\n## 注文を出す時刻（SBI 証券の S株）\n\n- 夜の株の売り：引けの後〜翌朝7:00（金曜に買った分は、土日に出してよい）\n" + ("- 昼の株の買い：7:00〜10:30\n- 昼の株の売りと夜の株の買い：13:00〜14:00\n" if B else "- 夜の株の買い：10:30〜14:00\n") + "\n" + room(form, A, B, spare, k))
     add(f"\n## やめる目印\n\n月末の合計が、いちばん良かった月末より{STOP[form][1] * k:.1f}万円下がったら、全部止める。")
     finish(L)
 
 
 def day():
     """次の営業日1日ぶん（夕方版）。することを時刻の順に並べる"""
-    d, form, k, last, z, A, B, box, (usd, eur) = start()
+    d, form, k, last, z, A, B, (pay, gold, box, spare), (usd, eur) = start()
     L, one = [], lambda R: "、".join(f"{c}×{q}" for _, c, q, _ in R if q)
     add, buy, day0 = L.append, [r for r in A if r[0] == "夜の株"], C.date[last].astype(object)
     add(f"# {d.month}月{d.day}日（{WEEK[d.weekday()]}）の注文表")
@@ -261,15 +285,16 @@ def day():
     if any(q == d and g for q, g, _ in fx):
         add(f"| **9:54 → 10:20** | 国内FX | **ドル円{usd:,}通貨を売り → 買い戻し**。売ったらすぐ30銭上に損切りを置く |")
     if B:
-        add("| 12:35〜13:30 | 証券 | **売り**：昼の株を全部（引けの値段） |")
-    add(f"| 12:35〜13:30 | 証券 | **買い**：夜の株（引けの値段）　{one(buy)} |")
+        add("| 13:00〜14:00 | 証券 | **売り**：昼の株を全部（引けの値段） |")
+    add(f"| {'13:00' if B else '10:30'}〜14:00 | 証券 | **買い**：夜の株（引けの値段）　{one(buy)} |")
     if any(q == d and e for q, _, e in fx):
         add("| {} → {} | 国内FX | ユーロドル{:,}通貨を売り → 買い戻し |".format(*euro(d), eur))
     add("\n夜の株の控え（けさ寄らなかった銘柄や、買えない銘柄がある時だけ、上から）：" + one([r for r in A if r[0] == "控え"]))
-    if d == record(d.year, d.month):
-        once(add, last, d, box, B, k)
-    if form == "V6" or d == days(d)[-1]:
-        rest_of(add, form, z, box, k)
+    add("\n" + room(form, A, B, spare, k))
+    if pay:
+        once(add, last, d, pay, B)
+    if form == "V6" or box and d == days(d)[-1]:
+        rest_of(add, form, z, gold, box, k)
     add("\n## 銘柄の名前と目安の値段\n\n| 番号 | 会社 | 目安の値段 |\n|---|---|---|")
     for _, c, q, y in buy + B:
         add(f"| {c} | {name(c)} | {y:,.0f}円 |")
@@ -282,7 +307,7 @@ def year():
     global ZN, ZD
     load()
     ZN, ZD = np.load(ARG[1]), np.load(ARG[2])
-    Y, form, rows, box = int(ARG[3]), ARG[4], [], FORM[ARG[4]][2]
+    Y, form, rows, box = int(ARG[3]), ARG[4], [], FORM[ARG[4]][2]        # 高配当株の1つぶん
     bz = [int(b) for b in C.business]
     at = {b: C.date[b].astype(object) for b in bz}
     for a, b in zip(bz[:-1], bz[1:]):
@@ -291,8 +316,9 @@ def year():
         u = days(at[b])
         for d, g, e in money_days(at[a], at[b]) if at[b].year == Y else []:
             rows += [(a, d, "ドル円", "", FX[0], 0.)] * g + [(a, d, "ユーロドル", "", FX[1], 0.)] * e
-        for d in u:
-            rows += [(a, d, *r) for r in payers(a, d, box)] if d == record(d.year, d.month) else []
+        for d in u if box else []:
+            r = before(d - DAY1)
+            rows += [(a, d, *q) for q in payers(a, r, box)] if r == record(r.year, r.month) else []
         rows += [(a, u[0], *r) for r in nights(a, form) + noons(a, form)] if at[b].year == Y else []
     T = pd.DataFrame(rows, columns=["値段の最後の日", "日", "種類", "銘柄", "量", "目安の値段"])
     T["値段の最後の日"] = [str(C.date[i]) for i in T.値段の最後の日]
