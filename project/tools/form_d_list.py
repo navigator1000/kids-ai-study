@@ -19,6 +19,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 CMD, ARG = sys.argv[1], sys.argv[2:]
 DATA = os.path.join(HERE, "..", "research", "form_d_start")
+LIM_T = np.array([100, 200, 500, 700, 1e3, 1500, 2e3, 3e3, 5e3, 7e3, 1e4, 15e3, 2e4, 3e4, 5e4, 7e4, 1e5, 1e15])      # 東証の値幅制限：前の日の終値がこの値段より下なら、上下 LIM_W 円まで
+LIM_W = np.array([30, 50, 80, 100, 150, 300, 400, 500, 700, 1e3, 1500, 3e3, 4e3, 5e3, 7e3, 1e4, 15e3, 3e4])
 FORM = dict(D=(10, 295_312), D5=(5, 253_125))                            # 銘柄の数、夜の株に使うお金（円）
 
 
@@ -46,6 +48,24 @@ def one(a):
         np.savez(os.path.join(d, code + ".npz"), t=np.array([D(z) for z in x["timestamp"]], np.int32), v=v, d=div, p=spl, kind=m.get("instrumentType", ""), name=m.get("longName") or m.get("shortName") or "")
         return 1
     return 0
+
+
+def strange(t, v, p):
+    """行ごとに、値段があやしいか（第264部、research/price_error.md）。0＝ふつう、1＝前の終値から値幅制限を超えて動いた、2＝高値・安値が始値・終値と合わない、3＝前の日の行と5つの数字が全部同じ"""
+    fac, c = np.ones(len(t)), v[3].copy()
+    for d, r in p:
+        fac[t < d] *= r                                                  # 後の分割を戻して、その日の値段にする
+    seen = np.maximum.accumulate(np.where(c > 0, np.arange(len(c)), 0))
+    c = c[seen]                                                          # 終値の無い日は、前の終値のまま
+    x, a, b, out = v[:4] * fac, np.r_[np.nan, c[:-1]] * fac, np.r_[np.nan, np.nan, c[:-2]][:len(c)] * fac, np.zeros(len(t), int)
+    w = lambda y: LIM_W[np.minimum(np.searchsorted(LIM_T, np.nan_to_num(y), side="right"), len(LIM_W) - 1)]      # noqa: E731
+    tick = np.where(x <= 3000, 1, np.where(x <= 5000, 5, np.where(x <= 30000, 10, np.where(x <= 50000, 50, 100))))
+    with np.errstate(invalid="ignore"):
+        wide = w(a) * np.where(np.abs(a - b) >= w(b) - .6, 4, 1)         # 前の日が制限いっぱいで終わった時は、幅が広がることがある
+        out[(np.abs(x - a) > wide + 1.5 * tick).any(0)] = 1
+        out[(out == 0) & ((x[1] < np.maximum(x[0], x[3]) - .6 * tick[3]) | (x[2] > np.minimum(x[0], x[3]) + .6 * tick[3]))] = 2
+        out[(out == 0) & np.r_[False, (v[:, 1:] == v[:, :-1]).all(0)] & (v[4] > 0)] = 3
+    return out
 
 
 def fresh(C, day, k=-1):

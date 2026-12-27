@@ -39,6 +39,8 @@ LINES = (5, 10, 20, 30, 60, 90, 150, 250, 360)
 JP, DAY1 = holidays.Japan(years=range(2009, 2031)), dt.timedelta(days=1)
 WHEN = "\n為替を押す時刻の幅（第257部）：ドル円の売りは9:53〜9:54（9:56を過ぎたら休む）、買い戻しは10:20〜10:24。ユーロドルはどちらも前後5分までで、買い戻しは2分より遅らせない。"
 WEEK, SCORE = "月火水木金土日", {}                                      # SCORE：日ごとの点数 L（同じ日を2度計算しない）
+GUARD, ODD, SKIPPED = True, {}, {}                                       # 値段があやしい銘柄を外すか（第264部）、銘柄ごとのあやしい日、外した銘柄とわけ
+WHY = {1: "1日で値幅制限を超えて動いている", 2: "高値・安値と終値が合わない", 3: "前の日の行と同じ"}
 
 
 # ---------------------------------------------------------------- 暦
@@ -114,10 +116,11 @@ def want(x):
 
 # ---------------------------------------------------------------- 株
 def load():
-    global E, J, C, D
+    global E, J, C, D, strange
     a = list(ARG)
     sys.argv = ["x", a[0], a[1], a[2], "none"]
     import form_e_list as E                                              # noqa: E402
+    from form_d_list import strange                                      # noqa: E402
     sys.argv = ["x", a[0], a[2], "none"]
     import form_j_list as J                                              # noqa: E402
     C, D = E.C, J.L
@@ -125,6 +128,29 @@ def load():
 
 def shares(put, price):
     return int(min(put // price, 99)) if price > 0 else 0
+
+
+def safe(o, last, n):
+    """順位の上から n 銘柄の列。直前3営業日の値段があやしい銘柄は外して、下を繰り上げる（第264部、research/price_error.md）"""
+    out, near = [], {int(C.day[b]) for b in [b for b in C.business if b <= last][-3:]}
+    for j in o:
+        c = C.code[j]
+        if GUARD and c not in ODD:
+            _, t, v, _, p = C.stock[c]
+            ODD[c] = {int(t[i]): int(w) for i, w in enumerate(strange(t, v, p)) if w}
+        why = [ODD[c][d] for d in near if d in ODD[c]] if GUARD else []
+        if why:
+            SKIPPED[c] = max(why)
+            continue
+        out.append(int(j))
+        if len(out) == n:
+            break
+    return np.array(out, int)
+
+
+def warn(add):
+    if SKIPPED:
+        add("\n**値段があやしいので、一覧から外した銘柄**：" + "、".join(f"{c}（{WHY[w]}）" for c, w in SKIPPED.items()) + "。株の分割か、値段の取りまちがい。画面で確かめるまで買わない。")
 
 
 def nights(last, form, k=1.):
@@ -137,7 +163,7 @@ def nights(last, form, k=1.):
     v = np.array([SCORE[i] for i in use])[:, P]
     c = np.isfinite(v).sum(0)
     v = np.where(c > 0, np.nansum(v, 0) / np.maximum(c, 1), np.nan)
-    o = P[np.argsort(-np.nan_to_num(v, nan=-9), kind="stable")[:2 * n]]
+    o = safe(P[np.argsort(-np.nan_to_num(v, nan=-9), kind="stable")], last, 2 * n)
     return [("夜の株" if r < n else "控え", C.code[j], shares(k * put / n, C.yen[last, j]), C.yen[last, j]) for r, j in enumerate(o)]
 
 
@@ -147,8 +173,8 @@ def noons(last, form, k=1.):
     n, put = FORM[form][1]
     j, kind = D.circle(last)
     X, q = D.numbers(last, j)[0].astype(np.float32), np.flatnonzero(kind == 0)
-    o = q[np.argsort(-(E.pos((X @ ZD["w"])[q]) + E.pos(E.trees(ZD, X)[q])), kind="stable")[:n]]
-    return [("昼の株", C.code[c], shares(k * put / n, C.yen[last, c]), C.yen[last, c]) for c in j[o]]
+    o = safe(j[q[np.argsort(-(E.pos((X @ ZD["w"])[q]) + E.pos(E.trees(ZD, X)[q])), kind="stable")]], last, n)
+    return [("昼の株", C.code[c], shares(k * put / n, C.yen[last, c]), C.yen[last, c]) for c in o]
 
 
 def payers(last, day, box):
@@ -162,8 +188,9 @@ def payers(last, day, box):
         d = C.stock[C.code[j]][3]
         pay = d[d[:, 0].astype(int) == ex, 1].sum() if len(d) else 0.
         if size[j] > 0 and 0 < pay <= .1 * np.nan_to_num(D.CL[old, j]) and np.isfinite(D.CL[last, j]) and C.yen[last, j] <= box / 9 and np.isfinite(D.CL[old - 20:old + 1, j]).sum() >= 10:
-            out.append((pay / D.CL[last, j], C.code[j], shares(box / 9, C.yen[last, j]), C.yen[last, j]))
-    return [("高配当株", c, q, y) for _, c, q, y in sorted(out, key=lambda r: -r[0])[:3]]
+            out.append((pay / D.CL[last, j], C.code[j], shares(box / 9, C.yen[last, j]), C.yen[last, j], j))
+    out = {r[4]: r for r in sorted(out, key=lambda r: -r[0])}
+    return [("高配当株", *out[j][1:4]) for j in safe(list(out), last, 3)]
 
 
 def name(c):
@@ -263,6 +290,7 @@ def week():
         if t == "夜の株":
             add(f"| {c} | {name(c)} | {q or '休み'} | {y:,.0f}円 | {E.months(c, C.date[last]) or 'なし'} |")
     add("\n控え（買えない銘柄が出た時だけ、上から）：" + "、".join(f"{c}×{q}" for t, c, q, y in A if t == "控え"))
+    warn(add)
     if FORM[form][0][0] == 10 and rest:
         add(f"\n{rest[0]} の引けだけは、「配当の月」に{rest[0].month}月がある銘柄を買わない。")
     if B:
@@ -304,6 +332,7 @@ def day():
     if any(q == d and e for q, _, e in fx):
         add("| {} → {} | 国内FX | ユーロドル{:,}通貨を売り → 買い戻し（どちらも前後5分まで。買い戻しは2分より遅らせない） |".format(*euro(d), eur))
     add("\n夜の株の控え（けさ寄らなかった銘柄や、買えない銘柄がある時だけ、上から）：" + one([r for r in A if r[0] == "控え"]))
+    warn(add)
     add("\n" + room(form, A, B, spare, k))
     if pay:
         once(add, last, d, pay, B)
