@@ -91,7 +91,7 @@ def run():
         T["v"] = (row(x[LATE] / z), x[215] / z, .748, -t[LATE].mean() / z)
         B["v"] = (row((x - t)[LATE] / z), (x - t)[215] / z, .597)
         M2["v"] = skill(x, u) / z
-        w = dict(b=1, e=1, v=z, **({"y": side / BOX, "g": side / BOX} if side else {}))
+        w = dict(b=1, e=1, v=z, **({"y": side / BOX, "g": side / BOX} if side else {"y": 1e-9}))      # Q5K は高配当株も金もなし（数える道具が「2本目の柱」を要るので、ほぼゼロの量を入れる）
         r = U.table({name: w}, T, B, M2, dict(day), v, R, red, stab, {"v": n}).iloc[0]
         miss, see = stops(w, T, STOP[ed])
         ok = r["厳しい"] >= 2.43 and r["約定が不利"] >= 1.887 and r["事故"] >= 1.887 and r["夜が止まる：1年"] > 0 and r["夜が止まる：マイナス"] <= 20 and r["追い風なし：マイナス"] <= 10
