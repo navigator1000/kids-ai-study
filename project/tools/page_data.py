@@ -26,8 +26,8 @@
   research/after_fix/dash_fixsell.json・dash_fixcost.json・dash_fixdates.json  ドル円の仲値の後に売る形（after_fix/ の lines.csv・years.csv・cost.csv・stop.csv・real_cost.csv・yen.csv・dates_2027.csv）
   research/next_year/dash_outyear.json   1年回した時の幅（next_year/outlook.csv）と年末年始（year_end/winters.csv・main.csv）
   research/rank/dash_tried.json          ×だった8つの手法（それぞれの lines.csv・gate.csv）
-  research/rank/dash_forms.json・dash_formrun.json・dash_stages.json・dash_formyears.json・dash_formfirst.json・dash_formstops.json・dash_formfacts.json
-                                         新しい1位のグループ（日本株を引けで買って翌朝売る形）：順位と見込み・1日の流れ・口座を足す順番・年ごとの円・始めてからの数か月・やめる線・確かめの数字（第219〜244部の CSV と、rank/form_years.csv）
+  research/rank/dash_forms.json・dash_formrun.json・dash_stages.json・dash_formyears.json・dash_formfirst.json・dash_formstops.json・dash_formsplit.json・dash_formfive.json・dash_formfacts.json
+                                         新しい1位のグループ（日本株を引けで買って翌朝売る形）：順位と見込み・1日の流れ・口座を足す順番・年ごとの円・始めてからの数か月・やめる線・お金の割り方・5年続けた時・確かめの数字（第219〜253部の CSV。お金の割り方は s_kabu_rules/、年ごとの円は whole_2008/all_months.csv、やめる線と5年は after_line/）
   research/gold_breakout/dash_goldbreak.json オススメの形の決まりを金に当てた結果と年ごとの損益（gold_breakout/lines.csv・years.csv）
   research/other_coins/dash_expect.json  オススメの形の見込みを、見ていない10銘柄の成績と合わせて下げた値（other_coins/main.csv・more.csv・alone.csv と start_time/grid.csv・old_breakout/dash_oldcheck.json）。dash_plan.json の見込みもこの値
   research/mix_size/dash_fixyen.json・dash_fixlots.json  仲値の後の売りの年ごとの損益（2010〜2026年）と、オススメの形に何ロット足すか（mix_size/each_year.csv・lots.csv、after_fix/old_lines.csv・old_years.csv）
@@ -569,36 +569,37 @@ def combo():
 
 
 def forms():
-    """新しい1位のグループ（日本株を引けで買って翌朝売る形、第219〜244部）。金額は万円、97.5万円で回した時"""
+    """いまの1位のグループ（日本株を引けで買って翌朝売る形、第219〜253部）。金額は万円、97.5万円で回した時。お金の割り方は第245部、やめる線は第253部"""
     up = lambda v, n=1: None if v is None or pd.isna(v) else float(Decimal(str(v)).quantize(Decimal(1).scaleb(-n), ROUND_HALF_UP)) + 0.0      # 四捨五入  # noqa: E731
-    man = lambda v, n=1: None if v is None else up(float(v) / 1e4, n)    # noqa: E731
-    E, V, O, N = (rd(*p).set_index("形") for p in (("evening_guard", "forms.csv"), ("half_vantage", "forms.csv"), ("one_account", "forms.csv"), ("no_tailwind", "forms.csv")))
-    W, L, T = rd("weekly_calc", "forms.csv"), rd("shelf_life", "years.csv"), rd("take_home", "evening.csv")
-    W, L = W[W["場合"] == "週末"].set_index("形"), L[L["道すじ"] == "いま（直近23か月）"].set_index("形")
-    T = T[T["数え方"] == "割り引いた1年"].set_index("形")["手取り（20%の人）"]
+    man = lambda v, n=1: None if v is None or pd.isna(v) else up(float(v) / 1e4, n)      # noqa: E731
+    E, O, N = (rd(*p).set_index("形") for p in (("evening_guard", "forms.csv"), ("one_account", "forms.csv"), ("no_tailwind", "forms.csv")))
+    K, PF, L, T = rd("s_kabu_rules", "forms.csv"), rd("s_kabu_rules", "page_forms.csv").set_index("形"), rd("shelf_life", "years.csv"), rd("s_kabu_rules", "page_tax.csv")
+    K = K[K["余力の作り方"].str.startswith("本線")].assign(形=lambda t: t["形"] + " " + t["版"]).set_index("形")
+    T, L = T[T["数え方"] == "割り引いた1年"].set_index("形")["手取り"], L[L["道すじ"] == "いま（直近23か月）"].set_index("形")
     M, C = rd("reit_add", "forms_home.csv", index_col=0).loc["月1回版"], {r["key"]: r for r in json.load(open(os.path.join(RES, "rank", "dash_combo.json"), encoding="utf-8"))["rows"]}
-    X = rd("stop_cliff", "official.csv").set_index("形")
-    whole = lambda k: float(X.at[k, "全体"])                             # noqa: E731
-    now, v6, n5 = "いまのまま（オススメの形だけ）", V.loc["形 V6 夕方版"], E.loc["形 N5 夕方版"]
+    A = rd("after_line", "official.csv").set_index("形")
+    whole = lambda k: float(A.at[k, "全量の線"])                         # noqa: E731
+    now = "いまのまま（オススメの形だけ）"
     home, sp, four = (C[k] for k in ("国内だけ", "SP500", "4つ一緒"))
-    ev = lambda k: dict(割り引き=up(E.at[k, "厳しい"], 2), 安定度=up(E.at[k, "窓"], 2), **{"2019年から": up(E.at[k, "二〇一九年から"], 2)}, 年=man(E.at[k, "一年"]), 悪い年=man(E.at[k, "悪い5"]), 不利=up(E.at[k, "約定が不利"], 2))      # noqa: E731
-    old = lambda r: {k: r[k] for k in ("割り引き", "安定度", "2019年から", "年", "悪い年")}                     # noqa: E731
-    lit = lambda k: dict(追い風なし=man(L.at[k, "追い風なしの1年"]), 追い風なし_マイナス=up(L.at[k, "マイナスの年"]))      # noqa: E731
-    w = W.loc["形 N5 夕方版"]
+    six = ("割り引き", "安定度", "2019年から")
+    of = lambda r, *k: dict(zip(six, (up(r[c], 2) for c in k)))          # noqa: E731
+    hon = lambda k: dict(**of(K.loc[k], "厳しい", "窓", "二〇一九年から"), 不利=up(K.at[k, "約定が不利"], 2), 年=man(K.at[k, "割り引き：1年"]), 悪い年=man(K.at[k, "割り引き：悪い5%"]),      # noqa: E731
+                         追い風なし=man(K.at[k, "追い風なし：1年"]), 追い風なし_マイナス=up(K.at[k, "追い風なし：マイナス"]), 手取り=man(T[k]), やめる線=whole(k))
+    old = lambda r: {k: r[k] for k in (*six, "年", "悪い年")}            # noqa: E731
+    d, two = "形 D 夕方版", "国内FX・証券"
     rows = [
-        dict(key="N", 形="形 N 夕方版", 判定="★（仮）", 人="手堅さを優先。注文は多め", 口座="国内FX・証券・暗号資産の現物", 注文="40件", **ev("形 N 夕方版"), **lit("形 N 夕方版"), やめる線=whole("形 N 夕方版")),
-        dict(key="N5", 形="形 N5 夕方版", 判定="★（仮）", 人="夜・朝・昼すぎに5分ずつ", 口座="国内FX・証券・暗号資産の現物", 注文="20件", **ev("形 N5 夕方版"), **lit("形 N5 夕方版"), 手取り=man(T["★（仮）形 N5 夕方版"]), やめる線=whole("形 N5 夕方版")),
-        dict(key="D", 形="形 D 夕方版", 判定="★（仮）", 人="昼の売り買いはしたくない", 口座="国内FX・証券・暗号資産の現物", 注文="20件", **ev("形 D 夕方版"), **lit("形 D 夕方版"), 手取り=man(T["★（仮）形 D 夕方版"]), やめる線=whole("形 D 夕方版")),
-        dict(key="V6", 形="形 V6 夕方版", 判定="★（仮）", 人="Vantage も続けたい", 口座="Vantage・国内FX・証券", 注文="20件", 注文_注="＋9時と21時", 割り引き=up(v6["厳しい"], 2), 安定度=up(v6["窓"], 2), **{"2019年から": up(v6["二〇一九年から"], 2)}, 年=man(v6["割り引き：1年"]), 悪い年=man(v6["割り引き：悪い5%"]),
-             不利=up(v6["約定が不利"], 2), 追い風なし=man(v6["追い風なし：1年"]), 追い風なし_マイナス=up(v6["追い風なし：マイナス"]), 手取り=man(T["★（仮）形 V6 夕方版"]), やめる線=whole("形 V6 夕方版（押し目買いなし）")),
-        dict(key="W5", 形="形 N5 週末版", 判定="★（仮）", 人="表づくりは週末に1回", 口座="国内FX・証券・暗号資産の現物", 注文="20件", 割り引き=up(w["厳しい"], 2), 安定度=up(w["窓"], 2), **{"2019年から": up(w["二〇一九年から"], 2)}, 年=man(w["一年"]), 悪い年=man(w["悪い5"]),
-             不利=up(w["約定が不利"], 2), **lit("形 N5 週末版"), 手取り=man(T["★（仮）形 N5 週末版"]), やめる線=whole("形 N5 週末版")),
-        dict(key="M1", 形="月1回版", 判定="△", 人="注文は1日10件まで", 口座="国内FX・証券・暗号資産の現物", 注文="10件", 割り引き=up(M["割り引き十二月"], 2), 安定度=up(M["窓"], 2), **{"2019年から": up(M["二〇一九年から"], 2)}, 年=man(M["割り引いた一年"]), 悪い年=man(M["悪い5"]),
+        dict(key="N", 形="形 N 夕方版", 判定="★（仮）", 人="手堅さを優先。口座は2つ", 口座=two, 注文="40件", **hon("形 N 夕方版")),
+        dict(key="N5", 形="形 N5 夕方版", 判定="★（仮）", 人="注文は夜・朝・昼すぎの3回。口座は2つ", 口座=two, 注文="20件", **hon("形 N5 夕方版")),
+        dict(key="V6", 形="形 V6 夕方版", 判定="★（仮）", 人="Vantage も続けたい。口座は3つ", 口座="Vantage・" + two, 注文="20件", 注文_注="＋9時と21時", **hon("形 V6 夕方版")),
+        dict(key="D", 形=d, 判定="★（仮）", 人="昼の売り買いはしたくない。口座は3つ", 口座=two + "・暗号資産の現物", 注文="20件", **of(E.loc[d], "厳しい", "窓", "二〇一九年から"), 不利=up(E.at[d, "約定が不利"], 2), 年=man(E.at[d, "一年"]), 悪い年=man(E.at[d, "悪い5"]),
+             追い風なし=man(L.at[d, "追い風なしの1年"]), 追い風なし_マイナス=up(L.at[d, "マイナスの年"]), 手取り=man(T["形 D 夕方版（余力は外から）"]), やめる線=whole(d)),
+        dict(key="W5", 形="形 N5 週末版", 判定="★（仮）", 人="表づくりは週末に1回。口座は2つ", 口座=two, 注文="20件", **hon("形 N5 週末版")),
+        dict(key="M1", 形="月1回版", 判定="△", 人="注文は1日10件まで。口座は3つ", 口座=two + "・暗号資産の現物", 注文="10件", **of(M, "割り引き十二月", "窓", "二〇一九年から"), 年=man(M["割り引いた一年"]), 悪い年=man(M["悪い5"]),
              追い風なし=man(N.at["月1回版", "追い風なし1年"]), 追い風なし_マイナス=up(N.at["月1回版", "追い風なし：マイナス"])),
-        dict(key="国内", 形="国内だけの形", 判定="★（仮）", 人="前の1位。個別の株は買わない", 口座="国内FX・現物", 注文="なし", **old(home), 追い風なし=man(N.at["ページの1位（国内だけの形）", "追い風なし1年"]), 追い風なし_マイナス=up(N.at["ページの1位（国内だけの形）", "追い風なし：マイナス"])),
+        dict(key="国内", 形="国内だけの形", 判定="★（仮）", 人="個別の株は買わない", 口座="国内FX・現物", 注文="なし", **old(home), 追い風なし=man(N.at["ページの1位（国内だけの形）", "追い風なし1年"]), 追い風なし_マイナス=up(N.at["ページの1位（国内だけの形）", "追い風なし：マイナス"])),
         dict(key="4つ", 形="4つ一緒", 判定="★（仮）", 人="Vantage と国内FX だけで回す", 口座="Vantage・国内FX", 注文="なし", **old(four)),
         dict(key="持つだけ", 形="S&P500 を持つだけ", 判定="参考", 人="何もしない", 口座="投資信託など", 注文="なし", **old(sp)),
-        dict(key="いま", 形="オススメの形だけ", 判定="参考", 人="いまの Vantage だけ", 口座="Vantage", 注文="なし", 注文_注="9時と21時", 割り引き=up(O.at[now, "厳しい"], 2), 安定度=up(O.at[now, "窓"], 2), **{"2019年から": up(O.at[now, "二〇一九年から"], 2)}, 年=man(O.at[now, "割り引き：1年"]), 悪い年=man(O.at[now, "割り引き：悪い5%"]),
+        dict(key="いま", 形="オススメの形だけ", 判定="参考", 人="いまの Vantage だけ", 口座="Vantage", 注文="なし", 注文_注="9時と21時", **of(O.loc[now], "厳しい", "窓", "二〇一九年から"), 年=man(O.at[now, "割り引き：1年"]), 悪い年=man(O.at[now, "割り引き：悪い5%"]),
              不利=up(O.at[now, "約定が不利"], 2), 追い風なし=man(O.at[now, "追い風なし：1年"]), 追い風なし_マイナス=up(O.at[now, "追い風なし：マイナス"]), 手取り=man(T[now]))]
     cols = ("key", "順位", "形", "判定", "人", "口座", "注文", "注文_注", "割り引き", "安定度", "2019年から", "不利", "年", "悪い年", "手取り", "追い風なし", "追い風なし_マイナス", "やめる線")
     main = [r for r in rows if r["判定"] != "参考"]
@@ -607,54 +608,83 @@ def forms():
         r["順位"] = i + 1
     rows = [{k: r.get(k) for k in cols} for r in rows]
     F = {r["key"]: r for r in rows}
-    assert F["N5"]["年"] == 25.1 and F["N5"]["割り引き"] == 3.61 and F["V6"]["割り引き"] == 3.33
+    assert F["N5"]["年"] == 24.6 and F["N5"]["割り引き"] == 3.47 and F["V6"]["割り引き"] == 3.42
     save(rows, "rank", "dash_forms.json")
-    s7 = O.loc["形 V7S 夕方版"]
-    pick = lambda r, lose: dict(年=r["年"], 悪い年=r["悪い年"], 手取り=r["手取り"], マイナス=lose, 追い風なし_マイナス=r["追い風なし_マイナス"])      # noqa: E731
-    save([dict(key="段0", 段="いま", すること="Vantage でオススメの形だけ", 口座="足さない", **pick(F["いま"], up(O.at[now, "割り引き：マイナス"], 0))),
-          dict(key="段1", 段="1歩目", すること="証券口座で夜の株と昼の株を始め、Vantage は半分の大きさに", 口座="証券", 年=man(s7["割り引き：1年"]), 悪い年=man(s7["割り引き：悪い5%"]), 手取り=man(T["形 V7S 夕方版（証券口座を足した段）"]), マイナス=up(s7["割り引き：マイナス"], 0), 追い風なし_マイナス=up(s7["追い風なし：マイナス"])),
-          dict(key="段2", 段="2歩目", すること="ドル円とユーロドルを国内FX で足す（形 V6 夕方版）", 口座="国内FX", **pick(F["V6"], up(v6["割り引き：マイナス"], 0))),
-          dict(key="段3", 段="3歩目", すること="Vantage をやめて、金と暗号資産の現物に替える（形 N5 夕方版）", 口座="暗号資産の現物", **pick(F["N5"], up(n5["マイナス"], 0)))], "rank", "dash_stages.json")
+    s7 = PF.loc["形 V7S 夕方版"]
+    pick = lambda r, lose: dict(年=r["年"], 悪い年=r["悪い年"], 手取り=r["手取り"], マイナス=up(lose, 0), 追い風なし_マイナス=r["追い風なし_マイナス"])      # noqa: E731
+    save([dict(key="段0", 段="いま", すること="Vantage でオススメの形だけ", 口座="足さない", **pick(F["いま"], O.at[now, "割り引き：マイナス"])),
+          dict(key="段1", 段="1歩目", すること="証券口座で夜の株と昼の株を始め、Vantage は半分の大きさに", 口座="証券", 年=man(s7["割り引き：1年"]), 悪い年=man(s7["割り引き：悪い5%"]), 手取り=man(T["形 V7S 夕方版"]), マイナス=up(s7["割り引き：マイナス"], 1), 追い風なし_マイナス=up(s7["追い風なし：マイナス"])),
+          dict(key="段2", 段="2歩目", すること="ドル円とユーロドルを国内FX で足す（形 V6 夕方版）", 口座="国内FX", **pick(F["V6"], PF.at["形 V6 夕方版", "割り引き：マイナス"])),
+          dict(key="段3", 段="3歩目", すること="Vantage をやめて、配当の多い株と金に替える（形 N5 夕方版）", 口座="Vantage を閉じる", **pick(F["N5"], PF.at["形 N5 夕方版", "割り引き：マイナス"]))], "rank", "dash_stages.json")
+    # お金の割り方（円）
+    box, spare = 168_750, json.load(open(os.path.join(RES, "s_kabu_rules", "spare.json"), encoding="utf-8"))
+    split = {"N5": dict(国内FX=300_000, 夜の株=1.5 * box, 昼の株=1.25 * box, 配当の多い株=70_312.5, 金=70_312.5, 余力=70_312.5), "N": dict(国内FX=300_000, 夜の株=1.75 * box, 昼の株=1.25 * box, 配当の多い株=51_875, 金=51_875, 余力=65_000),
+             "V6": dict(国内FX=300_000, 夜の株=1.5 * box, 昼の株=1.25 * box, 余力=73_437.5, Vantage=137_500), "D": dict(国内FX=300_000, 夜の株=1.75 * box, 配当の多い株=126_562.5, 金=126_562.5, 暗号資産の現物=126_562.5)}
+    assert all(abs(sum(v.values()) - 975_000) < 1 for v in split.values()) and split["N"]["余力"] >= spare["形 N"] and split["N5"]["余力"] >= spare["形 N5"]
+    note = {"国内FX": "FX の口座", "夜の株": "引けで買い、翌朝売る", "昼の株": "12時30分に買い、引けで売る", "配当の多い株": "9銘柄を3か月ずつ", "金": "投信か ETF を持つだけ", "余力": "買い注文で押さえられる分", "Vantage": "オススメの形を半分の量で", "暗号資産の現物": "BTC と ETH"}
+    save([{"key": k, "箱": k, "注": note[k], **{f: man(v.get(k)) for f, v in split.items()}, "D_外": 7.0 if k == "余力" else None} for k in note], "rank", "dash_formsplit.json")
     # 1日の流れ
-    put = lambda q, n: f"{int(q * 168750 / n + .5):,}円まで"                  # noqa: E731
-    day = lambda hold: [                                                 # noqa: E731
+    put = lambda q, n: f"{int(q * box / n + .5):,}円まで"                 # noqa: E731
+    day = lambda: [                                                      # noqa: E731
         ("引けの後〜翌朝7:00", "引けで買えた夜の株を、翌朝の寄り付きで売る注文", "5銘柄、全部の株数"),
         ("7:00〜10:30", "昼の株を、12時30分の値段で買う注文", f"5銘柄、1つ{put(1.25, 5)}"),
         ("13:00〜14:00", "昼の株を引けで売る注文と、夜の株を引けで買う注文", f"夜の株は5銘柄、1つ{put(1.5, 5)}"),
         ("ゴトー日 9:54→10:20", "ドル円を売り、買い戻す", "3万通貨。30pips 上に損切り"),
-        ("平日 20:00→22:00", "ユーロドルを売り、買い戻す", "1万通貨。夏時間は19:00→21:00"),
-        ("月に1回の引け", "3か月前に買った配当の多い株を3つ売り、次の営業日の引けで新しい3つを買う", f"売りは権利付き最終日。いつも9銘柄、1つ{hold}円まで")]
-    run = [("N5", *r) for r in day("7,812")] + [("N5", "始める日", "金の投信か ETF を買い、そのまま持つ", "7.0万円"), ("N5", "土曜に1回", "BTC と ETH の現物の量を、勢いに合わせて直す", "上がる線の数で決める。合わせて7.0万円まで")]
-    run += [("V6", "毎日 9:00 と 21:00", "オススメの形を、いままでの半分の大きさで回す", "BTC 0.01枚・ETH 0.17枚ほど（12月25日の値段）")] + [("V6", *r) for r in day("8,160")]
-    save([{"key": f"{c}-{i + 1}", "組": c, "いつ": t, "何をする": d, "量": q} for i, (c, t, d, q) in enumerate(run)], "rank", "dash_formrun.json")
-    # 年ごとの円
-    B, O4, Y, H = rd("back_in_time", "forms.csv"), rd("thirty", "months.csv", index_col=0), rd("rank", "form_years.csv", index_col=0), rd("home_only", "years.csv", index_col=0)
-    b, m4 = B[(B["形"] == "形 N5") & (B["約定"] == "ふつう")].iloc[0], O4.groupby(O4.index.str[:4])["形 N5"].sum()
-    a5 = {**{y: b[f"{y}年"] for y in (2011, 2012, 2013)}, **{y: m4[str(y)] for y in range(2014, 2019)}, **{y: Y.at[y, "形 N5 夕方版"] for y in range(2019, 2027)}}
-    assert min(a5.values()) > 0, "マイナスの年が出たなら、言葉を書き直す"
-    save([{"key": f"円{y}", "年": f"{y}年", "注": "11月まで" if y == 2026 else "※" if y < 2014 else None, "N5": man(v), "国内だけ": man(H.at[y, "合計"]), "いま": man(Y.at[y, now]) if y > 2018 else None} for y, v in a5.items()], "rank", "dash_formyears.json")
+        ("平日 20:00→22:00", "ユーロドルを売り、買い戻す", "1万通貨。夏時間は19:00→21:00")]
+    hold = f"{int(split['N5']['配当の多い株'] / 9):,}"
+    run = [("N5", *r) for r in day()] + [("N5", "月に1回の引け", "3か月前に買った配当の多い株を3つ売り、次の営業日の引けで新しい3つを買う", f"売りは権利付き最終日。いつも9銘柄、1つ{hold}円まで"), ("N5", "始める日", "金の投信か ETF を買い、そのまま持つ", "7.0万円")]
+    run += [("V6", "毎日 9:00 と 21:00", "オススメの形を、いままでの半分の大きさで回す", "BTC 0.01枚・ETH 0.17枚ほど（12月25日の値段）")] + [("V6", *r) for r in day()]
+    save([{"key": f"{c}-{i + 1}", "組": c, "いつ": t, "何をする": w, "量": q} for i, (c, t, w, q) in enumerate(run)], "rank", "dash_formrun.json")
+    # 年ごとの円：2003〜2026年を、いまの割り方で1つにつないだもの（第248部）。2009年1月〜2010年8月は始値が壊れていて数えられない
+    Y = rd("whole_2008", "all_months.csv", index_col=0)["円"]
+    G, few = Y.groupby(Y.index.str[:4]), {2003: "5月から", 2010: "9月から", 2026: "11月まで"}
+    years = [{"key": f"円{y}", "年": f"{y}年", "注": few.get(int(y)), "N5": man(v.sum()), "負けた月": int((v < 0).sum()), "月の数": len(v), "いちばん悪い月": man(v.min())} for y, v in G]
+    k = next(i for i, r in enumerate(years) if r["key"] == "円2010")
+    years.insert(k, {"key": "円2009", "年": "2009年", "注": "始値が壊れていて数えない", "N5": None, "負けた月": None, "月の数": 0, "いちばん悪い月": None})
+    assert min(r["N5"] for r in years if r["N5"] is not None) > 0, "マイナスの年が出たなら、言葉を書き直す"
+    save(years, "rank", "dash_formyears.json")
     # 始めてからの数か月
-    K = rd("first_months", "look.csv")
-    K = K[K["形"] == "形 N5 夕方版"].set_index(["世界", "月"])
-    save([{"key": f"{t}か月", "期間": n, "真ん中": man(K.at[("見込みどおり", t), "真ん中"]), "悪い5": man(K.at[("見込みどおり", t), "悪い5パーセント"]), "マイナス": up(K.at[("見込みどおり", t), "マイナスの割合"], 1 if t == 6 else 0),
-           "止まった時": up(K.at[("全部止まった", t), "マイナスの割合"], 0)} for t, n in ((1, "1か月目"), (3, "3か月の合計"), (6, "6か月の合計"), (12, "1年の合計"))], "rank", "dash_formfirst.json")
-    save([{"key": k, "形": k.replace("（押し目買いなし）", ""), **{c: None if pd.isna(v) else float(v) for c, v in X.loc[k].items()}} for k in ("形 N5 夕方版", "形 N 夕方版", "形 D 夕方版", "形 V6 夕方版（押し目買いなし）", "形 N5 週末版")], "rank", "dash_formstops.json")
+    Q1 = rd("s_kabu_rules", "page_first.csv")
+    Q1 = Q1[Q1["形"] == "形 N5 夕方版"].set_index(["世界", "月"])
+    save([{"key": f"{t}か月", "期間": n, "真ん中": man(Q1.at[("見込みどおり", t), "真ん中"]), "悪い5": man(Q1.at[("見込みどおり", t), "悪い5パーセント"]), "マイナス": up(Q1.at[("見込みどおり", t), "マイナスの割合"], 1 if t == 6 else 0),
+           "止まった時": up(Q1.at[("全部止まった", t), "マイナスの割合"], 0)} for t, n in ((1, "1か月目"), (3, "3か月の合計"), (6, "6か月の合計"), (12, "1年の合計"))], "rank", "dash_formfirst.json")
+    # 5年続けた時（税の後、もうけを足す）
+    P5 = rd("after_line", "five_paths.csv")
+    out5 = P5[P5["お金"] == "引き出す"].set_index(["形", "場合", "年"]).loc[("形 N5 夕方版", "ふつう", 5)]
+    P5 = P5[P5["お金"] == "足す"].set_index(["形", "場合", "年"])
+    five = [("N5", "形 N5 夕方版", "いまの見込みのまま", "形 N5 夕方版", "ふつう"), ("V6", "形 V6 夕方版", "Vantage も続ける", "形 V6 夕方版", "ふつう"), ("持つだけ", "S&P500 を持つだけ", "何もしない", "S&P500 を持つだけ", "ふつう"), ("いま", "オススメの形だけ", "いまの Vantage だけ", now, "ふつう"),
+            ("N5風", "追い風が5年ずっと無い", "形 N5 夕方版", "形 N5 夕方版", "追い風なし"), ("N5半", "2年目に夜と昼の癖が消える", "形 N5 夕方版", "形 N5 夕方版", "2年目に夜と昼が消える"), ("N5全", "2年目に全部の癖が消える", "形 N5 夕方版", "形 N5 夕方版", "2年目に全部消える")]
+    save([{"key": k, "組": "比べる" if i < 4 else "だめな時", "形": a, "注": b, **{f"{y}年後": man(P5.at[(f, w, y), "真ん中"]) for y in (1, 3, 5)}, **{f"{y}年後の悪い5": man(P5.at[(f, w, y), "悪い5"]) for y in (1, 3, 5)},
+           "元手割れ": up(P5.at[(f, w, 5), "入れたお金を下回る"])} for i, (k, a, b, f, w) in enumerate(five)], "rank", "dash_formfive.json")
+    # やめる線：全体は第253部、柱ごとは第239部
+    X = rd("stop_cliff", "official.csv").set_index("形")
+    legs = {"形 V6 夕方版": "形 V6 夕方版（押し目買いなし）"}
+    stop = []
+    for k in ("形 N5 夕方版", "形 N 夕方版", "形 V6 夕方版", "形 D 夕方版", "形 N5 週末版"):
+        q = X.loc[legs.get(k, k)]
+        stop.append({"key": k, "形": k, "全量": float(A.at[k, "全量の線"]), "4分の1": float(A.at[k, "4分の1の間の線"]), "前の線": float(A.at[k, "前の線"]), **{c: None if pd.isna(q[c]) or (k == "形 V6 夕方版" and c == "高配当株") else float(q[c]) for c in ("夜の株", "昼の株", "高配当株", "ドル円", "ユーロドル")}})
+    save(stop, "rank", "dash_formstops.json")
     # 確かめの数字
-    U, G, Q = rd("back_in_time", "power.csv").set_index(["柱", "銘柄"]), rd("world_night", "groups.csv").set_index(["組", "期間"]), rd("back_in_time", "quake.csv").set_index("日")
-    q = (Q["夜の株5"] + Q["昼の株5"]).loc["2011-03-14":"2011-03-18"].cumsum()
+    U, W = rd("back_in_time", "power.csv").set_index(["柱", "銘柄"]), rd("world_night", "groups.csv").set_index(["組", "期間"])
     P = rd("shelf_life", "years.csv")
     P = P[(P["形"] == "形 N5 夕方版") & (P["道すじ"] == "続き")].set_index("年")
-    Z, S4, S1 = rd("thirty", "old.csv").set_index("形").loc["形 N5"], rd("evening_size", "table.csv").set_index(["形", "大きさ"]).loc[("形 N5 夕方版", "4分の1")], rd("evening_accounts", "table.csv").set_index(["形", "中身"]).loc[("形 N5 夕方版", "全部")]
-    era, less, watch, touch = "2019年1月〜2026年11月", rd("half_vantage", "less.csv").set_index("形").loc["形 V6 夕方版：押し目買いなし"], rd("leg_watch", "health.csv").set_index("柱"), rd("evening_touch", "table.csv")
-    noon = touch[(touch["版"] == "夕方版") & (touch["形"] == "形 D") & (touch["触らない所"] == "4 昼休みなし（12時30分買い）")]["一年"].iloc[0]
-    reit, touch = watch.loc["夜の不動産投信（点数 M、上位5 − 範囲の平均）"], touch[(touch["版"] == "夕方版") & (touch["形"] == "形 N5")].set_index("触らない所")["一年"]
-    fact = {"key": "まとめ", "昔_夜": up(U.at[("夜の株", 5), "選ぶ力"], 2), "昔_夜t": up(U.at[("夜の株", 5), "t"]), "昔_昼": up(U.at[("昼の株（寄り→引け）", 5), "選ぶ力"], 2), "昔_昼t": up(U.at[("昼の株（寄り→引け）", 5), "t"]), "昔_安定度": up(b["手堅さ"], 2), "昔_悪い月": man(b["一番悪い月"]),
-            "震災_底": man(q.min()), "震災_週": man(q.iloc[-1]), "震災_月": man(b["二〇一一年三月"]), "中_安定度": up(Z["ふつう"], 2), "海外_銘柄": 1488, "米国小型": up(G.at[("米国の小型", era), "夜50"], 3), "米国小型t": up(G.at[("米国の小型", era), "t 夜50"]), "欧州": up(G.at[("欧州", era), "夜50"], 3),
-            "欧州t": up(G.at[("欧州", era), "t 夜50"]), "米国大型_最近": up(G.at[("米国の大型", "2024〜26年"), "夜50"], 3), "弱まり_夜": up(100 * (1 - P.at[2028, "夜"] / P.at[2027, "夜"])), "弱まり_昼": up(100 * (1 - P.at[2028, "昼"] / P.at[2027, "昼"])), "いつまで": int(P.index[P["判定"] == "○"].max()),
-            "夜が止まった_年": man(S1["夜が止まった1年"]), "夜が止まった_マイナス": up(S1["夜が止まったマイナス"], 0), "両方止まった_年": man(S1["両方止まった1年"]), "両方止まった_マイナス": up(S1["両方止まったマイナス"], 0), "小さい_元手": up(S4["元手"]), "小さい_年": man(S4["一年"]), "小さい_悪い年": man(S4["悪い5"]),
-            "押し目なし_割り引き": up(less["厳しい"], 2), "押し目なし_年": man(less["割り引き：1年"]), "ドル円なし_年": man(touch["1 ドル円なし"]), "ユーロドルなし_年": man(touch["2 ユーロドルなし"]), "昼なし_年": man(noon),
-            "不動産投信_昔": up(reit["ふつう"], 3), "不動産投信_いま": up(reit["直近23か月"], 3), "V3_マイナス": up(N.at["形 V3（Vantage を続ける）", "追い風なし：マイナス"], 0), "TR1_マイナス": up(N.at["形 TR1", "追い風なし：マイナス"], 0),
-            "年の数": len(a5), "マイナスの年": int(sum(v < 0 for v in a5.values()))}
+    S1, Z = PF.loc["形 N5 夕方版"], rd("s_kabu_rules", "page_touch.csv", index_col=0)
+    R8, era = rd("eight_years", "feel.csv").set_index(["版", "種類"]), "2019年1月〜2026年11月"
+    noon = rd("evening_touch", "table.csv")
+    noon = noon[(noon["版"] == "夕方版") & (noon["形"] == "形 D") & (noon["触らない所"] == "4 昼休みなし（12時30分買い）")]["一年"].iloc[0]
+    peak = Y.loc["2003-05":"2008-12"].cumsum()
+    both = "夜の株（夕方版）＋昼の株（夕方版）が止まる："
+    e, two_ = "夕方版", "2つ一緒"
+    f5 = lambda k, w, y, c: man(P5.at[(k, w, y), c])                     # noqa: E731
+    fact = {"key": "まとめ", "昔_夜": up(U.at[("夜の株", 5), "選ぶ力"], 2), "昔_昼": up(U.at[("昼の株（寄り→引け）", 5), "選ぶ力"], 2), "海外_銘柄": 1488, "米国小型": up(W.at[("米国の小型", era), "夜50"], 3), "欧州": up(W.at[("欧州", era), "夜50"], 3), "米国大型_最近": up(W.at[("米国の大型", "2024〜26年"), "夜50"], 3),
+            "弱まり_夜": up(100 * (1 - P.at[2028, "夜"] / P.at[2027, "夜"])), "弱まり_昼": up(100 * (1 - P.at[2028, "昼"] / P.at[2027, "昼"])), "いつまで": int(P.index[P["判定"] == "○"].max()),
+            "両方止まった_年": man(S1[both + "1年"]), "両方止まった_マイナス": up(S1[both + "マイナス"], 0), "夜が止まった_年": man(S1["夜の株（夕方版）が止まる：1年"]), "夜が止まった_マイナス": up(S1["夜の株（夕方版）が止まる：マイナス"], 0),
+            "小さい_元手": up(97.5 / 4), "小さい_年": man(Z.at["4分の1", "割り引き：1年"]), "小さい_悪い年": man(Z.at["4分の1", "割り引き：悪い5%"]), "ドル円なし_年": man(Z.at["ドル円なし", "割り引き：1年"]), "ユーロドルなし_年": man(Z.at["ユーロドルなし", "割り引き：1年"]), "昼なし_年": man(noon),
+            "月の数": len(Y), "負けた月": int((Y < 0).sum()), "年の平均": man(Y.mean() * 12), "マイナスの年": sum(r["N5"] < 0 for r in years if r["N5"] is not None), "いちばん悪い月": man(Y.min()), "いちばん悪い月_いつ": Y.idxmin(),
+            "暴落_年": man(Y.loc["2008-01":"2008-12"].sum()), "暴落_へこみ": up(float((peak.cummax() - peak).loc["2008-01"]) / 1e4, 2),
+            "手ざわり_夜": round(R8.at[(e, "夜の株"), "一件の平均円"]), "手ざわり_夜勝ち": up(R8.at[(e, "夜の株"), "勝った件"], 0), "手ざわり_昼": round(R8.at[(e, "昼の株"), "一件の平均円"]), "手ざわり_昼勝ち": up(R8.at[(e, "昼の株"), "勝った件"], 0),
+            "手ざわり_プラスの日": up(R8.at[(e, two_), "プラスの日"], 0), "手ざわり_続けて負け": int(R8.at[(e, two_), "続けて負けた日"]), "手ざわり_悪い日": up(R8.at[(e, two_), "いちばん悪い日"] / 1e4), "五年_N5": f5("形 N5 夕方版", "ふつう", 5, "真ん中"), "五年_いま": f5(now, "ふつう", 5, "真ん中"),
+            "五年_引き出す": man(out5["真ん中"]), "五年_引き出す_悪い": man(out5["悪い5"])}
     save([fact], "rank", "dash_formfacts.json")
     print(json.dumps(fact, ensure_ascii=False))
 

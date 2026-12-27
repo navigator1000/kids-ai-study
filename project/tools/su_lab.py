@@ -6,6 +6,7 @@
   python3 -I -W ignore project/tools/su_lab.py run  <11個> <npz>    余力の作り方ごとに、形の強さと守りを数える
   python3 -I -W ignore project/tools/su_lab.py low  <11個>          口座のお金が減った時に、夜の株の注文がどれだけ小さくなるか（夕方版だけ）
   python3 -I -W ignore project/tools/su_lab.py page <11個> <npz>    直した割り方の、手取り・年ごとの円・始めてからの数か月（案内の文書とページに載せる数字）
+  python3 -I -W ignore project/tools/su_lab.py touch <11個> <npz>   直した割り方の形 N5 夕方版で、為替の片方を外した時と、4分の1の大きさ（端数の株数と1,000通貨の切り捨てまで）で始める時
   python3 -I -W ignore project/tools/su_lab.py pay  <11個>          高配当株を、権利付き最終日の次の営業日の引けで買った時（売ったお金を待つ）の、もとの決まりとの差
 """
 import contextlib
@@ -334,5 +335,48 @@ def page():
     print(K.round(1).to_string(index=False))
 
 
+def touch():
+    """後から足した整理：直した割り方の形 N5 夕方版で、為替の片方を外した時と、4分の1の大きさで回した時"""
+    sys.argv = ["x", "none", *ARG]
+    import ru_lab as U                                                   # noqa: E402
+    U.OUT = OUT
+    L, BAD, MU, day, v, R, red, stab = U.legs()
+    J = tools()
+    with contextlib.redirect_stdout(io.StringIO()):
+        J.D.load(range(2019, 2027))                                      # legs() が週末版の表に替えたままなので、夕方版に戻す
+    H1 = J.E.G.bars(ARG[4])[0]
+    row, LATE, NOW = (lambda x: np.tile(x, (144, 1))), slice(120, 215), slice(192, 215)      # noqa: E731
+    small = dict(v=1.5, d=1, y=70_312.5 / BOX, g=70_312.5 / BOX)
+    FM = {"そのまま": dict(b=1, e=1, **small), "ドル円なし": dict(e=1, **small), "ユーロドルなし": dict(b=1, **small)}
+    T = U.table(FM, L, BAD, MU, day, v, R, red, stab)
+    one, f, yields0 = R.PUT, .25, J.S.yields                             # 4分の1：株数の端数は切り捨て、ドル円7,000・ユーロドル2,000通貨
+    A = J.K.lists(next(iter(J.L.KEY)), J.L.ranks("main"), 5, None)
+    R.PUT = f * one
+    J.S.yields = lambda b, t: yields0(b * f, t) / f
+    a, t = (x / 1.5 / f for x in J.L.yen(A, 5, 1.5 * R.PUT))
+    x, u = (z / 1.5 / f for z in J.pair(5, A))
+    q = [z / f for z in J.noon(5, H1)]
+    r = small["y"]
+    R.PUT = one                                                          # yields() は中で R.PUT をかけるので、大きさを二重に小さくしない
+    y0, y2, y4 = (np.ravel(J.S.yields(r, k)) / r for k in (0., 2., 4.))
+    J.S.yields = yields0
+    L2, B2, M2, D2 = dict(L), dict(BAD), dict(MU), dict(day)
+    L2["v"], B2["v"] = (row(a[LATE]), a[215], .748, -t[LATE].mean()), (row((a - t)[LATE]), (a - t)[215], .597)
+    M2["v"] = min(.748 * (x - u)[LATE].mean(), (x - u)[NOW].mean())
+    D2["d"] = (q[0], q[0] - q[1], q[1], DAY)
+    L2["d"], B2["d"] = (row(q[0][LATE]), q[0][215], .75, -q[1][LATE].mean()), (row((q[0] - q[1])[LATE]), (q[0] - q[1])[215], .75)
+    L2["y"], B2["y"] = (row(y2[LATE]), y2[215], .75, -(y0 - y2)[LATE].mean()), (row(y4[LATE]), y4[215], .75)
+    K = U.table({"4分の1": dict(b=7_000 / 7_500, e=2_000 / 2_500, **small)}, L2, B2, M2, D2, v, R, red, stab)
+    yen = [k for k in K.columns if "：1年" in k or "悪い5%" in k] + ["月末の落ち込み"]
+    K[yen] = K[yen] * f                                                  # 本当の大きさ（24.4万円で回した円）に戻す
+    T = pd.concat([T, K])
+    c = ["月末の落ち込み"] + [k for k in SHOW if k in T.columns]
+    T[c].round(3).to_csv(os.path.join(OUT, "page_touch.csv"))
+    P = T[c].copy()
+    P[[k for k in c if k in yen]] /= 1e4
+    print(P.round(3).T.to_string())
+    print("4分の1の柱（1口あたり、円/月）：夜", round(a[LATE].mean()), "もと", round(L["v"][0].mean()), "　昼", round(q[0][LATE].mean()), "もと", round(L["d"][0].mean()), "　高配当", round(y2[LATE].mean()), "もと", round(L["y"][0].mean()))
+
+
 if __name__ == "__main__":
-    dict(need=need, run=run, low=low, pay=pay, page=page)[CMD]()
+    dict(need=need, run=run, low=low, pay=pay, page=page, touch=touch)[CMD]()
