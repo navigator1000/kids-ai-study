@@ -23,6 +23,7 @@ python3 -I -W ignore project/tools/form_sheet.py day /tmp/px project/research/fo
 ```
 
 - **1日2回版**（昼の株を朝の寄りで買い、注文を夕方と昼休みにまとめる、第266部）は、形の名前に `-2` を付ける（`N5-2`・`N-2`・`V6-2`。`week` でも同じ）。銘柄と株数は、いつもの形と同じものが出る。
+- **国内FX 25万円の割り方**（全量にしてから、第274部、[fx_cash.md](fx_cash.md)）を頼まれたら、大きさの `1` のうしろに `25` を付ける。
 - 週末版は、最後の行の `day` を `week` に替える。日付は次の週の最初の営業日。
 - 健康診断は `python3 -I -W ignore project/tools/form_check.py /tmp/px project/research/form_d_start/model_2026.npz project/research/form_j_start/model_day_2026.npz`。最後に出る8行の○△×をそのまま伝える。`project/research/shelf_life/daily.csv` に新しい日が足されるので、保存する。
 - 月末の判定を頼まれたら、送られた数字を作業用の場所の csv に写し、`python3 -I -W ignore project/tools/month_end.py <csv> <N5・N・N30・D・V6> [週末版]` を動かして、最後の1行をそのまま伝える（列の書き方は道具の先頭にある。第273部、[first_year.md](first_year.md)）。口座の数字はリポジトリに置かず、答えたら csv を残さない。

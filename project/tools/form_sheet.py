@@ -6,7 +6,8 @@
 使い方
   1. 株の値段     python3 -I -W ignore project/tools/form_d_list.py  get  <値段の置き場>
   2. 暗号資産     python3 -I -W ignore project/tools/form_sheet.py   coin <coin.npz>
-  3. 紙を作る     python3 -I -W ignore project/tools/form_sheet.py   week|day <値段の置き場> <夜の式> <昼の式> <coin.npz> <次の営業日 2026-12-28> <N5・N・N30・D・V6> <書き出す md> [<倍率。4分の1なら 0.25>]
+  3. 紙を作る     python3 -I -W ignore project/tools/form_sheet.py   week|day <値段の置き場> <夜の式> <昼の式> <coin.npz> <次の営業日 2026-12-28> <N5・N・N30・D・V6> <書き出す md> [<倍率。4分の1なら 0.25> [25]]
+                 いちばん後ろに 25 を付けると、国内FX の口座を30万円ではなく25万円にして、5万円を株に回す割り方（第274部。全量にしてから使う）
                  形の名前に -2 を付けると「1日2回版」（N5-2 など。昼の株を朝の寄りで買い、注文を夕方と昼休みにまとめる。第266部）
                  （week は N5・N・D・V6 だけ。N30 の週末版は、やめる線を数えていない）
   確かめ用        python3 -I -W ignore project/tools/form_sheet.py   year|daily <値段の置き場> <夜の式> <昼の式> <年> <N5・N・D・V6> <書き出す csv>      （年の全部の週／全部の営業日）
@@ -43,6 +44,7 @@ BUY_GOLD = "まだ買っていなければ、東証の 314A（iシェアーズ �
 WEEK, SCORE, NAME = "月火水木金土日", {}, {}                             # SCORE：日ごとの点数 L（同じ日を2度計算しない）、NAME：日本語の会社名
 SELL = "売る数は、いつも**買った数だけ**。同じ銘柄を高配当株としても持っている日が1年に10日ほどあるので、持っている数の全部は売らない。"
 TWO = False                                                              # 1日2回版（第266部）：昼の株を、前の晩の注文で朝の寄りに買う
+SLIM, GROW = [], 72.5 / 67.5                                             # 国内FX 25万円の割り方か、その時に株の柱を何倍にするか（第274部）
 GUARD, ODD, SKIPPED = True, {}, {}                                       # 値段があやしい銘柄を外すか（第264部）、銘柄ごとのあやしい日、外した銘柄とわけ
 WHY = {1: "1日で値幅制限を超えて動いている", 2: "高値・安値と終値が合わない", 3: "前の日の行と同じ"}
 
@@ -234,6 +236,10 @@ def locked(R):
     return sum(int(q * (y + LIM_W[np.searchsorted(LIM_T, y, side="right")])) for *_, q, y in R)
 
 
+def slim(k):
+    return f"（国内FX の口座は{25 * k:g}万円。ドル円は、残高が{20.4 * k:.1f}万円より少なければ{int(20 * k) * 1000:,}通貨、{13.6 * k:.1f}万円より少なければ{int(10 * k) * 1000:,}通貨に落とす）" if SLIM else ""
+
+
 def noon():
     """昼の注文を出す時刻。12時30分の約定を待たなくてよい1日2回版は、10時30分から"""
     return "10:30〜14:00" if TWO else "13:00〜14:00"
@@ -278,6 +284,9 @@ def start():
     load()
     ZN, ZD = np.load(ARG[1]), np.load(ARG[2])
     first, form, k = dt.date.fromisoformat(ARG[4]), ARG[5].removesuffix("-2"), float(ARG[7]) if len(ARG) > 7 else 1.
+    if len(ARG) > 8 and ARG[8] == "25":                                  # 国内FX の口座を25万円にして、5万円を株に回す割り方（第274部）
+        SLIM.append(1)
+        FORM[form] = tuple((v[0], v[1] * GROW) if isinstance(v, tuple) else v and v * GROW for v in FORM[form])
     TWO = ARG[5].endswith("-2") and FORM[form][1] is not None
     last = int(C.business[-1])
     E.fresh(C, first)
@@ -313,7 +322,7 @@ def week():
     rest = [d for d in u if d == record(d.year, d.month)]
     add = L.append
     add(f"# 今週の注文表　{u[0]}（{WEEK[u[0].weekday()]}）〜{u[-1]}（{WEEK[u[-1].weekday()]}）")
-    add(f"形 {form} 週末版{'（1日2回版）' if TWO else ''}、元手{97.5 * k:.1f}万円。株の値段は{C.date[last]}の終値まで。")
+    add(f"形 {form} 週末版{'（1日2回版）' if TWO else ''}、元手{97.5 * k:.1f}万円{slim(k)}。株の値段は{C.date[last]}の終値まで。")
     add("**注文の画面の値段が、目安と2割以上ちがう銘柄は買わない**（株の分割か、値段のまちがい。第264部）。")
     add("\n## 夜の株（毎日：引けの値段で買い、翌朝の寄りの値段で売る）\n\n| 番号 | 会社 | 株数 | 目安の値段 | 配当の月 |\n|---|---|---|---|---|")
     for t, c, q, y in A:
@@ -348,7 +357,7 @@ def day():
     japanese([r[1] for r in A + B])
     add, buy, day0 = L.append, [r for r in A if r[0] == "夜の株"], C.date[last].astype(object)
     add(f"# {d.month}月{d.day}日（{WEEK[d.weekday()]}）の注文表")
-    add(f"形 {form} 夕方版{'（1日2回版）' if TWO else ''}、元手{97.5 * k:.1f}万円。株の値段は{C.date[last]}の終値まで。\n\n| いつ | どこ | すること |\n|---|---|---|")
+    add(f"形 {form} 夕方版{'（1日2回版）' if TWO else ''}、元手{97.5 * k:.1f}万円{slim(k)}。株の値段は{C.date[last]}の終値まで。\n\n| いつ | どこ | すること |\n|---|---|---|")
     fx = [r for r in money_days(day0, d) if r[0] <= d]
     for q, _, _ in fx[:-1] if fx and fx[-1][0] == d else fx:             # 株の休みの日（ゴトー日は株の営業日にしかないので、ユーロドルだけ）
         add("| {}/{}（{}）{} → {} | 国内FX | ユーロドル{:,}通貨を売り → 買い戻し |".format(q.month, q.day, WEEK[q.weekday()], *euro(q), eur))
