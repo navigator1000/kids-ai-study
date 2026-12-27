@@ -4,6 +4,7 @@
 使い方：python3 -I -W ignore project/tools/tq_lab.py run <su_lab.py touch と同じ11個> <ru_lab.py prep の npz>
 """
 import contextlib
+import gc
 import io
 import os
 import sys
@@ -39,8 +40,15 @@ def run():
     oc = np.where(good, C / np.where(good, O, 1), np.nan)                # 引け ÷ 寄り
     H1 = J.E.G.bars(ARG[4])[0]
     ho = np.where(good & (np.abs(H1 / np.where(good, O, 1) - 1) <= .3), H1 / np.where(good, O, 1), np.nan)      # 12時30分 ÷ 寄り
-    LN, score = next(iter(J.L.KEY)), J.L.ranks("main")
-    A = J.K.lists(LN, score, 5, None, first="2014-01-06")
+    LN, score, z0 = next(iter(J.L.KEY)), J.L.ranks("main"), np.load(os.path.join(ARG[3], "tab_main.npz"))
+    for Y in range(2014, 2018):                                          # 2014〜17年の点数 L は、その年より前だけで学んだ式（to_lab.py と同じ）
+        q = np.load(os.path.join(ARG[3], f"early_{Y}.npz"))
+        i, j = z0["i"][q["e"]], z0["j"][q["e"]]
+        st = np.r_[0, np.flatnonzero(np.diff(i)) + 1, len(i)]
+        for x, y in zip(st[:-1], st[1:]):
+            score[i[x], j[x:y]] = (J.L.P.pos(q["lin"][x:y]) + J.L.P.pos(q["tree"][x:y])) / 2
+    Y19 = np.datetime64("2019-01-01")
+    A = [a_ for a_ in J.K.lists(LN, score, 5, None, first="2014-02-01") if not M.DAY[a_[0]] < Y19 <= M.DAY[a_[1]]]      # 年をまたぐ2018年12月28日の晩は、本体の数え方に入っていないので外す
 
     def nights(entry, exit_):
         """夜の一覧を、entry（引け・昼・寄り）で買い、次の営業日の exit_（寄り・昼・引け）で売った時の、1口あたりの月の円・範囲に置いた円・置いたお金と、日ごとの％"""
@@ -64,6 +72,8 @@ def run():
 
     def noons(entry, exit_, years):
         """昼の一覧を、entry で買い exit_ で売った時の、1口あたり（昼の株は1.25口）の月の円・置いたお金と、日ごとの％"""
+        M.FE = D.T = None                                                 # 前の表を先に捨てる（メモリが足りなくなるため）
+        gc.collect()
         with contextlib.redirect_stdout(io.StringIO()):
             D.load(years)
         b, y, put, pc = D.play(0, 5, 1.5 * R.PUT)[4], np.zeros(T_), np.zeros(T_), {}
@@ -145,6 +155,15 @@ def run():
         put_in(nm, what + f"（{use}）", leg(x, nu, tick, zero, -np.mean(tick)), None, dict(small, v=1.5))
     T = pd.DataFrame(rows)
     T.round(3).to_csv(os.path.join(OUT, "table.csv"), index=False)
+    del rows[:]                                                          # 後から足した参考（判定は変えない）：昼の株だけやめて続ける
+    for f in (0., *FEE):
+        cn = f * put
+        put_in(f"夜だけ {100*f:.2f}%", "手数料がつく（昼の株はやめる）", leg(base - cn, pool, tick, cn, -(np.mean(tick) + cn[LATE].mean())), None, dict(small, v=1.5))
+    more = pd.DataFrame(rows)
+    more.round(3).to_csv(os.path.join(OUT, "extra.csv"), index=False)
+    more[[k for k in more.columns if "1年" in k or "悪い5%" in k]] /= 1e4
+    print("参考（後から足した。判定には使わない）")
+    print(more.round(2).drop(columns="変わること").set_index("場合").T.to_string())
     pd.DataFrame(info).round(3).to_csv(os.path.join(OUT, "ratio.csv"), index=False)
     pd.DataFrame(one).round(4).to_csv(os.path.join(OUT, "once.csv"), index=False)
     P = T.copy()
