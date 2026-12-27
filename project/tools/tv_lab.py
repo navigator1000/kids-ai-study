@@ -99,7 +99,7 @@ def look(name, x, hit, start, every, rng):
     for nm, a, b in (("2019〜26年", A1, B1), ("2014〜18年", A0, A1)):
         k = (x.index >= a) & (x.index < b)
         v, h, s, free = x[k], hit[k], start[k], ~every[k]
-        key = np.array([d[:4] + str(pd.Timestamp(d).dayofweek) for d in s])
+        key = np.array([str(d)[:4] + str(pd.Timestamp(str(d)).dayofweek) for d in s])
         pool = {q: v.to_numpy()[(key == q) & free] for q in set(key[h])}
         pool = {q: (p if len(p) else v.to_numpy()[free]) for q, p in pool.items()}
         draw = np.array([np.mean([pool[q][rng.integers(len(pool[q]))] for q in key[h]]) for _ in range(2000)])
@@ -116,7 +116,8 @@ def look(name, x, hit, start, every, rng):
 def run():
     os.makedirs(OUT, exist_ok=True)
     E, rng = events(), np.random.default_rng(270)
-    days = np.load(ARG[0])["days"].astype("datetime64[D]").astype(str)
+    Z = np.load(ARG[0])
+    days = Z["days"].astype("datetime64[D]").astype(str)[(Z["V"] > 0).sum(1) >= 300]       # 2017〜18年は祝日にも行があるので、売買のある日だけにする
     num = {d: i for i, d in enumerate(days)}
     N = pd.read_csv(os.path.join(RES, "mistakes", "night.csv")).set_index("日")["夜の株のもうけ"].dropna()
     H = pd.read_csv(os.path.join(RES, "mistakes", "noon.csv")).set_index("日")["昼の株のもうけ"].dropna()
