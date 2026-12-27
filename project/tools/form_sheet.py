@@ -136,6 +136,17 @@ def shares(put, price):
     return int(min(put // price, 99)) if price > 0 else 0
 
 
+def fill(put, y):
+    """何銘柄かの株数をまとめて決める：1銘柄ずつ切り捨てた後、余ったお金の範囲で、端数の大きい銘柄から1株ずつ足す（第275部、research/odd_money.md）"""
+    n, q = len(y), [shares(put / len(y), p) for p in y]
+    left = put - sum(a * p for a, p in zip(q, y))
+    for j in np.argsort([-(put / n / p % 1) if p > 0 else 0 for p in y], kind="stable"):
+        if 0 < y[j] <= left and q[j] < 99:
+            q[j] += 1
+            left -= y[j]
+    return q
+
+
 def safe(o, last, n):
     """順位の上から n 銘柄の列。直前3営業日の値段があやしい銘柄は外して、下を繰り上げる（第264部、research/price_error.md）"""
     out, near = [], {int(C.day[b]) for b in [b for b in C.business if b <= last][-3:]}
@@ -170,7 +181,8 @@ def nights(last, form, k=1.):
     c = np.isfinite(v).sum(0)
     v = np.where(c > 0, np.nansum(v, 0) / np.maximum(c, 1), np.nan)
     o = safe(P[np.argsort(-np.nan_to_num(v, nan=-9), kind="stable")], last, 2 * n)
-    return [("夜の株" if r < n else "控え", C.code[j], shares(k * put / n, C.yen[last, j]), C.yen[last, j]) for r, j in enumerate(o)]
+    q = fill(k * put, C.yen[last, o[:n]]) + [shares(k * put / n, C.yen[last, j]) for j in o[n:]]      # 控えは、1銘柄ぶんのお金で切り捨て
+    return [("夜の株" if r < n else "控え", C.code[j], q[r], C.yen[last, j]) for r, j in enumerate(o)]
 
 
 def noons(last, form, k=1.):
@@ -180,7 +192,7 @@ def noons(last, form, k=1.):
     j, kind = D.circle(last)
     X, q = D.numbers(last, j)[0].astype(np.float32), np.flatnonzero(kind == 0)
     o = safe(j[q[np.argsort(-(E.pos((X @ ZD["w"])[q]) + E.pos(E.trees(ZD, X)[q])), kind="stable")]], last, n)
-    return [("昼の株", C.code[c], shares(k * put / n, C.yen[last, c]), C.yen[last, c]) for c in o]
+    return [("昼の株", C.code[c], q, C.yen[last, c]) for c, q in zip(o, fill(k * put, C.yen[last, o]))]
 
 
 def payers(last, day, box):
@@ -196,7 +208,8 @@ def payers(last, day, box):
         if size[j] > 0 and 0 < pay <= .1 * np.nan_to_num(D.CL[old, j]) and np.isfinite(D.CL[last, j]) and C.yen[last, j] <= box / 9 and np.isfinite(D.CL[old - 20:old + 1, j]).sum() >= 10:
             out.append((pay / D.CL[last, j], C.code[j], shares(box / 9, C.yen[last, j]), C.yen[last, j], j))
     out = {r[4]: r for r in sorted(out, key=lambda r: -r[0])}
-    return [("高配当株", *out[j][1:4]) for j in safe(list(out), last, 3)]
+    o = safe(list(out), last, 3)
+    return [("高配当株", out[j][1], q, out[j][3]) for j, q in zip(o, fill(box / 9 * len(o), [out[j][3] for j in o]))]
 
 
 def name(c):
