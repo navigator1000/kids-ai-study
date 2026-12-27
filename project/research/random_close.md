@@ -40,7 +40,7 @@
 |---|---|---|
 | ドイツ（Xetra） | ずらす（幅は書かれていない） | [Aquis の解説](https://www.aquis.eu/news/closing-auctions)、[2011年の論文](https://ideas.repec.org/p/crf/wpaper/11-9.html) |
 | フランス・オランダ・ベルギー（ユーロネクスト） | 30秒 | [The TRADE の解説](https://www.thetradenews.com/thought-leadership/liquidity-is-for-closers/) |
-| イギリス（ロンドン証券取引所） | 最大30秒 | [取引所の手引き](https://docs.londonstockexchange.com/sites/default/files/documents/s-t-description-ofis.pdf) |
+| イギリス（ロンドン証券取引所） | 最大30秒 | [取引所の手引き](https://docs.londonstockexchange.com/sites/default/files/documents/n1014_attach1.pdf) |
 | スウェーデン・フィンランド（ナスダック北欧） | 30秒 | [取引所の説明](https://www.nasdaq.com/solutions/nordic-auctions) |
 | スイス | 最大2分 | [取引所の手引き](https://www.six-group.com/dam/download/the-swiss-stock-exchange/trading/trading-provisions/regulation/trading-guides/trading-guide.pdf) |
 | スペイン | 30秒 | [スペインの解説](https://www.estrategiasdeinversion.com/herramientas/diccionario/mercados/sistema-de-interconexion-bursatil-espanol-sibe-t-438) |
