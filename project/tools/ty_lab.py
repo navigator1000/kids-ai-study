@@ -20,7 +20,7 @@ OUT = os.path.join(DOC, "first_year")
 os.makedirs(OUT, exist_ok=True)
 T0 = time.time()
 Z = {k: v for f in sys.argv[1:3] for k, v in np.load(f).items()}
-BASE, BOX, N, YEARS = 975_000., 168_750., 40_000, 3
+BASE, BOX, N, YEARS = 975_000., 168_750., 40_000, int(os.environ.get("YEARS", 3))      # 年の数は、tz_lab.py から変えて使う
 POOL = .000103 * 245 / 12 * 1.25 * BOX
 s = 70_312 / BOX
 hold = lambda y, g: dict(b=1, e=1, y=y / BOX, g=g / BOX)                   # noqa: E731
@@ -139,37 +139,42 @@ def test(form, U, bad, G, size, n=2000):
     return wrong, months
 
 
-rows, curve, tool = [], [], []
-for form in FORM:
-    for w in WORLD:
-        U, bad = paths(form, w), ill(form, w)
-        for way in ("手引き", "はじめから全量"):
-            G, size = walk(form, U, bad, way == "手引き")
-            tot = sum(G.values())
-            y1 = tot[:, :12].sum(1)
-            net = y1 - tax({g: G[g][:, :12].sum(1) for g in G})
-            rows.append(dict(形=form, 世界=w, 始め方=way, 真ん中=np.median(y1) / 1e4, 悪い5=np.quantile(y1, .05) / 1e4, 良い5=np.quantile(y1, .95) / 1e4, マイナス=100 * (y1 < 0).mean(),
-                             手取り=np.median(net) / 1e4, 手取り悪い5=np.quantile(net, .05) / 1e4, 五か月目に全量=100 * (size[:, 4] == 1).mean(), 一年でやめた=100 * (size[:, 11] == 0).mean(),
-                             三年の合計=np.median(tot.sum(1)) / 1e4, 三年の悪い5=np.quantile(tot.sum(1), .05) / 1e4))
-            if way == "手引き":
-                c = np.cumsum(tot[:, :12], 1) / 1e4
-                curve += [dict(形=form, 世界=w, 月=m + 1, 真ん中=np.median(c[:, m]), 悪い5=np.quantile(c[:, m], .05), 良い5=np.quantile(c[:, m], .95), 全量の割合=100 * (size[:, m] == 1).mean(), やめた割合=100 * (size[:, m] == 0).mean()) for m in range(12)]
-                if form in ("形 N5 夕方版", "形 V6 夕方版", "形 N5 週末版"):
-                    tool.append((form, w, *test(form, U, bad, G, size)))
-T = pd.DataFrame(rows)
-T.round(3).to_csv(os.path.join(OUT, "table.csv"), index=False)
-pd.DataFrame(curve).round(3).to_csv(os.path.join(OUT, "months.csv"), index=False)
-print(T.round(1).to_string(index=False))
-print(pd.DataFrame(curve).query("形 == '形 N5 夕方版'").round(1).to_string(index=False))
-print("道具の答えのちがい（形、世界、ちがった月、くらべた月）", tool)
-q = T.set_index(["形", "世界", "始め方"]).loc["形 N5 夕方版"]
-a, z, fa, fz = q.loc[("これから", "手引き")], q.loc[("全部止まった", "手引き")], q.loc[("これから", "はじめから全量")], q.loc[("全部止まった", "はじめから全量")]
-L = [("1. これから：真ん中12万円以上、マイナス2%以下", a.真ん中 >= 12 and a.マイナス <= 2, f"{a.真ん中:.1f}万円、{a.マイナス:.1f}%"),
-     ("2. 全部止まった：損の真ん中が3万円より浅く、悪い5%が10万円より浅い", z.真ん中 > -3 and z.悪い5 > -10, f"{z.真ん中:.1f}万円、{z.悪い5:.1f}万円"),
-     ("3. これから：5か月目に全量が90%以上、まちがってやめるのが3%以下", a.五か月目に全量 >= 90 and a.一年でやめた <= 3, f"{a.五か月目に全量:.1f}%、{a.一年でやめた:.1f}%"),
-     ("4. はじめから全量とくらべ、もうけ65%以上・損は半分以下", a.真ん中 >= .65 * fa.真ん中 and z.真ん中 >= .5 * fz.真ん中, f"{100 * a.真ん中 / fa.真ん中:.0f}%、損 {z.真ん中:.1f} と {fz.真ん中:.1f}万円"),
-     ("5. 月末の道具の答えが全部同じ", sum(t[2] for t in tool) == 0, f"{sum(t[3] for t in tool):,}か月のうち、ちがい{sum(t[2] for t in tool)}")]
-pd.DataFrame([dict(線=a, 判定="○" if b else "×", 数字=c) for a, b, c in L]).to_csv(os.path.join(OUT, "lines.csv"), index=False)
-for a, b, c in L:
-    print("○" if b else "×", a, "：", c)
-print(f"{time.time() - T0:.0f}秒")
+def main():
+    rows, curve, tool = [], [], []
+    for form in FORM:
+        for w in WORLD:
+            U, bad = paths(form, w), ill(form, w)
+            for way in ("手引き", "はじめから全量"):
+                G, size = walk(form, U, bad, way == "手引き")
+                tot = sum(G.values())
+                y1 = tot[:, :12].sum(1)
+                net = y1 - tax({g: G[g][:, :12].sum(1) for g in G})
+                rows.append(dict(形=form, 世界=w, 始め方=way, 真ん中=np.median(y1) / 1e4, 悪い5=np.quantile(y1, .05) / 1e4, 良い5=np.quantile(y1, .95) / 1e4, マイナス=100 * (y1 < 0).mean(),
+                                 手取り=np.median(net) / 1e4, 手取り悪い5=np.quantile(net, .05) / 1e4, 五か月目に全量=100 * (size[:, 4] == 1).mean(), 一年でやめた=100 * (size[:, 11] == 0).mean(),
+                                 三年の合計=np.median(tot.sum(1)) / 1e4, 三年の悪い5=np.quantile(tot.sum(1), .05) / 1e4))
+                if way == "手引き":
+                    c = np.cumsum(tot[:, :12], 1) / 1e4
+                    curve += [dict(形=form, 世界=w, 月=m + 1, 真ん中=np.median(c[:, m]), 悪い5=np.quantile(c[:, m], .05), 良い5=np.quantile(c[:, m], .95), 全量の割合=100 * (size[:, m] == 1).mean(), やめた割合=100 * (size[:, m] == 0).mean()) for m in range(12)]
+                    if form in ("形 N5 夕方版", "形 V6 夕方版", "形 N5 週末版"):
+                        tool.append((form, w, *test(form, U, bad, G, size)))
+    T = pd.DataFrame(rows)
+    T.round(3).to_csv(os.path.join(OUT, "table.csv"), index=False)
+    pd.DataFrame(curve).round(3).to_csv(os.path.join(OUT, "months.csv"), index=False)
+    print(T.round(1).to_string(index=False))
+    print(pd.DataFrame(curve).query("形 == '形 N5 夕方版'").round(1).to_string(index=False))
+    print("道具の答えのちがい（形、世界、ちがった月、くらべた月）", tool)
+    q = T.set_index(["形", "世界", "始め方"]).loc["形 N5 夕方版"]
+    a, z, fa, fz = q.loc[("これから", "手引き")], q.loc[("全部止まった", "手引き")], q.loc[("これから", "はじめから全量")], q.loc[("全部止まった", "はじめから全量")]
+    L = [("1. これから：真ん中12万円以上、マイナス2%以下", a.真ん中 >= 12 and a.マイナス <= 2, f"{a.真ん中:.1f}万円、{a.マイナス:.1f}%"),
+         ("2. 全部止まった：損の真ん中が3万円より浅く、悪い5%が10万円より浅い", z.真ん中 > -3 and z.悪い5 > -10, f"{z.真ん中:.1f}万円、{z.悪い5:.1f}万円"),
+         ("3. これから：5か月目に全量が90%以上、まちがってやめるのが3%以下", a.五か月目に全量 >= 90 and a.一年でやめた <= 3, f"{a.五か月目に全量:.1f}%、{a.一年でやめた:.1f}%"),
+         ("4. はじめから全量とくらべ、もうけ65%以上・損は半分以下", a.真ん中 >= .65 * fa.真ん中 and z.真ん中 >= .5 * fz.真ん中, f"{100 * a.真ん中 / fa.真ん中:.0f}%、損 {z.真ん中:.1f} と {fz.真ん中:.1f}万円"),
+         ("5. 月末の道具の答えが全部同じ", sum(t[2] for t in tool) == 0, f"{sum(t[3] for t in tool):,}か月のうち、ちがい{sum(t[2] for t in tool)}")]
+    pd.DataFrame([dict(線=a, 判定="○" if b else "×", 数字=c) for a, b, c in L]).to_csv(os.path.join(OUT, "lines.csv"), index=False)
+    for a, b, c in L:
+        print("○" if b else "×", a, "：", c)
+    print(f"{time.time() - T0:.0f}秒")
+
+
+if __name__ == "__main__":
+    main()
