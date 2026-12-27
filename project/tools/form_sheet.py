@@ -7,6 +7,7 @@
   1. 株の値段     python3 -I -W ignore project/tools/form_d_list.py  get  <値段の置き場>
   2. 暗号資産     python3 -I -W ignore project/tools/form_sheet.py   coin <coin.npz>
   3. 紙を作る     python3 -I -W ignore project/tools/form_sheet.py   week|day <値段の置き場> <夜の式> <昼の式> <coin.npz> <次の営業日 2026-12-28> <N5・N・N30・D・V6> <書き出す md> [<倍率。4分の1なら 0.25>]
+                 形の名前に -2 を付けると「1日2回版」（N5-2 など。昼の株を朝の寄りで買い、注文を夕方と昼休みにまとめる。第266部）
                  （week は N5・N・D・V6 だけ。N30 の週末版は、やめる線を数えていない）
   確かめ用        python3 -I -W ignore project/tools/form_sheet.py   year|daily <値段の置き場> <夜の式> <昼の式> <年> <N5・N・D・V6> <書き出す csv>      （年の全部の週／全部の営業日）
 """
@@ -39,6 +40,7 @@ LINES = (5, 10, 20, 30, 60, 90, 150, 250, 360)
 JP, DAY1 = holidays.Japan(years=range(2009, 2031)), dt.timedelta(days=1)
 WHEN = "\n為替を押す時刻の幅（第257部）：ドル円の売りは9:53〜9:54（9:56を過ぎたら休む）、買い戻しは10:20〜10:24。ユーロドルはどちらも前後5分までで、買い戻しは2分より遅らせない。"
 WEEK, SCORE = "月火水木金土日", {}                                      # SCORE：日ごとの点数 L（同じ日を2度計算しない）
+TWO = False                                                              # 1日2回版（第266部）：昼の株を、前の晩の注文で朝の寄りに買う
 GUARD, ODD, SKIPPED = True, {}, {}                                       # 値段があやしい銘柄を外すか（第264部）、銘柄ごとのあやしい日、外した銘柄とわけ
 WHY = {1: "1日で値幅制限を超えて動いている", 2: "高値・安値と終値が合わない", 3: "前の日の行と同じ"}
 
@@ -214,10 +216,15 @@ def locked(R):
     return sum(int(q * (y + LIM_W[np.searchsorted(LIM_T, y, side="right")])) for *_, q, y in R)
 
 
+def noon():
+    """昼の注文を出す時刻。12時30分の約定を待たなくてよい1日2回版は、10時30分から"""
+    return "10:30〜14:00" if TWO else "13:00〜14:00"
+
+
 def once(add, last, d, box, B):
     """月に1回の高配当株。権利付き最終日の引けで売り、次の営業日の引けで買う（S株では、売ったお金がその引けの買いに間に合わない。第245部）"""
     if d == record(d.year, d.month):
-        add(f"\n## 月に1回の株：売り（{d.month}/{d.day} の引け）\n\n3か月前に買った3銘柄を、13:00〜14:00 の注文で売る（はじめの3か月は、売るものがない）。買いは次の営業日。")
+        add(f"\n## 月に1回の株：売り（{d.month}/{d.day} の引け）\n\n3か月前に買った3銘柄を、{noon()} の注文で売る（はじめの3か月は、売るものがない）。買いは次の営業日。")
     r = before(d - DAY1)
     if r != record(r.year, r.month):
         return
@@ -225,7 +232,7 @@ def once(add, last, d, box, B):
     G = payers(last, r, box)
     for _, c, q, y in G:
         add(f"| {c} | {name(c)} | {q} | {y:,.0f}円 |")
-    add("\n13:00〜14:00 の注文で買う。" + "".join(f"{c} は昼の株にもあるので、この日は引けで{b - q}株だけ売り、{q}株を残せば同じこと。" for _, c, q, _ in G for _, c2, b, _ in B if c == c2 and b > q))
+    add(f"\n{noon()} の注文で買う。" + "".join(f"{c} は昼の株にもあるので、この日は引けで{b - q}株だけ売り、{q}株を残せば同じこと。" for _, c, q, _ in G for _, c2, b, _ in B if c == c2 and b > q))
 
 
 def rest_of(add, form, z, gold, box, k):
@@ -247,10 +254,11 @@ def rest_of(add, form, z, gold, box, k):
 
 def start():
     """day と week の共通のはじめ"""
-    global ZN, ZD
+    global ZN, ZD, TWO
     load()
     ZN, ZD = np.load(ARG[1]), np.load(ARG[2])
-    first, form, k = dt.date.fromisoformat(ARG[4]), ARG[5], float(ARG[7]) if len(ARG) > 7 else 1.
+    first, form, k = dt.date.fromisoformat(ARG[4]), ARG[5].removesuffix("-2"), float(ARG[7]) if len(ARG) > 7 else 1.
+    TWO = ARG[5].endswith("-2") and FORM[form][1] is not None
     last = int(C.business[-1])
     E.fresh(C, first)
     J.last_same(last, ARG[4])
@@ -277,14 +285,14 @@ def stop(form, ed, k):
 
 
 def week():
-    if STOP.get(ARG[5], (0, 0))[1] is None:
+    if STOP.get(ARG[5].removesuffix("-2"), (0, 0))[1] is None:
         sys.exit(f"×× 形 {ARG[5]} の週末版は、やめる線をまだ数えていないので作らない。day（夕方版）を使う。")
     first, form, k, last, z, A, B, (pay, gold, box, spare), (usd, eur) = start()
     u, L = days(first), []
     rest = [d for d in u if d == record(d.year, d.month)]
     add = L.append
     add(f"# 今週の注文表　{u[0]}（{WEEK[u[0].weekday()]}）〜{u[-1]}（{WEEK[u[-1].weekday()]}）")
-    add(f"形 {form} 週末版、元手{97.5 * k:.1f}万円。株の値段は{C.date[last]}の終値まで。")
+    add(f"形 {form} 週末版{'（1日2回版）' if TWO else ''}、元手{97.5 * k:.1f}万円。株の値段は{C.date[last]}の終値まで。")
     add("**注文の画面の値段が、目安と2割以上ちがう銘柄は買わない**（株の分割か、値段のまちがい。第264部）。")
     add("\n## 夜の株（毎日：引けの値段で買い、翌朝の寄りの値段で売る）\n\n| 番号 | 会社 | 株数 | 目安の値段 | 配当の月 |\n|---|---|---|---|---|")
     for t, c, q, y in A:
@@ -295,7 +303,7 @@ def week():
     if FORM[form][0][0] == 10 and rest:
         add(f"\n{rest[0]} の引けだけは、「配当の月」に{rest[0].month}月がある銘柄を買わない。")
     if B:
-        add("\n## 昼の株（毎日：12時30分の値段で買い、その日の引けの値段で売る）\n\n| 番号 | 会社 | 株数 | 目安の値段 |\n|---|---|---|---|")
+        add(f"\n## 昼の株（毎日：{'朝の寄り' if TWO else '12時30分'}の値段で買い、その日の引けの値段で売る）\n\n| 番号 | 会社 | 株数 | 目安の値段 |\n|---|---|---|---|")
         for _, c, q, y in B:
             add(f"| {c} | {name(c)} | {q or '休み'} | {y:,.0f}円 |")
     add(f"\n## 為替\n\n| 日 | ドル円 {usd:,}通貨 | ユーロドル {eur:,}通貨 |\n|---|---|---|")
@@ -307,7 +315,7 @@ def week():
         for d in u:
             once(add, last, d, pay, B)
     rest_of(add, form, z, gold, box, k)
-    add("\n## 注文を出す時刻（SBI 証券の S株）\n\n- 夜の株の売り：引けの後〜翌朝7:00（金曜に買った分は、土日に出してよい）\n" + ("- 昼の株の買い：7:00〜10:30\n- 昼の株の売りと夜の株の買い：13:00〜14:00\n" if B else "- 夜の株の買い：10:30〜14:00\n") + "\n" + room(form, A, B, spare, k))
+    add("\n## 注文を出す時刻（SBI 証券の S株）\n\n- 夜の株の売り：引けの後〜翌朝7:00（金曜に買った分は、土日に出してよい）\n" + ("- 昼の株の買い：引けの後〜翌朝7:00（夜の株の売りと一緒に出す）\n- 昼の株の売りと夜の株の買い：10:30〜14:00（昼休みでよい）\n- 夕方に出し忘れたら：7:00〜10:30 に同じ注文を出す（12時30分の値段になる）\n" if TWO else "- 昼の株の買い：7:00〜10:30\n- 昼の株の売りと夜の株の買い：13:00〜14:00\n" if B else "- 夜の株の買い：10:30〜14:00\n") + "\n" + room(form, A, B, spare, k))
     add("\n## やめる目印\n\n" + stop(form, 1, k))
     finish(L)
 
@@ -318,20 +326,22 @@ def day():
     L, one = [], lambda R: "、".join(f"{c}×{q}" for _, c, q, _ in R if q)
     add, buy, day0 = L.append, [r for r in A if r[0] == "夜の株"], C.date[last].astype(object)
     add(f"# {d.month}月{d.day}日（{WEEK[d.weekday()]}）の注文表")
-    add(f"形 {form} 夕方版、元手{97.5 * k:.1f}万円。株の値段は{C.date[last]}の終値まで。\n\n| いつ | どこ | すること |\n|---|---|---|")
+    add(f"形 {form} 夕方版{'（1日2回版）' if TWO else ''}、元手{97.5 * k:.1f}万円。株の値段は{C.date[last]}の終値まで。\n\n| いつ | どこ | すること |\n|---|---|---|")
     fx = [r for r in money_days(day0, d) if r[0] <= d]
     for q, _, _ in fx[:-1] if fx and fx[-1][0] == d else fx:             # 株の休みの日（ゴトー日は株の営業日にしかないので、ユーロドルだけ）
         add("| {}/{}（{}）{} → {} | 国内FX | ユーロドル{:,}通貨を売り → 買い戻し |".format(q.month, q.day, WEEK[q.weekday()], *euro(q), eur))
-    add("| 朝7時まで | 証券 | **売り**：前の営業日の引けで買った夜の株を全部（寄りの値段） |")
+    add(f"| {'引けの後〜' if TWO else ''}朝7時まで | 証券 | **売り**：前の営業日の引けで買った夜の株を全部（寄りの値段） |")
     if B:
-        add(f"| 7:00〜10:30 | 証券 | **買い**：昼の株（12時30分の値段）　{one(B)} |")
+        add(f"| {'引けの後〜朝7時まで' if TWO else '7:00〜10:30'} | 証券 | **買い**：昼の株（{'朝の寄り' if TWO else '12時30分'}の値段）　{one(B)} |")
     if any(q == d and g for q, g, _ in fx):
         add(f"| **9:54 → 10:20** | 国内FX | **ドル円{usd:,}通貨を売り → 買い戻し**。売ったらすぐ30銭上に損切りを置く（売りは9:53〜9:54、9:56を過ぎたら休む。買い戻しは10:20〜10:24） |")
     if B:
-        add("| 13:00〜14:00 | 証券 | **売り**：昼の株を全部（引けの値段） |")
-    add(f"| {'13:00' if B else '10:30'}〜14:00 | 証券 | **買い**：夜の株（引けの値段）　{one(buy)} |")
+        add(f"| {noon()} | 証券 | **売り**：昼の株を全部（引けの値段） |")
+    add(f"| {noon() if B else '10:30〜14:00'} | 証券 | **買い**：夜の株（引けの値段）　{one(buy)} |")
     if any(q == d and e for q, _, e in fx):
         add("| {} → {} | 国内FX | ユーロドル{:,}通貨を売り → 買い戻し（どちらも前後5分まで。買い戻しは2分より遅らせない） |".format(*euro(d), eur))
+    if TWO:
+        add("\n昼の注文は、12時〜13時の昼休みでよい。夕方の注文を出し忘れたら、7:00〜10:30 に同じ注文（売りも買いも）を出す。12時30分の値段になる。")
     add("\n夜の株の控え（けさ寄らなかった銘柄や、買えない銘柄がある時だけ、上から）：" + one([r for r in A if r[0] == "控え"]))
     warn(add)
     add("\n" + room(form, A, B, spare, k))

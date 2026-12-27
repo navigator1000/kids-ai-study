@@ -6,6 +6,7 @@
 
 > kids-ai-study の枝 `claude/bitcoin-gold-technical-analysis-k0eyta` にある `project/research/how_to_sheet.md` を読んで、あすの注文表（形 N5、元手97.5万円の4分の1）を出してください。
 
+- 昼休みと夕方にしか画面を開けないなら「1日2回版で」と足す。
 - 週に1回だけの形なら「今週の注文表（形 N5 週末版）」、Vantage を続ける形なら「形 V6」と書き換える。
 - 月に1回は「健康診断もしてください」と足す。
 - 頼む時間は、引けの後（15時50分ごろ）から翌朝7時まで。週末版は、週の最後の営業日の引けの後から月曜の朝7時まで。
@@ -21,6 +22,7 @@ python3 -I -W ignore project/tools/form_sheet.py coin /tmp/coin.npz
 python3 -I -W ignore project/tools/form_sheet.py day /tmp/px project/research/form_d_start/model_2026.npz project/research/form_j_start/model_day_2026.npz /tmp/coin.npz <次の営業日 2026-12-29> <N5・N・N30・D・V6> /tmp/sheet.md <大きさ。4分の1なら 0.25、全量なら 1>
 ```
 
+- **1日2回版**（昼の株を朝の寄りで買い、注文を夕方と昼休みにまとめる、第266部）は、形の名前に `-2` を付ける（`N5-2`・`N-2`・`V6-2`。`week` でも同じ）。銘柄と株数は、いつもの形と同じものが出る。
 - 週末版は、最後の行の `day` を `week` に替える。日付は次の週の最初の営業日。
 - 健康診断は `python3 -I -W ignore project/tools/form_check.py /tmp/px project/research/form_d_start/model_2026.npz project/research/form_j_start/model_day_2026.npz`。最後に出る8行の○△×をそのまま伝える。`project/research/shelf_life/daily.csv` に新しい日が足されるので、保存する。
 - 約定の答え合わせを頼まれたら、画面の数字を csv に写して `project/tools/fill_check.py` の `get` と `run` を順に回す（書き方は [fill_check.md](fill_check.md)）。
@@ -35,7 +37,7 @@ python3 -I -W ignore project/tools/form_sheet.py day /tmp/px project/research/fo
 2. 「株の値段は◯◯の終値まで」が、いちばん新しい営業日になっているか。
 3. 夜の株が5銘柄（形 N・N30・D は10銘柄）、昼の株が5銘柄（形 N は10銘柄、形 D はなし）あるか。
 
-注文を出す時刻（SBI 証券の S株）：引けの注文は13時〜14時、昼の株の買いは7時〜10時30分、夜の株の売りは引けの後〜翌朝7時（[s_kabu_rules.md](s_kabu_rules.md)）。
+注文を出す時刻（SBI 証券の S株）：引けの注文は13時〜14時、昼の株の買いは7時〜10時30分、夜の株の売りは引けの後〜翌朝7時（[s_kabu_rules.md](s_kabu_rules.md)）。1日2回版は、昼の株の買いも引けの後〜翌朝7時、引けの注文は10時30分〜14時（12時〜13時の昼休みでよい）。
 
 ## 選ぶ紙・やめる線
 
