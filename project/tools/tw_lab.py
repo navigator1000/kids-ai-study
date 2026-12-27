@@ -15,7 +15,7 @@ import pandas as pd
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "research", "gold_which")
 CMD, DIR = sys.argv[1:3]
-FEE = {"1326": 0.40, "1328": 0.55, "1540": 0.44, "1672": 0.39, "314A": 0.22, "425A": 0.1775}      # 信託報酬（%、税込みの年率。手引きに書く前に公式の数字を確かめる）
+FEE = {"1326": 0.40, "1328": 0.176, "1540": 0.44, "1672": 0.39, "314A": 0.22, "425A": 0.1775}      # 信託報酬（%、税込みの年率。手引きに書く前に公式の数字を確かめる）
 BASE = ("GLD", "JPY=X")
 
 
@@ -59,7 +59,14 @@ def run():
             continue
         x = load(c + ".T", "Asia/Tokyo")
         x = x[x.v > 0]
+        if len(x) < 100:                                                 # 1672 は、Yahoo に18日ぶんしかない
+            print(c, "値段が", len(x), "日ぶんしかないので外す")
+            continue
         r = (x.o / fair).dropna()
+        j = json.load(open(f))                                           # 1328 は2026年10月末の50分割の前が、分割前の値段のまま入っている
+        for e in (j.get("events", {}).get("splits") or {}).values():
+            n = e["numerator"] / e["denominator"]
+            r = r.where(r < 5 * r.iloc[-5:].median(), r / n)
         r = r[(r / r.rolling(5, min_periods=1).median() - 1).abs() < .15]  # 1日だけの値段のまちがいを外す
         w = 250 if len(r) > 400 else 60
         mid = r.rolling(w, min_periods=40).median().shift(1)
