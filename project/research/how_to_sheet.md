@@ -28,6 +28,7 @@ python3 -I -W ignore project/tools/form_sheet.py day /tmp/px project/research/fo
 - 約定の答え合わせを頼まれたら、画面の数字を csv に写して `project/tools/fill_check.py` の `get` と `run` を順に回す（書き方は [fill_check.md](fill_check.md)）。
 - つなぐ先は `query1.finance.yahoo.com`（株の値段とドル円）と `data-api.binance.vision`（BTC と ETH）の2つだけ。
 - 「×× 値段がそろっていないので止めた」と出たら、少し待ってから1行目の `get` をやり直す。引けの直後は、その日の終値がまだ届いていないことがある。
+- 夜になっても止まる時は、いちばん新しい注文表をそのまま使う（1週間まで）。3営業日つづいたら [price_backup.md](price_backup.md)（第269部）のとおりに、公式の値段へ切りかえる用意を始める。
 - できた紙は、中身を変えずにそのまま渡す。
 - **2027年3月1日に東証の株価の刻みが変わっても、道具の中の刻みの表（3,000円まで1円、5,000円まで5円）は直さない。** 銘柄を選ぶ式は古い刻みで学んでいて、この表は「どの値段の帯を見るか」を決めるだけに使っている。新しい刻みに書き換えると、選べる銘柄がほとんど無くなる（第259部、[tick_2027.md](tick_2027.md)）。
 
