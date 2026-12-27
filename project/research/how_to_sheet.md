@@ -23,6 +23,7 @@ python3 -I -W ignore project/tools/form_sheet.py day /tmp/px project/research/fo
 
 - 週末版は、最後の行の `day` を `week` に替える。日付は次の週の最初の営業日。
 - 健康診断は `python3 -I -W ignore project/tools/form_check.py /tmp/px project/research/form_d_start/model_2026.npz project/research/form_j_start/model_day_2026.npz`。最後に出る8行の○△×をそのまま伝える。`project/research/shelf_life/daily.csv` に新しい日が足されるので、保存する。
+- 約定の答え合わせを頼まれたら、画面の数字を csv に写して `project/tools/fill_check.py` の `get` と `run` を順に回す（書き方は [fill_check.md](fill_check.md)）。
 - つなぐ先は `query1.finance.yahoo.com`（株の値段とドル円）と `data-api.binance.vision`（BTC と ETH）の2つだけ。
 - 「×× 値段がそろっていないので止めた」と出たら、少し待ってから1行目の `get` をやり直す。引けの直後は、その日の終値がまだ届いていないことがある。
 - できた紙は、中身を変えずにそのまま渡す。

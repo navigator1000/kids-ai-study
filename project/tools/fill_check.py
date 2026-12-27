@@ -119,7 +119,7 @@ def table(folder, F):
     X = fx_cost(folder, F)
     for kind, G in X.groupby("種類", sort=False) if len(X) else []:
         x = G.往復の費用.mean()
-        S.append(dict(種類=kind, 件=len(G), 値段がある=int(G.往復の費用.notna().sum()), 公式と同じ="—", 買い="—", 売り="—", 往復=f"{x:+.2f}{G.単位.iloc[0]}", 円="—", 判定=judge(kind, x)))
+        S.append(dict(種類=kind, 件=len(G), 値段がある=int(G.往復の費用.notna().sum()), 公式と同じ="—", 買い="—", 売り="—", 往復=f"{x:+.2f}{G.単位.iloc[0]}", 円="—", 判定=judge(kind, x) + (f"（まだ{len(G)}回。10回たまるまでは参考）" if len(G) < 10 else "")))
     return F, X, pd.DataFrame(S)
 
 
