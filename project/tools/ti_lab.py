@@ -14,6 +14,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 CMD, *ARG = sys.argv[1:]
 OUT = os.path.join(HERE, "..", "research", "audit_n5")
+# 会社の分割や、株主への新しい株の割り当てで、Yahoo が半端な倍率で割り直している銘柄と、その最後の日。値段どうしの比は正しいが、その日の画面の値段とは倍率がちがう（わけは audit_n5.md）
+HIDDEN = {"6676": "2024-09-26", "3409": "2020-09-28", "7172": "2024-01-12"}
 COL = ["種類", "銘柄", "買った日", "買った時", "買値", "売った日", "売った時", "売値", "量", "分割", "配当", "費用", "円", "わけ"]
 
 
@@ -26,11 +28,12 @@ def make():
     os.makedirs(OUT, exist_ok=True)
     iso = lambda x: str(np.datetime64(int(x), "D"))                      # noqa: E731
     A = pd.concat([pd.read_csv(f, dtype=dict(銘柄=str)) for f in sorted(glob.glob(os.path.join(ARG[1], "daily_N5_*.csv")))], ignore_index=True)
-    rows, H, grid = [], {}, []
+    rows, H, grid, RAW = [], {}, [], {}
 
     def note(kind, code, B, k, px, raw):
-        z = np.load(os.path.join(ARG[0], f"{code}.npz"))
-        grid.append((kind, iso(B["t"][k]), code, raw, z["v"][2, k] * B["f"][k], z["v"][1, k] * B["f"][k]))
+        if code not in RAW:
+            RAW[code] = np.load(os.path.join(ARG[0], f"{code}.npz"))["v"]
+        grid.append((kind, iso(B["t"][k]), code, raw, RAW[code][2, k] * B["f"][k], RAW[code][1, k] * B["f"][k]))
 
     for b, code, q in A[A.種類 == "夜の株"][["日", "銘柄", "量"]].values.tolist():
         B = T.book(code)
@@ -41,6 +44,9 @@ def make():
             rows.append(["夜の株", code, b, "引け", "", b, "", "", q, 1, 0, 0, 0, "ストップ高で買えず"])
         else:
             r, k = T.later(B, i)
+            if k is None:                                                # 値段の記録がまだない（いちばん新しい晩）
+                rows.append(["夜の株", code, b, "引け", "", b, "", "", q, 1, 0, 0, 0, "まだ売れていない"])
+                continue
             f = B["f"][i]
             sell, sp, dv = round(B["o"][k] * B["f"][k], 2), f / B["f"][k], B["d"][i + 1:k + 1].sum() * f
             why = "" if k == i + 1 else "次の朝に寄らず"
@@ -108,10 +114,12 @@ def make():
     X = pd.DataFrame(rows, columns=COL)
     X["円"] = X["円"].astype(float).round(1)
     X["費用"] = X["費用"].astype(float).round(2)
+    odd = [str(b) <= HIDDEN.get(c, "") for c, b in zip(X.銘柄, X.買った日)]
+    X.loc[odd, "わけ"] = [("・" + w if w else "").join(["値段は割り直した後のもの（画面の値段とは倍率がちがう）", ""]) for w in X.loc[odd, "わけ"]]
     X = X.sort_values(["買った日", "種類", "銘柄"], kind="stable")
     for y, u in X.groupby(X["買った日"].str[:4]):
         u.to_csv(os.path.join(OUT, f"trades_{y}.csv"), index=False)
-    ok = X[X.種類.isin(["夜の株", "昼の株"]) & (X.買値 != "")]
+    ok = X[X.種類.isin(["夜の株", "昼の株"]) & (X.買値 != "") & ~X.わけ.str.startswith("値段は")]
     ok.iloc[np.sort(np.random.default_rng(256).permutation(len(ok))[:30])].to_csv(os.path.join(OUT, "sample.csv"), index=False)
     print(X.groupby("種類").size().to_dict(), "　書き出した行", len(X))
     # 値段の質：刻み・その日の値動きの中・穴埋め
@@ -124,7 +132,8 @@ def make():
     G["刻み"] = on(old) | ((G.日 >= "2023-06-05").to_numpy() & on(fine))
     G["ふつうの刻み"] = on(old)
     G["中"] = (p >= G.安値 - .011) & (p <= G.高値 + .011)
-    Q = G.groupby(["種類", "年"]).agg(件=("値段", "size"), 刻み=("刻み", "mean"), ふつうの刻み=("ふつうの刻み", "mean"), 中=("中", "mean")).reset_index()
+    G["端"] = (np.abs(p - G.安値) < .011) | (np.abs(p - G.高値) < .011)  # 後から足した確かめ：本当の始値なら、その日の高値か安値と同じになることが多い
+    Q = G.groupby(["種類", "年"]).agg(件=("値段", "size"), 刻み=("刻み", "mean"), ふつうの刻み=("ふつうの刻み", "mean"), 中=("中", "mean"), 高値か安値と同じ=("端", "mean")).reset_index()
     N = X[(X.種類 == "夜の株") & (X.買値 != "")]
     same = (N.売値.astype(float) == N.買値.astype(float)).groupby(N["買った日"].str[:4]).mean()
     Q = Q.merge(same.rename("始値が前日終値と同じ").reset_index().rename(columns={"買った日": "年"}), on="年")
